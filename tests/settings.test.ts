@@ -16,6 +16,8 @@ describe('settings storage', () => {
       voice: false,
       feedback: false,
       gender: 'female',
+      gazeHints: true,
+      gazeAway: false,
     } as const;
     saveSettings(s);
     expect(loadSettings()).toEqual(s);

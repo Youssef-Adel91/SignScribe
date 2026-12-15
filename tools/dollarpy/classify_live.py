@@ -5,7 +5,8 @@
     python tools/dollarpy/classify_live.py --no-send          # only print
     python tools/dollarpy/classify_live.py --simulate J --synthetic-templates     # DEMO without a webcam (generated paths)
 
-The server relays the letter to the web app, which shows "dollarpy: J" and adds it when you point at it and hold."""
+The server relays the letter to the web app, which shows "dollarpy: J" and adds it when you point at it and hold.
+Templates recorded with `record_templates.py --actions wave` are sent as body ACTIONS instead (a wave opens the help screen)."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +23,9 @@ from dollar_logic import (  # noqa: E402
     Pipeline,
     ServerLink,
     TemplateError,
+    action_message,
     build_recognizer,
+    is_action,
     letter_message,
     load_alphabet,
     load_templates,
@@ -46,10 +49,12 @@ class Sender:
         if self.link is None:
             return False
         self.seq += 1
+        # a label from SKELETON_ACTIONS (wave ...) is an action, every other label a letter
+        message = action_message(self.seq, letter, score, self.demo) if is_action(letter) else letter_message(self.seq, letter, score, self.demo)
         if hasattr(self.link, "submit"):  # Lab 4: the camera loop never waits for the network
-            return "queued" if self.link.submit(letter_message(self.seq, letter, score, self.demo)) else False
+            return "queued" if self.link.submit(message) else False
         try:
-            ans = self.link.send(letter_message(self.seq, letter, score, self.demo))
+            ans = self.link.send(message)
         except OSError as e:
             self.log(f"server not reachable ({type(e).__name__}): the letter was recognised but not sent")
             return False
@@ -66,7 +71,7 @@ def handle(result, sender: Sender, log=print) -> None:
         letter, score = result
         sent = sender.send(letter, score)
         note = "  -> queued for the server (sender thread)" if sent == "queued" else "  -> sent to the server" if sent else ""
-        log(f"recognised {letter}  (score {score:.2f}){note}")
+        log(f"recognised {'action ' if is_action(letter) else ''}{letter}  (score {score:.2f}){note}")
 
 
 def run_simulation(letters, pipe: Pipeline, sender: Sender, realtime: bool, log=print, keys=()) -> list:
@@ -119,7 +124,7 @@ def main(argv=None) -> int:
             templates, raw = load_templates(a.templates)
             if a.simulate and a.pose and raw.get("pose_parts"):
                 sim_keys = pose_keys(raw["pose_parts"])
-        unknown = sorted({l for l, _ in templates if l not in alphabet.letters})
+        unknown = sorted({l for l, _ in templates if l not in alphabet.letters and not is_action(l)})
         if unknown:
             raise TemplateError(f"templates for {' '.join(unknown)} are not letters of the alphabet '{alphabet.id}'")
     except (TemplateError, ValueError) as e:

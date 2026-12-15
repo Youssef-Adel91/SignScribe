@@ -1,4 +1,5 @@
 import { parseRequest, type ServerMessage } from '../src/nlp/protocol.ts';
+import type { ActionRelay } from './actions.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
@@ -44,7 +45,7 @@ export async function handleMessage(
   service: SentenceService,
   limiter: Limiter,
   now = Date.now(),
-  extras: { presence?: PresenceStore; letters?: LetterRelay } = {},
+  extras: { presence?: PresenceStore; letters?: LetterRelay; actions?: ActionRelay } = {},
 ): Promise<ServerMessage> {
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
@@ -73,6 +74,18 @@ export async function handleMessage(
         message: 'too many letters, slow down',
       };
     return { id: msg.id, ok: true, type: 'letter' };
+  }
+  if (msg.type === 'action') {
+    if (!extras.actions)
+      return { id: msg.id, ok: false, error: 'bad_request', message: 'actions are not enabled' };
+    if (!extras.actions.accept(msg, now))
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'rate_limited',
+        message: 'too many actions, slow down',
+      };
+    return { id: msg.id, ok: true, type: 'action' };
   }
   if (msg.type === 'presence') {
     if (!extras.presence)

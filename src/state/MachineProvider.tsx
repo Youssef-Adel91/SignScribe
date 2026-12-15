@@ -29,13 +29,24 @@ function FeedbackOnLetter() {
 }
 
 function Persist() {
-  const { hand, alphabet, textSize, contrast, dwell, voice, feedback, gender } =
+  const { hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, gazeHints, gazeAway } =
     Machine.useSelector((s) => s.context);
   const person = Machine.useSelector((s) => s.context.detected?.userId ?? null);
   // the values as they were when they were last looked at: a save is made only when a VALUE changed
   const seen = useRef<string | null>(null);
   useEffect(() => {
-    const values = { hand, alphabet, textSize, contrast, dwell, voice, feedback, gender };
+    const values = {
+      hand,
+      alphabet,
+      textSize,
+      contrast,
+      dwell,
+      voice,
+      feedback,
+      gender,
+      gazeHints,
+      gazeAway,
+    };
     document.documentElement.dataset.textSize = textSize;
     document.documentElement.dataset.contrast = contrast;
     document.documentElement.dataset.theme = themeOf(gender);
@@ -52,7 +63,7 @@ function Persist() {
     if (!changed) return;
     if (person) saveProfile(person, values);
     else saveSettings(values);
-  }, [hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, person]);
+  }, [hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, gazeHints, gazeAway, person]);
   return null;
 }
 

@@ -57,6 +57,10 @@ export interface Settings {
   feedback: boolean;
   /** the profile choice that sets the page colours (themeOf) */
   gender: Gender;
+  /** Phase IV, only used with ?gaze=1: show a stronger outline on the button the eyes rest on (feedback only, never chooses) */
+  gazeHints: boolean;
+  /** Phase IV, only used with ?gaze=1: offer a calm "still there?" note when the eyes stay off the screen while spelling */
+  gazeAway: boolean;
 }
 
 /** Who and where the Bluetooth scanner says is near (pushed by the sentence server). Null parts = not known. */
@@ -111,6 +115,7 @@ export type Ev =
   | { type: 'CHOOSE_DWELL'; dwell: DwellSetting }
   | { type: 'CHOOSE_VOICE'; voice: boolean }
   | { type: 'CHOOSE_OUTPUT'; voice: boolean; feedback: boolean }
+  | { type: 'CHOOSE_GAZE'; gazeHints: boolean; gazeAway: boolean }
   | { type: 'CHOOSE_CONTEXT'; place: Place }
   | { type: 'CHOOSE_METHOD'; method: Method }
   | { type: 'LETTER_CANDIDATE'; candidate: Candidate }
@@ -160,6 +165,8 @@ export const DEFAULT_SETTINGS: Settings = {
   voice: true,
   feedback: true,
   gender: 'unset',
+  gazeHints: false,
+  gazeAway: false,
 };
 
 /* ---------- pure helpers ---------- */
@@ -252,6 +259,9 @@ export const signScribeMachine = setup({
     setVoice: assign(({ event }) => (event.type === 'CHOOSE_VOICE' ? { voice: event.voice } : {})),
     setOutput: assign(({ event }) =>
       event.type === 'CHOOSE_OUTPUT' ? { voice: event.voice, feedback: event.feedback } : {},
+    ),
+    setGaze: assign(({ event }) =>
+      event.type === 'CHOOSE_GAZE' ? { gazeHints: event.gazeHints, gazeAway: event.gazeAway } : {},
     ),
     setPlace: assign(({ event }) =>
       event.type === 'CHOOSE_CONTEXT' ? { place: event.place, placeChosen: true } : {},
@@ -515,6 +525,7 @@ export const signScribeMachine = setup({
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },
         CHOOSE_VOICE: { guard: 'idle', actions: 'setVoice' },
         CHOOSE_OUTPUT: { guard: 'idle', actions: 'setOutput' },
+        CHOOSE_GAZE: { guard: 'idle', actions: 'setGaze' },
         YES: { guard: 'idle', target: 'context' },
         NO: { guard: 'idle', target: 'preferences' },
       },

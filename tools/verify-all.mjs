@@ -10,6 +10,7 @@ import { resolvePython } from './lib/python.mjs';
 const root = resolve(import.meta.dirname, '..');
 const python = resolvePython(root);
 const hasPytest = spawnSync(python, ['-c', 'import pytest'], { stdio: 'ignore' }).status === 0;
+const hasGazeLibs = spawnSync(python, ['-c', 'import numpy, scipy, PIL'], { stdio: 'ignore' }).status === 0;
 const hasDollarpy = spawnSync(python, ['-c', 'import dollarpy'], { stdio: 'ignore' }).status === 0;
 const hasModels =
   existsSync(resolve(root, 'public/models/hand_landmarker.task')) &&
@@ -28,6 +29,7 @@ const steps = [
     skip: hasModels ? null : 'run `npm run models` first',
   },
   { name: 'sentence server + app', cmd: ['npm', ['run', 'e2e:server']] },
+  { name: 'gaze mode + body actions in a browser', cmd: ['npm', ['run', 'e2e:gaze']] },
   {
     name: 'Python tools (ml/)',
     cmd: [python, ['-m', 'pytest', '-q'], { cwd: resolve(root, 'ml') }],
@@ -49,6 +51,14 @@ const steps = [
       hasPytest && hasDollarpy
         ? null
         : 'needs pytest and dollarpy: pip install -r tools/dollarpy/requirements.txt',
+  },
+  {
+    name: 'Python tools (tools/gaze)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/gaze']],
+    skip:
+      hasPytest && hasGazeLibs
+        ? null
+        : 'needs pytest, numpy, scipy and pillow: pip install -r tools/gaze/requirements.txt',
   },
   {
     name: 'Python tools (tools/bluetooth)',

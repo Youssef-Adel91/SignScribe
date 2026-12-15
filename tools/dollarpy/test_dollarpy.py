@@ -513,3 +513,65 @@ def test_export_web_model_scales_to_pixels_and_keeps_labels(tmp_path):
     m = json.loads(out.read_text())
     assert m["type"] == "dollarP" and m["templates"][0]["label"] == "J" and m["meta"]["evaluation"] is None
     assert max(p[0] for p in m["templates"][0]["points"]) == pytest.approx(900, abs=1) and m["templates"][0]["points"][0][1] == 250
+
+
+# ---- Phase IV: body actions ----
+def test_a_template_label_from_the_action_list_is_sent_as_an_action_and_a_letter_as_a_letter():
+    sent = []
+
+    class Link:
+        def submit(self, msg):
+            sent.append(msg)
+            return True
+
+    s = classify_live.Sender(Link(), demo=False)
+    s.send("wave", 0.91)
+    s.send("J", 0.8)
+    assert sent[0] == {"id": "a1", "type": "action", "kind": "skeleton", "name": "wave", "score": 0.91, "source": "dollarpy", "demo": False}
+    assert sent[1]["type"] == "letter" and sent[1]["letter"] == "J"
+
+
+def test_action_names_in_step_with_the_app():
+    # src/nlp/remoteAction.ts maps skeleton:wave; the other two are recorded for the confusion table only
+    assert dl.SKELETON_ACTIONS[0] == "wave" and dl.is_action("wave") and not dl.is_action("J")
+    ts = (ROOT / "src/nlp/remoteAction.ts").read_text()
+    assert "'skeleton:wave'" in ts
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is needed to run the server's own parser")
+def test_our_action_message_passes_the_servers_parser_and_extra_fields_do_not():
+    good = dl.action_message(1, "wave", 0.9, demo=False)
+    msgs = [good, {**good, "frame": "x"}, {**good, "name": "Wave"}, {**good, "kind": "face"}]
+    js = "import('./src/nlp/protocol.ts').then(m=>{const r=JSON.parse(process.argv[1]).map(x=>m.parseRequest(JSON.stringify(x)));console.log(JSON.stringify(r.map(x=>x.ok?'ok':x.message)))})"
+    out = subprocess.run(["node", "-e", js, json.dumps(msgs)], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    res = json.loads(out)
+    assert res[0] == "ok" and "unknown field" in res[1] and "'name'" in res[2] and "'kind'" in res[3]
+
+
+def test_action_templates_with_the_body_load_and_classify_without_the_alphabet_check(tmp_path):
+    # synthetic paths with two different shapes stand in for a wave and a hand on the chest: LOGIC only, not a person's movement
+    tpl = simulate.synthetic_templates(["J", "Z"])
+    renamed = [("wave" if l == "J" else "hand_on_chest", p) for l, p in tpl]
+    f = tmp_path / "actions.json"
+    save_templates(f, renamed, "asl")
+    loaded, _ = load_templates(f, allow_synthetic=True)
+    assert {l for l, _ in loaded} == {"wave", "hand_on_chest"}
+    pipe = Pipeline(build_recognizer(loaded))
+    got = [r for _, r in run_frames(pipe, "Z") if r]
+    assert got and got[0][0] == "hand_on_chest"
+
+
+def test_evaluate_actions_leave_one_person_out_and_the_single_person_warning(tmp_path, capsys):
+    import evaluate_actions
+
+    files = []
+    for k in range(3):  # three "people": the same two generated shapes with a little variation (LOGIC only)
+        tpl = simulate.synthetic_templates(["J", "Z"], variant=k * 0.3) if "variant" in simulate.synthetic_templates.__code__.co_varnames else simulate.synthetic_templates(["J", "Z"])
+        f = tmp_path / f"p{k}.json"
+        save_templates(f, [("wave" if l == "J" else "hand_on_chest", p) for l, p in tpl], "asl")
+        files.append(str(f))
+    assert evaluate_actions.main(files) == 0
+    out = capsys.readouterr().out
+    assert "leave-one-person-out" in out and "wave:" in out and "hand_on_chest:" in out and "of" in out
+    assert evaluate_actions.main(files[:1]) == 0
+    assert "OPTIMISTIC" in capsys.readouterr().out

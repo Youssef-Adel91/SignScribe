@@ -397,5 +397,17 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 
 `classify_live.py --debug` also prints the picture size and brightness, and `--save-frame x.png` writes one camera picture after 2 s: look at it to see whether the camera gives black, the wrong camera, or a good picture. Needs my camera.
 
-## Phase 4 course part: gaze (in progress)
-- Heatmap tool `tools/gaze/heatmap.py` + tests (6): **verified here** on the Lab 7 data. Gaze estimate, in-app layer, adaptive rules: **not built yet**. See docs/GAZE.md.
+## Phase 4 course part A: gaze, heatmap, gaze helpers, body actions
+Details and how to measure: docs/GAZE.md. Everything below is **verified here with generated data**; the face model on a real face and every accuracy number are **needs my camera** (not measured, not met until they are).
+
+| Item | Status | Tests |
+|---|---|---|
+| Heatmap tool, reproduces Lab 7 (`tools/gaze/heatmap.py`) | verified here (looked at the picture; peak on the densest point) | `tools/gaze/test_gaze.py` |
+| Gaze features, ridge calibration with leave-one-dot-out, TS = Python (golden file) | verified here | `tests/gaze-core.test.ts`, `tools/gaze/test_gaze.py` |
+| Calibration walk (settle, collect, retry, fail instead of guessing) | verified here | `tests/gaze-calib.test.ts` |
+| In-app heatmap layer per screen, panel, CSV/PNG export (`/?gaze=1`) | verified here (generated points) | `tests/gaze-heat.test.ts`, `npm run e2e:gaze` |
+| Gaze helper 1 "outline" and 2 "still there?" (off by default, toggles on screen 14) | rules verified here with made-up gaze; **needs my camera** for how they feel | `tests/gaze-rules.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
+| Gaze error in pixels / degrees on real faces | **needs my camera**, not met until measured | panel "Accuracy test" |
+| `action` message (protocol, server relay, rate limit), app maps `wave` to help with a repeat guard and feedback | verified here, over real TCP + WebSocket | `tests/action-relay.test.ts`, `npm run e2e:gaze` |
+| Body-action templates, `--actions` recorder, live sender, leave-one-person-out evaluator | verified here with generated paths | `tools/dollarpy/test_dollarpy.py` |
+| Wave recognised on a real person | **needs my camera**, no number yet | `evaluate_actions.py`, live tries |

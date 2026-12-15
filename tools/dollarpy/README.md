@@ -49,6 +49,15 @@ Feeds generated hand frames (the fingertip follows a generated hook or zig-zag, 
 ## Moving letters of other alphabets
 `config/alphabets/arsl.json` is an unchecked template with no moving letters. Once the team has decided which Arabic letters are drawn in the air, list them under `"dynamic"` in that file (the web app, the Python tools and this demo all read it) and run `record_templates.py --alphabet arsl`.
 
+## Body actions (Phase IV)
+The same recogniser can learn body ACTIONS (`wave`, `hand_on_chest`, `raise_hand`) instead of letters; they are sent as `action` messages and the app turns `wave` into "help" (docs/GAZE.md).
+
+    python tools/dollarpy/record_templates.py --actions wave hand_on_chest raise_hand --per-letter 5 --out ana_actions.json   # one file per person
+    python tools/dollarpy/evaluate_actions.py ana_actions.json bea_actions.json     # leave-one-person-out confusion table (counts, not percentages)
+    python tools/dollarpy/classify_live.py --templates ana_actions.json
+Stand so the upper body is in the picture and the hand is visible during the movement (movements are cut from the fingertip speed). The files are a person's movement: not committed.
+Message: `{"id":"a1","type":"action","kind":"skeleton","name":"wave","score":0.9,"source":"dollarpy","demo":false}` (`server/README.md`).
+
 ## How a movement is cut out of the fingertip path
 Same rules and numbers as `followMotion` in `src/recognition/letterController.ts` (a test compares the numbers): speed in palm lengths per second (wrist to middle knuckle); a movement starts above 1.2, ends after 250 ms below 0.5, must last 300-2000 ms and be at least 0.8 palm lengths long. These are first guesses, not tuned on real hands.
 

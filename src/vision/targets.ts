@@ -32,6 +32,14 @@ export function setHot(id: string | null): void {
   }
 }
 
+/** Phase IV gaze hint: which element gets the stronger outline because the eyes rest on it (feedback only) */
+export function setGazeHint(id: string | null): void {
+  for (const [key, { el }] of registry) {
+    if (key === id) el.dataset.gazeHint = 'true';
+    else if (el.dataset.gazeHint) delete el.dataset.gazeHint;
+  }
+}
+
 export const targetCount = (): number => registry.size;
 
 /**

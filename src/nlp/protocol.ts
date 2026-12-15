@@ -84,7 +84,33 @@ export interface LetterRequest {
   /** true when the input is simulated (tools/dollarpy/classify_live.py --simulate): the app says so */
   demo: boolean;
 }
-export type ClientMessage = SuggestRequest | PingRequest | PresenceRequest | LetterRequest;
+/**
+ * A body or object action recognised by another program (Phase IV: tools/dollarpy for the body, the card tracker for objects).
+ * Like a letter it is only OFFERED to the app, which maps a few known names to a function with feedback and a repeat guard.
+ */
+export const ACTION_MSG = {
+  kinds: ['skeleton', 'object'] as const,
+  /** a short lowercase name such as 'wave' */
+  namePattern: /^[a-z][a-z0-9_]{1,23}$/,
+  fields: ['id', 'type', 'kind', 'name', 'score', 'source', 'demo'],
+} as const;
+export type ActionKind = (typeof ACTION_MSG.kinds)[number];
+export interface ActionRequest {
+  id: string;
+  type: 'action';
+  kind: ActionKind;
+  name: string;
+  /** match score 0..1, not a probability of being right */
+  score: number;
+  source: string;
+  demo: boolean;
+}
+export type ClientMessage =
+  | SuggestRequest
+  | PingRequest
+  | PresenceRequest
+  | LetterRequest
+  | ActionRequest;
 
 export type Source = 'llm' | 'offline';
 
@@ -112,13 +138,18 @@ export interface LetterOk {
   ok: true;
   type: 'letter';
 }
+export interface ActionOk {
+  id: string;
+  ok: true;
+  type: 'action';
+}
 export interface Failure {
   id: string;
   ok: false;
   error: 'bad_request' | 'too_large' | 'rate_limited' | 'server_error';
   message: string;
 }
-export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | Failure;
+export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | ActionOk | Failure;
 
 /** pushed by the server to every connected app (no id: nobody asked for it) when the Bluetooth presence changes */
 export interface ContextPush {
@@ -186,6 +217,37 @@ export function parseLetterPush(text: string): LetterPush | null {
     : null;
 }
 
+/** pushed to the apps when another program recognised an action (not stored) */
+export interface ActionPush {
+  type: 'action';
+  kind: ActionKind;
+  name: string;
+  score: number;
+  source: string;
+  demo: boolean;
+}
+
+export function parseActionPush(text: string): ActionPush | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object' || (raw as { type?: unknown }).type !== 'action') return null;
+  const p = parseAction({ ...(raw as Record<string, unknown>), id: 'x' }, 'x');
+  return p.ok && p.msg.type === 'action'
+    ? {
+        type: 'action',
+        kind: p.msg.kind,
+        name: p.msg.name,
+        score: p.msg.score,
+        source: p.msg.source,
+        demo: p.msg.demo,
+      }
+    : null;
+}
+
 export type Parsed = { ok: true; msg: ClientMessage } | { ok: false; id: string; message: string };
 
 /** strict parsing of untrusted input: anything that does not fit is refused with a plain reason */
@@ -205,8 +267,13 @@ export function parseRequest(text: string): Parsed {
   if (o.type === 'ping') return { ok: true, msg: { id, type: 'ping' } };
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
+  if (o.type === 'action') return parseAction(o, id);
   if (o.type !== 'suggest')
-    return { ok: false, id, message: "'type' must be 'suggest', 'presence', 'letter' or 'ping'" };
+    return {
+      ok: false,
+      id,
+      message: "'type' must be 'suggest', 'presence', 'letter', 'action' or 'ping'",
+    };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
     return { ok: false, id, message: `'words' must be 1 to ${LIMITS.maxWords} words` };
@@ -326,4 +393,27 @@ function parseLetter(o: Record<string, unknown>, id: string): Parsed {
   if (o.demo !== undefined && typeof o.demo !== 'boolean')
     return bad("'demo' must be true or false");
   return { ok: true, msg: { id, type: 'letter', letter, score, source, demo: o.demo === true } };
+}
+
+function parseAction(o: Record<string, unknown>, id: string): Parsed {
+  const bad = (message: string): Parsed => ({ ok: false, id, message });
+  const extra = Object.keys(o).find((k) => !(ACTION_MSG.fields as readonly string[]).includes(k));
+  if (extra !== undefined) return bad(`unknown field '${extra.slice(0, 20)}'`);
+  const kind = o.kind;
+  if (!ACTION_MSG.kinds.includes(kind as ActionKind))
+    return bad(`'kind' must be one of ${ACTION_MSG.kinds.join(', ')}`);
+  const name = o.name;
+  if (typeof name !== 'string' || !ACTION_MSG.namePattern.test(name))
+    return bad("'name' must be a short lowercase name such as 'wave'");
+  const score = o.score;
+  if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 1)
+    return bad("'score' must be a number from 0 to 1");
+  const source = o.source;
+  if (typeof source !== 'string' || !LETTER_MSG.sourcePattern.test(source))
+    return bad("'source' must be a short lowercase label such as 'dollarpy'");
+  if (o.demo !== undefined && typeof o.demo !== 'boolean') return bad("'demo' must be true or false");
+  return {
+    ok: true,
+    msg: { id, type: 'action', kind: kind as ActionKind, name, score, source, demo: o.demo === true },
+  };
 }

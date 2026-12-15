@@ -11,6 +11,7 @@ import { useHasArabicVoice } from '../output/speech';
 import { useStrings } from '../output/strings';
 import { HandChip } from '../vision/bits';
 import { useVision } from '../vision/store';
+import { GAZE } from '../gaze/store';
 import common from './common.module.css';
 import styles from './S14Comfort.module.css';
 
@@ -28,6 +29,13 @@ const DWELL: { key: DwellSetting; title: string; sub: string }[] = [
   { key: 'slow', title: 'Slower', sub: 'Hold 1.2 s' },
   { key: 'normal', title: 'Normal', sub: 'Hold 0.8 s' },
   { key: 'fast', title: 'Faster', sub: 'Hold 0.6 s' },
+];
+/** Phase IV, shown only with ?gaze=1: the two gaze helpers (both off by default; they never choose anything) */
+const GAZE_OPTS: { key: string; title: string; sub: string; hints: boolean; away: boolean }[] = [
+  { key: 'off', title: 'Off', sub: 'Hand only', hints: false, away: false },
+  { key: 'hints', title: 'Outline', sub: 'Button you look at', hints: true, away: false },
+  { key: 'away', title: 'Still there?', sub: 'Note if you look away', hints: false, away: true },
+  { key: 'both', title: 'Both', sub: 'Outline and note', hints: true, away: true },
 ];
 const VOICE: { key: string; title: string; sub: string; voice: boolean; feedback: boolean }[] = [
   { key: 'all', title: 'Read aloud', sub: 'Voice and ticks', voice: true, feedback: true },
@@ -54,7 +62,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
  * the same layout, hints and gestures, so it works like the screens before it.
  */
 export default function S14Comfort() {
-  const { textSize, contrast, dwell, voice, feedback, alphabet } = useCtx();
+  const { textSize, contrast, dwell, voice, feedback, alphabet, gazeHints, gazeAway } = useCtx();
   const send = useSend();
   const strings = useStrings();
   const hasArVoice = useHasArabicVoice();
@@ -165,6 +173,22 @@ export default function S14Comfort() {
               );
             })}
           </Group>
+
+          {GAZE && (
+            <Group id="q-gaze" title="Eye helpers (experimental)">
+              {GAZE_OPTS.map((o) => (
+                <Tile
+                  key={o.key}
+                  size="xs"
+                  selected={o.hints === gazeHints && o.away === gazeAway}
+                  title={o.title}
+                  sub={o.sub}
+                  className={styles.opt}
+                  dwell={{ type: 'CHOOSE_GAZE', gazeHints: o.hints, gazeAway: o.away }}
+                />
+              ))}
+            </Group>
+          )}
         </div>
         {alphabet === 'arabic' && noArabicVoice && (
           <p className={styles.note} data-testid="read-aloud-note">

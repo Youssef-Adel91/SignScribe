@@ -221,8 +221,8 @@ def load_templates(path, allow_synthetic: bool = False):
     out = []
     for i, t in enumerate(raw.get("templates", [])):
         pts = t.get("points")
-        if not isinstance(t.get("label"), str) or len(t["label"]) != 1 or not isinstance(pts, list) or len(pts) < 5 or any(len(q) != 2 for q in pts):
-            raise TemplateError(f"templates[{i}] needs a one-letter label and at least 5 [x, y] points")
+        if not isinstance(t.get("label"), str) or (len(t["label"]) != 1 and t["label"] not in SKELETON_ACTIONS) or not isinstance(pts, list) or len(pts) < 5 or any(len(q) != 2 for q in pts):
+            raise TemplateError(f"templates[{i}] needs a one-letter label (or one of the body actions) and at least 5 [x, y] points")
         mv = Movement((float(a), float(b)) for a, b in pts)
         pose = t.get("pose")
         if pose is not None:
@@ -280,6 +280,20 @@ def classify(recognizer, path, min_score: float = MOTION["min_score"]):
     if name is None or score < min_score:
         return None
     return name, float(score)
+
+
+# Phase IV: body actions share the templates file and the recogniser with the moving letters. A label from this list is sent as an
+# 'action' message (server/README.md), any other label as a 'letter'. Keep the names in step with src/nlp/remoteAction.ts.
+SKELETON_ACTIONS = ("wave", "hand_on_chest", "raise_hand")
+
+
+def is_action(label: str) -> bool:
+    return label in SKELETON_ACTIONS
+
+
+def action_message(seq: int, name: str, score: float, demo: bool, kind: str = "skeleton") -> dict:
+    """One JSON line for the sentence server (server/README.md, type 'action')."""
+    return {"id": f"a{seq}", "type": "action", "kind": kind, "name": name, "score": round(score, 4), "source": "dollarpy", "demo": demo}
 
 
 def letter_message(seq: int, letter: str, score: float, demo: bool) -> dict:

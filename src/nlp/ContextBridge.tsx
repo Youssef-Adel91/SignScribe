@@ -4,6 +4,7 @@ import { useCtx, useSend } from '../state/MachineProvider';
 import { loadProfile } from '../state/profiles';
 import { ContextFeed } from './contextFeed';
 import { receiveLetter } from './remoteLetter';
+import { receiveAction } from './remoteAction';
 
 /**
  * Turns what the Bluetooth scanner found (pushed by the sentence server) into machine events: the detected
@@ -37,6 +38,10 @@ export function ContextBridge({ url }: { url: string }) {
       undefined,
       undefined,
       (p) => receiveLetter(p, Date.now(), labels.current),
+      (a) => {
+        const e = receiveAction(a);
+        if (e) send(e);
+      },
     );
     return () => feed.close();
   }, [url, send]);

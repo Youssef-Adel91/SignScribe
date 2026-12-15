@@ -66,3 +66,9 @@ h3 {
   outline: 4px solid var(--teal);
   outline-offset: 4px;
 }
+
+/* Phase IV, gaze hint (only with ?gaze=1 and the setting on): the button the eyes rest on. Feedback only, it never chooses. */
+[data-dwell][data-gaze-hint='true'] {
+  outline: 4px dashed var(--focus);
+  outline-offset: 4px;
+}
