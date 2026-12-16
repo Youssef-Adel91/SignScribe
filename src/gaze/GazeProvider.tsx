@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Machine, onMachineEvent } from '../state/MachineProvider';
 import { screenOf } from '../state/machine';
 import { OneEuro } from '../vision/pointer';
-import { getTargets, setGazeFocus, setGazeHint } from '../vision/targets';
+import { getTargets, setGazeFocus, setGazeHint, setGazeHold } from '../vision/targets';
 import { visionStore } from '../vision/store';
 import {
   compensate,
@@ -16,7 +16,15 @@ import {
 import { createFaceTracker, FaceModelMissingError, type FaceTracker } from './faceTracker';
 import { addDwell, saveProfile, targetKey } from './attention';
 import { hottest } from './heat';
-import { AwayRule, HighlightRule, HintRule, hintSlop, MoveGuard, nearestTarget } from './rules';
+import {
+  AwayRule,
+  EyeDwell,
+  HighlightRule,
+  HintRule,
+  hintSlop,
+  MoveGuard,
+  nearestTarget,
+} from './rules';
 import { advance } from './session';
 import { gazeStore } from './store';
 
@@ -45,6 +53,7 @@ export function GazeProvider() {
     const away = new AwayRule();
     const guard = new MoveGuard(MOVE_LOW, MOVE_HIGH, 1000, 0.03);
     const light = new HighlightRule();
+    const eyes = new EyeDwell();
     let lastTickT: number | null = null;
     let lastSave = 0;
     let dirty = false;
@@ -213,6 +222,28 @@ export function GazeProvider() {
         save();
       }
 
+      // ---- eye pointer: choose by resting the eyes on a button (setting gazePointer). The hand wins: while it points, the
+      // eyes do not choose.
+      let eyeHold = 0;
+      const handPointing = (visionStore.state.ui?.pointer ?? null) !== null;
+      if (snap.context.gazePointer && point && !calibrating && !handPointing) {
+        const targets = getTargets();
+        const r = eyes.step(
+          t,
+          { x: point.x * W, y: point.y * H },
+          targets.map((g) => ({ id: g.id, rect: g.rect })),
+        );
+        setGazeHold(r.fire ? null : r.id);
+        eyeHold = r.fire ? 0 : r.progress;
+        if (r.fire) {
+          const chosen = targets.find((g) => g.id === r.fire);
+          if (chosen) actor.send(chosen.event);
+        }
+      } else {
+        eyes.reset();
+        setGazeHold(null);
+      }
+
       // ---- live highlight of the part looked at most (setting gazeHighlight)
       let spot = gazeStore.state.spot;
       if (snap.context.gazeHighlight && gazeStore.model !== null && !moved && !calibrating) {
@@ -248,6 +279,8 @@ export function GazeProvider() {
       if (s.hintId !== hintId) patch.hintId = hintId;
       if (s.awayNote !== awayNote) patch.awayNote = awayNote;
       if (s.spot !== spot) patch.spot = spot;
+      const shownHold = Math.round(eyeHold * 20) / 20;
+      if (s.eyeHold !== shownHold) patch.eyeHold = shownHold;
       if (point || s.point) patch.point = point;
       if (s.moved !== moved) patch.moved = moved;
       const shownRatio = ratio === null ? null : Math.round(ratio * 100) / 100;
@@ -296,6 +329,7 @@ export function GazeProvider() {
       window.removeEventListener('pagehide', save);
       setGazeHint(null);
       setGazeFocus(null);
+      setGazeHold(null);
       tracker?.close();
       video?.pause();
       if (video) video.srcObject = null;

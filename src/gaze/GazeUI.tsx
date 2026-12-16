@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useCtx, useScreenNumber } from '../state/MachineProvider';
+import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
 import { setAdaptMarks, useDwellTarget } from '../vision/targets';
 import { emptyProfile, forgetProfile, topTargets } from './attention';
 import { calibCsv, cancelRun, geometry, safePerson, startRun, trialsCsv } from './session';
@@ -214,6 +214,7 @@ export function GazePanel() {
               Accuracy test (9 dots, 3 s each)
             </button>
           </div>
+          <EyeToggles />
           {s.cvError !== null && (
             <div>
               Calibration error on dots it did not see: about {(s.cvError * 100).toFixed(1)}% of the
@@ -501,4 +502,81 @@ export function forgetAttention(): void {
   gazeStore.attentionAtStart = emptyProfile();
   setAdaptMarks([]);
   gazeStore.set({ adapted: 0 });
+}
+
+/** The eye dot: where the eyes are estimated to be (setting "Eye dot", on by default once calibrated). With the eye pointer on,
+ * a ring around it fills while a button is being chosen. Never takes a click. */
+export function GazeCursor() {
+  const { gazeCursor, gazePointer } = useCtx();
+  const point = useGaze((s) => s.point);
+  const hold = useGaze((s) => s.eyeHold);
+  const moved = useGaze((s) => s.moved);
+  if (!gazeCursor || !point || moved) return null;
+  const size = 34;
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="gaze-cursor"
+      style={{
+        position: 'fixed',
+        left: `calc(${Math.min(1, Math.max(0, point.x)) * 100}% - ${size / 2}px)`,
+        top: `calc(${Math.min(1, Math.max(0, point.y)) * 100}% - ${size / 2}px)`,
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        pointerEvents: 'none',
+        zIndex: 960,
+        background:
+          gazePointer && hold > 0
+            ? `conic-gradient(var(--focus, #2563eb) ${hold * 360}deg, rgba(37,99,235,0.15) 0deg)`
+            : 'rgba(37,99,235,0.15)',
+        border: '2px solid var(--focus, #2563eb)',
+        boxShadow: '0 0 0 2px rgba(255,255,255,0.8)',
+      }}
+    >
+      <span
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: '50%',
+          width: 8,
+          height: 8,
+          margin: -4,
+          borderRadius: '50%',
+          background: 'var(--focus, #2563eb)',
+        }}
+      />
+    </div>
+  );
+}
+
+/** the eye settings as tick boxes in the facilitator panel: they work on every screen, from the first one */
+function EyeToggles() {
+  const c = useCtx();
+  const send = useSend();
+  const rows: {
+    key: 'gazeCursor' | 'gazePointer' | 'gazeHints' | 'gazeAway' | 'gazeHighlight' | 'gazeAdapt';
+    label: string;
+  }[] = [
+    { key: 'gazeCursor', label: 'eye dot' },
+    { key: 'gazePointer', label: 'eye pointer (choose by looking)' },
+    { key: 'gazeHints', label: 'outline' },
+    { key: 'gazeAway', label: 'still there?' },
+    { key: 'gazeHighlight', label: 'where I look' },
+    { key: 'gazeAdapt', label: 'adapt layout' },
+  ];
+  return (
+    <div data-testid="gaze-toggles">
+      {rows.map((r) => (
+        <label key={r.key} style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
+          <input
+            type="checkbox"
+            checked={c[r.key]}
+            onChange={(e) => send({ type: 'CHOOSE_GAZE', [r.key]: e.target.checked })}
+          />{' '}
+          {r.label}
+        </label>
+      ))}
+    </div>
+  );
 }

@@ -47,7 +47,7 @@ describe('gaze settings (Phase IV)', () => {
     expect(parseSettings({ gazeHints: 'yes', gazeAway: 1 })).toMatchObject({ gazeHints: false, gazeAway: false });
   });
   it('the new eye settings default to off / 6 s, each tile changes only its own part, and bad stored values fall back', () => {
-    expect(DEFAULT_SETTINGS).toMatchObject({ gazeAwaySec: 6, gazeHighlight: false, gazeAdapt: false });
+    expect(DEFAULT_SETTINGS).toMatchObject({ gazeAwaySec: 6, gazeHighlight: false, gazeAdapt: false, gazeCursor: true, gazePointer: false });
     expect(parseSettings({ gazeAwaySec: 7, gazeHighlight: 'y', gazeAdapt: null })).toMatchObject({
       gazeAwaySec: 6,
       gazeHighlight: false,
@@ -65,9 +65,10 @@ describe('gaze settings (Phase IV)', () => {
     go({ type: 'CHOOSE_GAZE', gazeAdapt: true });
     go({ type: 'CHOOSE_GAZE', gazeAwaySec: 10 });
     expect(ctx).toMatchObject({ gazeHints: true, gazeAway: false, gazeAdapt: true, gazeAwaySec: 10, gazeHighlight: false });
-    go({ type: 'YES' }); // on to screen 04, where CHOOSE_GAZE does nothing
-    go({ type: 'CHOOSE_GAZE', gazeHints: false });
-    expect(ctx.gazeHints).toBe(true);
+    go({ type: 'YES' }); // on to screen 04: the gaze panel can still change the eye settings here
+    go({ type: 'CHOOSE_GAZE', gazeHints: false, gazePointer: true });
+    expect(ctx).toMatchObject({ gazeHints: false, gazePointer: true, gazeCursor: true });
+    go({ type: 'CHOOSE_GAZE', gazeHints: true });
     go({ type: 'GAZE_ADAPT_OFF' });
     expect(ctx.gazeAdapt).toBe(false);
     expect(JSON.parse(localStorage.getItem('signscribe.settings.v2')!)).toMatchObject({ gazeAdapt: false, gazeHints: true });

@@ -60,7 +60,7 @@ try {
     await page.evaluate(() => {
       const g = document.querySelector('#q-gaze')?.closest('section');
       const tiles = g ? [...g.querySelectorAll('li')] : [];
-      return tiles.length === 5 && !tiles.some((l) => /selected/.test(l.textContent ?? ''));
+      return tiles.length === 6 && !tiles.some((l) => /selected/.test(l.textContent ?? ''));
     }));
 
   // switch helpers on by pointing and holding, like a person: Outline, Still there?, Where I look
@@ -176,6 +176,40 @@ try {
   await remote.close();
 
   }
+
+  // eye pointer: resting the (estimated) eyes on a button chooses it after the ring fills; the eye dot shows where the eyes are.
+  // The estimate is put in the store as if it came from run_gaze.py (no face model here).
+  const eyes = await ctx.newPage();
+  eyes.on('pageerror', (e) => errors.push(String(e)));
+  await eyes.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await eyes.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem('signscribe.settings.v2', JSON.stringify({ ...s, gazePointer: true, gazeCursor: true, gazeAdapt: false }));
+    localStorage.removeItem('signscribe.gaze-attention.v1');
+  });
+  await eyes.reload();
+  await eyes.waitForSelector('[data-screen="4"]');
+  const tile = await eyes.evaluate(() => {
+    const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find((l) => /Work/.test(l.textContent));
+    const r = li.getBoundingClientRect();
+    return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, before: /selected/.test(li.textContent) };
+  });
+  await eyes.evaluate((p) => {
+    window.__eyeFeed = setInterval(() => (window.__gaze.remote = { x: p.x, y: p.y, at: performance.now(), demo: true }), 40);
+  }, tile);
+  await eyes.waitForSelector('[data-testid="gaze-cursor"]', { timeout: 3000 }).catch(() => null);
+  check('the eye dot follows the estimate', (await eyes.$('[data-testid="gaze-cursor"]')) !== null);
+  const chosen = await eyes
+    .waitForFunction(
+      () => /selected/.test([...document.querySelectorAll('[aria-label="Places"] > li')].find((l) => /Work/.test(l.textContent))?.textContent ?? ''),
+      null,
+      { timeout: 4000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  check('resting the eyes on "Work" for the hold time chooses it (it was not chosen before)', !tile.before && chosen);
+  await eyes.evaluate(() => clearInterval(window.__eyeFeed));
+  await eyes.close();
 
   // adaptive layout: what the eyes rested on in an EARLIER visit changes the next visit; the note is the way back
   const adapt = await ctx.newPage();

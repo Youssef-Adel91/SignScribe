@@ -13,7 +13,9 @@ laptop**, the gaze error at three distances (tables below). Everything else that
 | Heatmap in the app | `src/gaze/GazeUI.tsx`, `heat.ts` | live translucent layer, one heatmap per screen (S01..S14) or all, save PNG, save CSV, clear |
 | **Live highlight "You look here most"** | `rules.ts` `HighlightRule`, `heat.ts` `hottest()`, `GazeUI.tsx` `GazeSpot` | while the app is used, after about 10 s of gaze on a screen the area looked at most lights up for 4 s (and the button under it glows), then not again for 30 s |
 | **Adaptive layout (next visit)** | `attention.ts`, `GazeUI.tsx` `GazeAdapt` / `AdaptNote`, CSS `[data-adapt]` | adds up how long the eyes rest on each button, per screen, in this browser; the next time the app is opened those buttons are bigger and, in unordered lists, first |
-| Gaze helper: outline | `rules.ts` `HintRule` | the button the eyes rest on for 0.8 s gets a dashed outline. **Feedback only**, never chooses |
+| **Eye dot** | `GazeUI.tsx` `GazeCursor` | a small blue dot where the eyes are estimated to be, on by default once calibrated, so the person sees what the app sees |
+| **Eye pointer (choose by looking)** | `rules.ts` `EyeDwell`, `GazeProvider.tsx` | opt-in: rest the eyes on a button for 1.5 s, a ring on the eye dot fills and the button is chosen, like point-and-hold with the hand. **The hand wins** whenever it points |
+| Gaze helper: outline | `rules.ts` `HintRule` | the button the eyes rest on for 0.8 s gets a dashed outline. Feedback only, never chooses |
 | Gaze helper: "still there?" | `rules.ts` `AwayRule` | while spelling, if the eyes stay off the screen for N s (4, 6 or 10, a setting) a calm note shows for 6 s |
 | Calibration, accuracy test | `calib.ts`, `session.ts` | 9 dots to calibrate (1.5 s each), **9 other dots, 3 s each** to measure the error; per-person table with `tools/gaze/accuracy_table.py` |
 | Distance guard | `core.ts` `faceScale()`, `rules.ts` `MoveGuard` | knows how far the head is compared with the calibration; switches the estimate off when it is too far from it |
@@ -29,10 +31,15 @@ from made-up faces, the ridge fit, the distance correction; `tools/gaze/make_gol
 ## Turn it on
     npm run models          # also downloads face_landmarker.task (about 4 MB)
     npm run dev             # open http://localhost:5173/?gaze=1   (add &dev=1 for the developer panels)
-Without `?gaze=1` nothing of this exists (no panel, no model load, no toggles). Every eye helper is **off by default**. Screen 14,
-"Eye helpers (experimental, each one on or off)", has five tiles, chosen by pointing and holding like every other setting:
-**Outline**, **Still there?**, **Wait N s** (4 -> 6 -> 10 s, the delay of "still there?"), **Where I look** (the live highlight),
-**Adapt layout**. They are saved with the other settings (per person when Bluetooth knows who).
+Without `?gaze=1` nothing of this exists (no panel, no model load, no toggles). Every eye helper is **off by default**, except the
+eye dot (on once calibrated). Two places to switch them:
+- the **gaze panel** (bottom left, tick boxes: eye dot, eye pointer, outline, still there?, where I look, adapt layout): works on
+  **every screen from the first one**, for the facilitator;
+- screen 14, "Eye helpers (experimental, each one on or off)", six tiles chosen by pointing and holding like every other setting:
+  **Outline**, **Still there?**, **Wait N s** (4 -> 6 -> 10 s, the delay of "still there?"), **Where I look**, **Adapt layout**,
+  **Eye pointer**.
+They are saved with the other settings (per person when Bluetooth knows who), so once on they are on from screen 01 next time.
+Screens 01 and 02 still need a hand (raise it to start, show it for the camera check): they have nothing to choose.
 
 ## Privacy
 - Gaze points show what a person looked at. They live in memory only until someone presses "Save points CSV".
@@ -93,6 +100,19 @@ error without and with the correction and the distance ratio; the same three pla
   highlight, no heatmap points, no adaptive-layout time) and the panel says to sit as before or calibrate again. It clears inside
   0.93..1.07. In session 3 the warning appeared when Youssef moved away and the text was the expected one. The limits come from this
   one person (heuristic).
+
+## Eye dot and eye pointer
+The person file (A3) first said the gaze is "feedback only, never trigger the action". Youssef changed that on 2026-12-16: the eyes may
+choose, as an **opt-in** mode, because without a visible dot and a way to act the gaze felt like nothing happened. Rules:
+- **Eye dot**: where the estimate is (blue dot, smoothed). Hidden when there is no calibration or the "you moved" guard is on.
+- **Eye pointer** (`EyeDwell`): the estimate must be on a button or within **40 px** of it (much less than the outline's reach, so a
+  guess near a button does not choose it) for **1.5 s** (longer than the hand's 0.8 s, because the eyes also read); a blink up to
+  0.25 s keeps the progress; another button starts again; after a choice the same button needs the eyes to leave it for 0.6 s first.
+  A ring on the eye dot fills and the button gets a solid outline while it fills. It sends exactly the event the hand's
+  point-and-hold sends, so every screen behaves the same and every choice can be undone the same way.
+- **The hand wins**: while the hand points, the eyes choose nothing. The eye pointer is off while calibrating and while the guard is on.
+- Honest limit: with an error of about 140 to 340 px, big tiles (the places on 04, about 320 px wide) can work; small buttons (the
+  hint bar, the command zone) will often not. Not measured yet: how often it chooses the right button. Numbers are heuristics.
 
 ## The adaptive parts (rubric: "Adaptive interface")
 **1. Live highlight, "Where I look".** While the app is open, after `150` estimates on the open screen (about 10 s) the point where the
@@ -163,6 +183,9 @@ drives the same heatmap, highlight, adaptive layout and helpers.
 
 ## Scripted checks for the adaptive rules (A-4)
 Do each with the camera, `/?gaze=1`, after a calibration at the person's seat. Record 40 s of each for the evidence.
+0. **Eye dot and eye pointer.** After the calibration a blue dot follows your eyes (if not: tick "eye dot" in the panel). Tick
+   "eye pointer" in the panel (any screen) or the tile on 14. On 04 look at one tile and keep looking: the ring on the dot fills in
+   1.5 s and the tile is chosen (tick appears). Point with the hand while looking: the eyes stop choosing. Untick: no choosing.
 1. **Outline.** Screen 14: Outline on (tick appears). Go to 04. Look at "Home" without pointing for 1 s: a dashed outline appears on a
    tile near where you look (it may be the neighbour: the error is about 150 to 350 px). Look elsewhere: it goes. Screen 14: Outline
    off: no outline any more. Pass = it reacts, goes away, and switching it off restores the screen.

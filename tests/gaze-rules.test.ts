@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AwayRule, HINT_SLOP_PX, HintRule, hintSlop, MoveGuard, type HintTarget } from '../src/gaze/rules';
+import { AwayRule, EYE_REACH_PX, EyeDwell, HINT_SLOP_PX, HintRule, hintSlop, MoveGuard, type HintTarget } from '../src/gaze/rules';
 
 const btn = (id: string, x: number, y: number): HintTarget => ({ id, rect: { x, y, w: 100, h: 50 } });
 const T = [btn('a', 100, 100), btn('b', 400, 100)];
@@ -141,5 +141,48 @@ describe('MoveGuard', () => {
     expect(m.step(1600, null)).toBe(true);
     m.reset();
     expect(m.step(1700, null)).toBe(false);
+  });
+});
+
+describe('EyeDwell (eye pointer: choose by looking)', () => {
+  const T2 = [btn('a', 100, 100), btn('b', 400, 100)];
+  const on = { x: 150, y: 125 };
+  const run = (d: EyeDwell, from: number, to: number, g: { x: number; y: number } | null) => {
+    let last = d.step(from, g, T2);
+    const fired: string[] = [];
+    for (let t = from; t <= to; t += 66) {
+      last = d.step(t, g, T2);
+      if (last.fire) fired.push(last.fire);
+    }
+    return { last, fired };
+  };
+  it('fills while the eyes rest on a button and chooses it once after the hold time', () => {
+    const d = new EyeDwell(1500, 250, 600);
+    const half = run(d, 0, 700, on);
+    expect(half.last.id).toBe('a');
+    expect(half.last.progress).toBeGreaterThan(0.4);
+    expect(half.fired).toEqual([]);
+    const rest = run(d, 766, 3000, on);
+    expect(rest.fired).toEqual(['a']); // once, not again while still looking at it
+  });
+  it('the same button again needs the eyes to leave it first', () => {
+    const d = new EyeDwell(1000, 250, 600);
+    expect(run(d, 0, 1200, on).fired).toEqual(['a']);
+    run(d, 1266, 2000, { x: 900, y: 600 }); // away for more than the re-arm time
+    expect(run(d, 2066, 3200, on).fired).toEqual(['a']);
+  });
+  it('a blink keeps the progress, looking at another button starts again', () => {
+    const d = new EyeDwell(1000, 250, 600);
+    run(d, 0, 500, on);
+    const blink = d.step(600, null, T2);
+    expect(blink.id).toBe('a');
+    const other = d.step(700, { x: 450, y: 125 }, T2);
+    expect(other.id).toBe('b');
+    expect(other.progress).toBe(0);
+  });
+  it('a guess well outside a button chooses nothing (the reach is small)', () => {
+    const d = new EyeDwell(500, 250, 600);
+    expect(run(d, 0, 2000, { x: 260, y: 125 }).fired).toEqual([]); // 60 px right of "a", 140 px left of "b"
+    expect(EYE_REACH_PX).toBeLessThan(HINT_SLOP_PX * 2);
   });
 });

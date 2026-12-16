@@ -73,6 +73,12 @@ h3 {
   outline-offset: 4px;
 }
 
+/* Phase IV, eye pointer: the button the eyes are choosing (the ring on the eye dot shows how full) */
+[data-dwell][data-gaze-hold='true'] {
+  outline: 4px solid var(--focus);
+  outline-offset: 4px;
+}
+
 /* Phase IV, live highlight ("Where I look"): the button the eyes rested on most lights up for a few seconds. */
 [data-dwell][data-gaze-focus='true'] {
   box-shadow:

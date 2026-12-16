@@ -55,6 +55,8 @@ export interface GazeState {
   spot: { x: number; y: number; targetId: string | null; until: number } | null;
   /** how many buttons on the open screen were made easier from earlier visits (adaptive layout) */
   adapted: number;
+  /** eye pointer: how full the ring is on the button being chosen (0 = none) */
+  eyeHold: number;
 }
 
 const initial: GazeState = {
@@ -77,6 +79,7 @@ const initial: GazeState = {
   correct: false,
   spot: null,
   adapted: 0,
+  eyeHold: 0,
 };
 
 type Listener = () => void;

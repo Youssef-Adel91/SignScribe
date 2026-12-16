@@ -32,6 +32,8 @@ export function parseSettings(p: Record<string, unknown>): Settings {
     gazeAwaySec: GAZE_AWAY_SECS.includes(p.gazeAwaySec as never) ? (p.gazeAwaySec as Settings['gazeAwaySec']) : d.gazeAwaySec,
     gazeHighlight: typeof p.gazeHighlight === 'boolean' ? p.gazeHighlight : d.gazeHighlight,
     gazeAdapt: typeof p.gazeAdapt === 'boolean' ? p.gazeAdapt : d.gazeAdapt,
+    gazeCursor: typeof p.gazeCursor === 'boolean' ? p.gazeCursor : d.gazeCursor,
+    gazePointer: typeof p.gazePointer === 'boolean' ? p.gazePointer : d.gazePointer,
   };
 }
 

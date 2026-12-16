@@ -40,6 +40,14 @@ export function setGazeHint(id: string | null): void {
   }
 }
 
+/** Phase IV eye pointer: the button the eyes are filling (choosing) */
+export function setGazeHold(id: string | null): void {
+  for (const [key, { el }] of registry) {
+    if (key === id) el.dataset.gazeHold = 'true';
+    else if (el.dataset.gazeHold) delete el.dataset.gazeHold;
+  }
+}
+
 /** Phase IV live highlight: the button the eyes rested on most lights up for a moment */
 export function setGazeFocus(id: string | null): void {
   for (const [key, { el }] of registry) {

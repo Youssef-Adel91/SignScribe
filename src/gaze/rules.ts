@@ -260,3 +260,77 @@ export class HighlightRule {
     this.shownAt = null;
   }
 }
+
+/** how long the eyes must rest on a button to choose it (longer than the hand's 0.8 s: the eyes also read). Heuristic. */
+export const EYE_HOLD_MS = 1500;
+/** a button chosen by the eyes can be chosen again only after the eyes left it for this long */
+export const EYE_REARM_MS = 600;
+/** how far outside a button (px) still counts for choosing; much smaller than the outline's reach, so a guess near the
+ * edge of a button does not choose it */
+export const EYE_REACH_PX = 40;
+
+export interface EyeStep {
+  /** the button being filled, and how full (0..1) */
+  id: string | null;
+  progress: number;
+  /** set on the one frame a button is chosen */
+  fire: string | null;
+}
+
+/**
+ * Choosing with the eyes ("Eye pointer", off by default): rest on one button for `holdMs` and it is chosen, like pointing and
+ * holding with the hand. A gap in the estimate shorter than `graceMs` (a blink) keeps the progress; moving to another button
+ * starts again. After a choice the same button needs the eyes to leave it for `rearmMs` first (no repeated choosing while the
+ * person keeps looking at it). The caller stops it whenever the hand points (the hand wins).
+ */
+export class EyeDwell {
+  private id: string | null = null;
+  private since = 0;
+  private lastSeen = -Infinity;
+  private locked: string | null = null;
+  private leftAt = -Infinity;
+
+  constructor(
+    private readonly holdMs = EYE_HOLD_MS,
+    private readonly graceMs = 250,
+    private readonly rearmMs = EYE_REARM_MS,
+  ) {}
+
+  step(
+    t: number,
+    gaze: { x: number; y: number } | null,
+    targets: ReadonlyArray<HintTarget>,
+    reach = EYE_REACH_PX,
+  ): EyeStep {
+    const hit = gaze ? nearestTarget(gaze, targets, reach) : null;
+    if (this.locked && hit !== this.locked) {
+      if (this.leftAt === -Infinity) this.leftAt = t;
+      if (t - this.leftAt >= this.rearmMs) this.locked = null;
+    } else if (this.locked) this.leftAt = -Infinity;
+    if (hit && hit !== this.locked) {
+      if (hit !== this.id) {
+        this.id = hit;
+        this.since = t;
+      }
+      this.lastSeen = t;
+    } else if (!hit && this.id && t - this.lastSeen <= this.graceMs) {
+      // a short gap (a blink): keep filling
+    } else {
+      this.id = null;
+    }
+    if (!this.id) return { id: null, progress: 0, fire: null };
+    const progress = Math.min(1, (t - this.since) / this.holdMs);
+    if (progress >= 1) {
+      const fire = this.id;
+      this.locked = fire;
+      this.leftAt = -Infinity;
+      this.id = null;
+      return { id: fire, progress: 1, fire };
+    }
+    return { id: this.id, progress, fire: null };
+  }
+
+  reset(): void {
+    this.id = null;
+  }
+}

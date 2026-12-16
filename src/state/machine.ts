@@ -68,6 +68,11 @@ export interface Settings {
   /** Phase IV, ?gaze=1: remember which buttons the eyes rest on (per screen, in this browser) and make those easier to
    * choose the next time the app is opened. Switching it off forgets what was remembered. */
   gazeAdapt: boolean;
+  /** Phase IV, ?gaze=1: show a small dot where the eyes are estimated to be (after a calibration) */
+  gazeCursor: boolean;
+  /** Phase IV, ?gaze=1: choose with the eyes, by resting on a button until the ring fills (longer than the hand's hold;
+   * the hand wins whenever it points) */
+  gazePointer: boolean;
 }
 
 export const GAZE_AWAY_SECS = [4, 6, 10] as const;
@@ -132,6 +137,8 @@ export type Ev =
       gazeAwaySec?: GazeAwaySec;
       gazeHighlight?: boolean;
       gazeAdapt?: boolean;
+      gazeCursor?: boolean;
+      gazePointer?: boolean;
     }
   | { type: 'CHOOSE_CONTEXT'; place: Place }
   | { type: 'CHOOSE_METHOD'; method: Method }
@@ -189,6 +196,8 @@ export const DEFAULT_SETTINGS: Settings = {
   gazeAwaySec: 6,
   gazeHighlight: false,
   gazeAdapt: false,
+  gazeCursor: true,
+  gazePointer: false,
 };
 
 /* ---------- pure helpers ---------- */
@@ -286,7 +295,7 @@ export const signScribeMachine = setup({
     setGaze: assign(({ event }) => {
       if (event.type !== 'CHOOSE_GAZE') return {};
       // only the parts the event names change (a tile toggles one helper)
-      const keys = ['gazeHints', 'gazeAway', 'gazeAwaySec', 'gazeHighlight', 'gazeAdapt'] as const;
+      const keys = ['gazeHints', 'gazeAway', 'gazeAwaySec', 'gazeHighlight', 'gazeAdapt', 'gazeCursor', 'gazePointer'] as const;
       return Object.fromEntries(keys.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]));
     }
     ),
@@ -513,6 +522,8 @@ export const signScribeMachine = setup({
   on: {
     HELP_TOGGLE: { actions: 'toggleHelp' },
     GAZE_ADAPT_OFF: { actions: 'adaptOff' },
+    // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
+    CHOOSE_GAZE: { actions: 'setGaze' },
     STUDY_RESTART: { target: '.context', actions: ['resetSession', 'resetChoices'] },
     // Bluetooth context: remembered on every screen; applied only before the message starts (the states that spread `detect`)
     CONTEXT_DETECTED: { actions: 'noteDetected' },
