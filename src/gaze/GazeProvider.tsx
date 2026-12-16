@@ -15,7 +15,7 @@ import {
 } from './core';
 import { createFaceTracker, FaceModelMissingError, type FaceTracker } from './faceTracker';
 import { addDwell, saveProfile, targetKey } from './attention';
-import { hottest } from './heat';
+import { hottest, liveHot } from './heat';
 import {
   AwayRule,
   DriftLearner,
@@ -60,6 +60,7 @@ export function GazeProvider() {
     const drift = new DriftLearner();
     let lastModel: unknown = null;
     let lastTickT: number | null = null;
+    let lastMarks = -Infinity;
     let lastSave = 0;
     let dirty = false;
     let countedVisit = false;
@@ -281,9 +282,13 @@ export function GazeProvider() {
         save();
       }
 
+      // estimates are trusted when this page has a calibration or another program (run_gaze.py) sends fresh ones
+      const rem = gazeStore.remote;
+      const haveGaze = gazeStore.model !== null || (rem !== null && t - rem.at <= REMOTE_FRESH_MS);
+
       // ---- live highlight of the part looked at most (setting gazeHighlight)
       let spot = gazeStore.state.spot;
-      if (snap.context.gazeHighlight && gazeStore.model !== null && !moved && !calibrating) {
+      if (snap.context.gazeHighlight && haveGaze && !moved && !calibrating) {
         const step = light.step(t, screen, point !== null);
         if (step === 'start') {
           const pts = gazeStore.log.points(screen).slice(-SPOT_LAST_POINTS);
@@ -294,7 +299,26 @@ export function GazeProvider() {
           }
         }
       } else light.reset();
-      if (spot && (t >= spot.until || !snap.context.gazeHighlight || moved)) spot = null;
+      // the live mark (panel tick box): the most looked-at place, anywhere on the page, refreshed twice a second
+      if (gazeStore.state.marks && haveGaze && !moved && !calibrating) {
+        if (t - lastMarks >= 500) {
+          lastMarks = t;
+          const hot = liveHot(gazeStore.log.points(screen).slice(-SPOT_LAST_POINTS));
+          spot = hot
+            ? {
+                x: hot.x,
+                y: hot.y,
+                targetId: nearestTarget({ x: hot.x * W, y: hot.y * H }, rects, reach),
+                until: t + 1500,
+              }
+            : null;
+        }
+      }
+      if (
+        spot &&
+        (t >= spot.until || !(snap.context.gazeHighlight || gazeStore.state.marks) || moved)
+      )
+        spot = null;
       setGazeFocus(spot?.targetId ?? null);
 
       // ---- rule 2: a calm "still there?" when the eyes stay off the screen while spelling (setting gazeAway)

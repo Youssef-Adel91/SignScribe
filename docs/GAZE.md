@@ -132,6 +132,12 @@ panel switches back to the first version so the two can be compared on the same 
 - Synthetic proof only (made-up tracks, 4 tiles, noise 110 px + a fixed offset + 8% jumps to other tiles): the first version chose
   the right tile far less often than the evidence chooser, which chose it in 80 of 80 tries. **This says the logic works, not
   that it works on a real face.** Needs my camera: how many of 4 tiles are chosen right, with and without "smart choosing".
+- **Live mark, no button (2026-12-16):** Youssef: a normal user will not press anything, and what the eyes rest on is not always a button. The
+  "Show where I look now" button is gone; the panel has a tick box "show my marks live (also on empty places)" (`marks`): the most
+  looked-at place of the last 40 s (`liveHot`, at least 30 points) is marked all the time, refreshed twice a second, on a button
+  or on an empty part of the page. The heatmap never depended on buttons (it adds up every point); only the adaptive layout does,
+  because it can only enlarge and reorder buttons. Estimates from another program (`run_gaze.py`) now also drive the highlight and the mark.
+  Limit: the estimate is off by roughly 150 to 300 px, so a hot empty place next to a button may really be that button.
 - "Where I look" / heatmap were not seen working on the camera. Cause found: every helper is OFF until ticked (the heatmap tick box,
   "where I look", "outline", "adapt layout"), and the live highlight needs about 10 s of looking on one screen and then not again for
   30 s. The panel now has a button "Show where I look now" for testing.

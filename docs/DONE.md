@@ -426,3 +426,6 @@ Why: first camera test, the eye dot followed the eyes but the point jumped and t
 
 ### More calibration dots and outlier rows (2026-12-16)
 Why: more accuracy was asked for after the smart choosing. What: panel choice of 9/16/25 calibration dots (`calibGrid`), outlier rows of each dot thrown away before the fit (`keepIndexes`, median and MAD), the panel and the test report say how many dots and rows were used. Verified here: made-up features only (every size gives a model, wild rows are dropped and counted, report remembers the dot count). Needs my camera: accuracy test after 9, 16 and 25 dots on the same seat. Not met: no accuracy change measured.
+
+### Live mark without a button (2026-12-16)
+Why: a user will not press a button, and the most looked-at place can be an empty part of the page. What: tick box "show my marks live (also on empty places)" in the gaze panel replaces the "show now" button; the mark follows the densest place of the last points (`liveHot`) wherever it is; estimates from `run_gaze.py` now also drive the highlight and the mark. Verified here: unit tests (an empty corner is found, the mark moves with the eyes, too few points say nothing) and a browser check where estimates rest in a corner with no button and the mark appears there. Needs my camera: seeing the mark on a real face, and how often it lands on an empty place by mistake.

@@ -203,6 +203,24 @@ try {
   );
   await page.evaluate(() => window.__gaze.set({ modelInfo: null }));
 
+  // the live mark is a tick box, not a button
+  check(
+    '"show my marks live" is a tick box (no button to press)',
+    (await page.$('input[data-testid="gaze-marks"]')) !== null,
+  );
+  await page.evaluate(() => document.querySelector('[data-testid="gaze-marks"]').click()); // another dev panel covers it
+  check(
+    'ticking it turns the live mark on',
+    await page.evaluate(() => window.__gaze.state.marks === true),
+  );
+  await page.evaluate(() => document.querySelector('[data-testid="gaze-marks"]').click());
+  check(
+    'unticking turns it off and clears the mark',
+    await page.evaluate(
+      () => window.__gaze.state.marks === false && window.__gaze.state.spot === null,
+    ),
+  );
+
   // distance correction: the panel says how far the head is from the calibration, and keeps quiet when it is too far
   check(
     'the distance correction is OFF by default (on one person it made the far case worse)',
@@ -351,6 +369,44 @@ try {
 
   // eye pointer: resting the (estimated) eyes on a button chooses it after the ring fills; the eye dot shows where the eyes are.
   // The estimate is put in the store as if it came from run_gaze.py (no face model here).
+  // the live mark in an EMPTY place: estimates rest in the bottom right corner where there is no button
+  const marks = await ctx.newPage();
+  marks.on('pageerror', (e) => errors.push(String(e)));
+  await marks.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await marks.waitForSelector('[data-screen="4"]');
+  const empty = await marks.evaluate(() => {
+    const x = 0.93;
+    const y = 0.93;
+    const el = document.elementFromPoint(x * innerWidth, y * innerHeight);
+    return { x, y, button: !!el?.closest('[data-dwell], button, a') };
+  });
+  check('the corner used for the empty-place test has no button under it', empty.button === false);
+  await marks.evaluate((p) => {
+    window.__gaze.set({ marks: true });
+    window.__marksFeed = setInterval(
+      () => (window.__gaze.remote = { x: p.x, y: p.y, at: performance.now(), demo: true }),
+      40,
+    );
+  }, empty);
+  const shown = await marks
+    .waitForSelector('[data-testid="gaze-spot"]', { timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  check('with the tick box on, the live mark appears with no button pressed', shown);
+  if (shown) {
+    const at = await marks.evaluate(() => {
+      const r = document.querySelector('[data-testid="gaze-spot"]').getBoundingClientRect();
+      return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+    });
+    check(
+      'the mark sits where the eyes rest, on an empty part of the page',
+      Math.abs(at.x - empty.x) < 0.08 && Math.abs(at.y - empty.y) < 0.08,
+      JSON.stringify(at),
+    );
+  }
+  await marks.evaluate(() => clearInterval(window.__marksFeed));
+  await marks.close();
+
   const eyes = await ctx.newPage();
   eyes.on('pageerror', (e) => errors.push(String(e)));
   await eyes.goto(`${base}?dev=1&vision=mock&gaze=1#4`);

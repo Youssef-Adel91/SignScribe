@@ -144,3 +144,9 @@ export function hottest(
   }
   return { x: (bx + 0.5) / gw, y: (by + 0.5) / gh, share: near / inside.length };
 }
+
+/** the mark of the live view: the most looked-at place of the points so far, or null while there are too few to say */
+export const MARKS_MIN_POINTS = 30;
+export function liveHot(points: ReadonlyArray<P>, minPoints = MARKS_MIN_POINTS) {
+  return points.length < minPoints ? null : hottest(points);
+}

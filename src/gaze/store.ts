@@ -61,6 +61,8 @@ export interface GazeState {
   eyeHold: number;
   /** choose and outline by evidence over time (TileChooser) instead of by the point resting on one button (EyeDwell/HintRule) */
   smart: boolean;
+  /** show the mark of the most looked-at place all the time (updated twice a second), also on an empty part of the page */
+  marks: boolean;
   /** how many dots the next calibration shows (9, 16 or 25) */
   calibDots: 9 | 16 | 25;
   /** the calibration the model came from: dots, camera rows kept and thrown away as outliers; null without a calibration */
@@ -92,6 +94,7 @@ const initial: GazeState = {
   spot: null,
   adapted: 0,
   eyeHold: 0,
+  marks: false,
   calibDots: 9,
   modelInfo: null,
   smart: true,
