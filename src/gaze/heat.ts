@@ -6,7 +6,12 @@ export interface P {
 }
 
 /** points as parts of the screen -> blurred density 0..1 on a gw x gh grid; points off the screen are dropped, not clipped */
-export function density(points: ReadonlyArray<P>, gw: number, gh: number, sigmaCells: number): Float32Array {
+export function density(
+  points: ReadonlyArray<P>,
+  gw: number,
+  gh: number,
+  sigmaCells: number,
+): Float32Array {
   const g = new Float32Array(gw * gh);
   for (const p of points) {
     const cx = Math.floor(p.x * gw);
@@ -107,7 +112,35 @@ export class GazeLog {
   /** x,y in pixels of a w x h viewport: the first two columns are what tools/gaze/heatmap.py reads */
   toCsv(screen: number | null, w: number, h: number): string {
     const lines = ['x,y,screen,t_ms'];
-    for (const r of this.points(screen)) lines.push(`${Math.round(r.x * w)},${Math.round(r.y * h)},${r.screen},${Math.round(r.t)}`);
+    for (const r of this.points(screen))
+      lines.push(`${Math.round(r.x * w)},${Math.round(r.y * h)},${r.screen},${Math.round(r.t)}`);
     return lines.join('\n') + '\n';
   }
+}
+
+/**
+ * Where the eyes rested most: the peak of the blurred density, as parts of the screen, and how much of all the points lie
+ * near it (within `nearCells` of the peak). Null without points on the screen.
+ */
+export function hottest(
+  points: ReadonlyArray<P>,
+  gw = 48,
+  gh = 27,
+  sigmaCells = 2,
+  nearCells = 4,
+): { x: number; y: number; share: number } | null {
+  const inside = points.filter((p) => p.x >= 0 && p.y >= 0 && p.x < 1 && p.y < 1);
+  if (!inside.length) return null;
+  const d = density(inside, gw, gh, sigmaCells);
+  let best = 0;
+  for (let i = 1; i < d.length; i++) if (d[i]! > d[best]!) best = i;
+  const bx = best % gw;
+  const by = Math.floor(best / gw);
+  let near = 0;
+  for (const p of inside) {
+    const cx = Math.floor(p.x * gw);
+    const cy = Math.floor(p.y * gh);
+    if (Math.abs(cx - bx) <= nearCells && Math.abs(cy - by) <= nearCells) near++;
+  }
+  return { x: (bx + 0.5) / gw, y: (by + 0.5) / gh, share: near / inside.length };
 }

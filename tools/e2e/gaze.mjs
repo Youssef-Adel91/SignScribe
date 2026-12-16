@@ -4,7 +4,8 @@
 // face: docs/GAZE.md, "How to measure it").
 // Usage: npm run build && npm run e2e:gaze
 import { chromium } from 'playwright';
-import { spawnTool as spawn, stopTool } from '../lib/spawn-tool.mjs';
+import { spawnTool as spawn, spawnToolSync, stopTool } from '../lib/spawn-tool.mjs';
+import { resolvePython, pythonEnv } from '../lib/python.mjs';
 import { existsSync } from 'node:fs';
 import net from 'node:net';
 import { resolve } from 'node:path';
@@ -55,22 +56,31 @@ try {
 
   check('the gaze panel is there and says it is waiting for a camera (mock mode has none)',
     /Gaze · waiting/.test((await page.textContent('[data-testid="gaze-panel"]')) ?? ''));
-  check('the comfort screen shows the eye helpers, with "Off" selected by default',
+  check('the comfort screen shows the eye helpers, every one off by default',
     await page.evaluate(() => {
       const g = document.querySelector('#q-gaze')?.closest('section');
-      return !!g && /selected/.test([...g.querySelectorAll('li')].find((l) => /Hand only/.test(l.textContent))?.textContent ?? '');
+      const tiles = g ? [...g.querySelectorAll('li')] : [];
+      return tiles.length === 5 && !tiles.some((l) => /selected/.test(l.textContent ?? ''));
     }));
 
-  // choose "Both" by pointing and holding, like a person
-  const box = await page.evaluate(() => {
-    const li = [...document.querySelectorAll('#q-gaze ~ ul li, #q-gaze + ul li')].find((l) => /Both/.test(l.textContent));
-    const r = li?.getBoundingClientRect();
-    return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  });
-  check('the "Both" tile can be found', !!box);
-  await page.evaluate(({ x, y }) => window.__signscribe.play([window.__signscribe.pointAt(x, y)], 2500), box);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}'));
-  check('choosing it by point-and-hold turns both helpers on and saves them', saved.gazeHints === true && saved.gazeAway === true, JSON.stringify(saved));
+  // switch helpers on by pointing and holding, like a person: Outline, Still there?, Where I look
+  const hold = async (re) => {
+    const box = await page.evaluate((src) => {
+      const li = [...document.querySelectorAll('#q-gaze ~ ul li, #q-gaze + ul li')].find((l) => new RegExp(src).test(l.textContent));
+      const r = li?.getBoundingClientRect();
+      return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, re.source);
+    if (box) await page.evaluate(({ x, y }) => window.__signscribe.play([window.__signscribe.pointAt(x, y)], 2500), box);
+    await page.evaluate(() => window.__signscribe.play([], 300)); // hand away between holds
+    return !!box;
+  };
+  check('the helper tiles can be found', (await hold(/^Outline/)) && (await hold(/^Still there/)) && (await hold(/^Where I look/)));
+  let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}'));
+  check('each tile switches its own helper on and it is saved', saved.gazeHints === true && saved.gazeAway === true && saved.gazeHighlight === true && saved.gazeAdapt === false, JSON.stringify(saved));
+  await hold(/^Wait \d+ s/);
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}'));
+  check('the "wait N s" tile moves the still-there delay on (6 -> 10 s)', saved.gazeAwaySec === 10, JSON.stringify(saved));
+  check('the still-there tile says the delay', /On: after 10 s away/.test((await page.textContent('#q-gaze + ul, #q-gaze ~ ul')) ?? ''));
 
   // heatmap layer from points in memory (generated points, not a person's gaze)
   await page.evaluate(() => {
@@ -94,7 +104,7 @@ try {
   await page.evaluate(() => window.__gaze.set({ awayNote: false }));
 
   // distance correction: the panel says how far the head is from the calibration, and keeps quiet when it is too far
-  check('the distance correction is on by default', await page.evaluate(() => window.__gaze.state.correct === true));
+  check('the distance correction is OFF by default (on one person it made the far case worse)', await page.evaluate(() => window.__gaze.state.correct === false));
   await page.evaluate(() => window.__gaze.set({ hasModel: true, ratio: 0.5 }));
   check('the panel says the head is closer than at the calibration, with the percentage',
     /distance now 50% of the calibration \(closer\)/.test((await page.textContent('[data-testid="gaze-ratio"]')) ?? ''));
@@ -106,13 +116,26 @@ try {
   await page.evaluate(() =>
     window.__gaze.set({
       phase: 'report',
-      report: { n: 100, meanPx: 400, medianPx: 380, meanDeg: 8, width: 1536, height: 791, screenCm: 34, distanceCm: 60,
+      report: { n: 100, meanPx: 400, medianPx: 380, meanDeg: 8, width: 1536, height: 791, screenCm: 34, distanceCm: 60, person: 'P1',
         corrected: { meanPx: 150, medianPx: 140, meanDeg: 3 }, ratio: 0.55 },
     }));
   const rep = (await page.textContent('[data-testid="gaze-report"]')) ?? '';
   check('the test report shows both numbers side by side and the distance during the test',
-    /mean error 400 px/.test(rep) && /With the distance correction: mean 150 px/.test(rep) && /55% of the/.test(rep), rep);
+    /Test \(P1\): 100 samples, mean error 400 px/.test(rep) && /With the distance correction: mean 150 px/.test(rep) && /55% of the/.test(rep), rep);
   await page.evaluate(() => window.__gaze.set({ report: null, phase: 'idle', hasModel: false, ratio: null }));
+
+  // live highlight: the spot appears where the eyes rested most and the button under it lights up; it never takes a click
+  const spotTarget = await page.evaluate(() => {
+    const li = document.querySelector('#q-text + ul li, #q-text ~ ul li');
+    const r = li.getBoundingClientRect();
+    return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+  });
+  await page.evaluate((p) => window.__gaze.set({ spot: { ...p, targetId: null, until: performance.now() + 4000 } }), spotTarget);
+  await page.waitForSelector('[data-testid="gaze-spot"]');
+  check('the "you look here most" spot shows at the place given and never takes a click',
+    /You look here most/.test((await page.textContent('[data-testid="gaze-spot"]')) ?? '') &&
+      (await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="gaze-spot"]')).pointerEvents)) === 'none');
+  await page.evaluate(() => window.__gaze.set({ spot: null }));
 
   // a body action from another program: a wave opens help, the same wave again is ignored
   const ack = await sendAction();
@@ -123,6 +146,76 @@ try {
   await sendAction({ id: 'a2' });
   await page.waitForTimeout(400);
   check('the same wave again right away is ignored (help stays open, no flip back)', await page.evaluate(() => !!document.querySelector('[data-screen="13"]')) && /ignored/.test((await page.textContent('[data-testid="action-notice"]')) ?? ''));
+
+  // a gaze estimate from Python (tools/gaze/run_gaze.py --simulate): server -> app -> the same heatmap log
+  const pyBin = resolvePython(root);
+  if (spawnToolSync(pyBin, ['-c', 'import numpy'], { stdio: 'ignore' }).status !== 0) {
+    console.log(`SKIP  run_gaze.py -> app (no numpy for ${pyBin}: pip install -r tools/gaze/requirements.txt)`);
+  } else {
+  const remote = await ctx.newPage();
+  remote.on('pageerror', (e) => errors.push(String(e)));
+  await remote.goto(`${base}?dev=1&vision=mock&gaze=1&server=ws://localhost:${wsPort}#6`);
+  await remote.waitForSelector('[data-screen="6"]');
+  await remote.waitForTimeout(800); // the app's WebSocket connects
+  const py = spawn(pyBin, ['tools/gaze/run_gaze.py', '--simulate', '--send', '--port', String(tcpPort), '--seconds', '3'], {
+    cwd: root,
+    env: pythonEnv(),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let pyOut = '';
+  py.stdout?.on('data', (d) => (pyOut += d));
+  py.stderr?.on('data', (d) => (pyOut += d));
+  const got = await remote
+    .waitForFunction(() => window.__gaze.log.size > 10, null, { timeout: 8000 })
+    .then(() => true)
+    .catch(() => false);
+  check('estimates sent by run_gaze.py reach the app and fill the heatmap log (simulated path, no face)', got,
+    `${await remote.evaluate(() => window.__gaze.log.size)} points; python: ${pyOut.trim().split('\n').slice(-2).join(' | ')}`);
+  check('the python tool says its gaze is simulated', /SIMULATED GAZE/.test(pyOut), pyOut.slice(0, 80));
+  stopTool(py);
+  await remote.close();
+
+  }
+
+  // adaptive layout: what the eyes rested on in an EARLIER visit changes the next visit; the note is the way back
+  const adapt = await ctx.newPage();
+  adapt.on('pageerror', (e) => errors.push(String(e)));
+  await adapt.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await adapt.evaluate(() => {
+    const k = (place) => JSON.stringify({ type: 'CHOOSE_CONTEXT', place });
+    localStorage.setItem('signscribe.gaze-attention.v1', JSON.stringify({ v: 1, sessions: 1, screens: { 4: { [k('Home')]: 9000, [k('Shop')]: 4000, [k('Clinic')]: 300 } } }));
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem('signscribe.settings.v2', JSON.stringify({ ...s, gazeAdapt: true }));
+  });
+  await adapt.reload();
+  await adapt.waitForSelector('[data-screen="4"]');
+  await adapt.waitForSelector('[data-testid="gaze-adapt-note"]', { timeout: 5000 });
+  const order = await adapt.evaluate(() =>
+    [...document.querySelectorAll('[aria-label="Places"] > li')]
+      .map((l) => ({ t: ['Clinic', 'Shop', 'Work', 'Home'].find((n) => l.textContent.includes(n)), x: l.getBoundingClientRect().left, a: l.dataset.adapt ?? '' }))
+      .sort((p, q) => p.x - q.x)
+      .map((p) => `${p.t}${p.a ? '*' + p.a : ''}`)
+      .join(' '),
+  );
+  check('on the next visit the places looked at most are marked and come first (Home, then Shop)', /^Home\*1 Shop\*2 /.test(order) && !/Clinic\*/.test(order), order);
+  const scaled = await adapt.evaluate(() => getComputedStyle(document.querySelector('[data-adapt="1"]')).transform);
+  check('the marked buttons are bigger (easier to point at)', scaled !== 'none', scaled);
+  check('a note says why the screen looks different', /bigger because your eyes rested there/.test((await adapt.textContent('[data-testid="gaze-adapt-note"]')) ?? ''));
+  const nb = await adapt.evaluate(() => {
+    const r = document.querySelector('[data-testid="gaze-adapt-note"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await adapt.evaluate(({ x, y }) => window.__signscribe.play([window.__signscribe.pointAt(x, y)], 2500), nb);
+  await adapt.waitForTimeout(600);
+  const after = await adapt.evaluate(() => ({
+    marks: document.querySelectorAll('[data-adapt]').length,
+    note: !!document.querySelector('[data-testid="gaze-adapt-note"]'),
+    stored: localStorage.getItem('signscribe.gaze-attention.v1'),
+    setting: JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}').gazeAdapt,
+  }));
+  check('pointing and holding on the note switches it off, puts the screen back and forgets what was remembered',
+    after.marks === 0 && !after.note && after.stored === null && after.setting === false, JSON.stringify(after));
+  await adapt.close();
 
   // without ?gaze=1 nothing of this exists
   const plain = await ctx.newPage();

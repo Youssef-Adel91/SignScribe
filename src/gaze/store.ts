@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { GazeModel } from './core';
 import { GazeLog } from './heat';
+import { loadProfile, type AttentionProfile } from './attention';
 
 /** Gaze mode (Phase IV): off unless the page is opened as /?gaze=1. The camera picture never leaves the browser. */
 export const GAZE = new URLSearchParams(window.location.search).get('gaze') === '1';
@@ -17,6 +18,8 @@ export interface GazeReport {
   height: number;
   screenCm: number;
   distanceCm: number;
+  /** the participant code typed in the panel (P1, P2...) */
+  person: string;
   /** the same trials after the distance correction (null when the calibration had no face size) */
   corrected: { meanPx: number; medianPx: number; meanDeg: number } | null;
   /** mean distance ratio during the test: 1 = same distance as the calibration, 0.5 = twice as close */
@@ -45,8 +48,13 @@ export interface GazeState {
   ratio: number | null;
   /** too far from where the calibration was made: the estimate is not used */
   moved: boolean;
-  /** scale the estimate's offset by the distance ratio (see compensate() in core.ts) */
+  /** scale the estimate's offset by the distance ratio (see compensate() in core.ts). OFF by default: on one person it helped
+   * when closer and made it worse when farther (docs/GAZE.md) */
   correct: boolean;
+  /** the live highlight of the part looked at most: where (parts of the screen), the button it falls on, and until when */
+  spot: { x: number; y: number; targetId: string | null; until: number } | null;
+  /** how many buttons on the open screen were made easier from earlier visits (adaptive layout) */
+  adapted: number;
 }
 
 const initial: GazeState = {
@@ -66,7 +74,9 @@ const initial: GazeState = {
   logSize: 0,
   ratio: null,
   moved: false,
-  correct: true,
+  correct: false,
+  spot: null,
+  adapted: 0,
 };
 
 type Listener = () => void;
@@ -82,6 +92,11 @@ class GazeStore {
   /** the newest face scale (smoothed) and the one at the calibration */
   scale: number | null = null;
   refScale: number | null = null;
+  /** the newest estimate from another program (run_gaze.py via the server), with the time it arrived */
+  remote: { x: number; y: number; at: number; demo: boolean } | null = null;
+  /** adaptive layout: what is being added up in this visit, and what was remembered when the app opened (frozen) */
+  attention: AttentionProfile = GAZE ? loadProfile() : { v: 1, screens: {}, sessions: 0 };
+  attentionAtStart: AttentionProfile = structuredClone(this.attention);
   private listeners = new Set<Listener>();
   set(patch: Partial<GazeState>): void {
     this.state = { ...this.state, ...patch };
@@ -114,4 +129,13 @@ export function useGaze<T>(select: (s: GazeState) => T): T {
     () => select(gazeStore.state),
     () => select(initial),
   );
+}
+
+/** an estimate pushed by the server (tools/gaze/run_gaze.py); only used in gaze mode and when there is no calibration here */
+export function receiveRemoteGaze(
+  g: { x: number; y: number; demo: boolean },
+  now = performance.now(),
+): void {
+  if (!GAZE) return;
+  gazeStore.remote = { x: g.x, y: g.y, at: now, demo: g.demo };
 }

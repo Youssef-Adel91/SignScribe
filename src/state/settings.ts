@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type Settings } from './machine';
+import { DEFAULT_SETTINGS, GAZE_AWAY_SECS, type Settings } from './machine';
 
 const KEY = 'signscribe.settings.v2';
 const OLD_KEY = 'signscribe.settings.v1';
@@ -29,6 +29,9 @@ export function parseSettings(p: Record<string, unknown>): Settings {
     gender: pick(p.gender, ['unset', 'male', 'female'], d.gender),
     gazeHints: typeof p.gazeHints === 'boolean' ? p.gazeHints : d.gazeHints,
     gazeAway: typeof p.gazeAway === 'boolean' ? p.gazeAway : d.gazeAway,
+    gazeAwaySec: GAZE_AWAY_SECS.includes(p.gazeAwaySec as never) ? (p.gazeAwaySec as Settings['gazeAwaySec']) : d.gazeAwaySec,
+    gazeHighlight: typeof p.gazeHighlight === 'boolean' ? p.gazeHighlight : d.gazeHighlight,
+    gazeAdapt: typeof p.gazeAdapt === 'boolean' ? p.gazeAdapt : d.gazeAdapt,
   };
 }
 

@@ -5,7 +5,7 @@ import { Hint } from '../ui/HintBar';
 import { Screen } from '../ui/Screen';
 import { Tile } from '../ui/Tile';
 import { useCtx, useSend } from '../state/MachineProvider';
-import type { Contrast, DwellSetting, TextSize } from '../state/machine';
+import { GAZE_AWAY_SECS, type Contrast, type DwellSetting, type GazeAwaySec, type TextSize } from '../state/machine';
 import { useAnnounceOnChange } from '../output/announcer';
 import { useHasArabicVoice } from '../output/speech';
 import { useStrings } from '../output/strings';
@@ -30,13 +30,8 @@ const DWELL: { key: DwellSetting; title: string; sub: string }[] = [
   { key: 'normal', title: 'Normal', sub: 'Hold 0.8 s' },
   { key: 'fast', title: 'Faster', sub: 'Hold 0.6 s' },
 ];
-/** Phase IV, shown only with ?gaze=1: the two gaze helpers (both off by default; they never choose anything) */
-const GAZE_OPTS: { key: string; title: string; sub: string; hints: boolean; away: boolean }[] = [
-  { key: 'off', title: 'Off', sub: 'Hand only', hints: false, away: false },
-  { key: 'hints', title: 'Outline', sub: 'Button you look at', hints: true, away: false },
-  { key: 'away', title: 'Still there?', sub: 'Note if you look away', hints: false, away: true },
-  { key: 'both', title: 'Both', sub: 'Outline and note', hints: true, away: true },
-];
+/** the next "still there?" delay when the tile is chosen again: 4 -> 6 -> 10 -> 4 s */
+const nextAwaySec = (s: GazeAwaySec): GazeAwaySec => GAZE_AWAY_SECS[(GAZE_AWAY_SECS.indexOf(s) + 1) % GAZE_AWAY_SECS.length]!;
 const VOICE: { key: string; title: string; sub: string; voice: boolean; feedback: boolean }[] = [
   { key: 'all', title: 'Read aloud', sub: 'Voice and ticks', voice: true, feedback: true },
   { key: 'sounds', title: 'Sounds only', sub: 'Ticks, no voice', voice: false, feedback: true },
@@ -62,7 +57,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
  * the same layout, hints and gestures, so it works like the screens before it.
  */
 export default function S14Comfort() {
-  const { textSize, contrast, dwell, voice, feedback, alphabet, gazeHints, gazeAway } = useCtx();
+  const { textSize, contrast, dwell, voice, feedback, alphabet, gazeHints, gazeAway, gazeAwaySec, gazeHighlight, gazeAdapt } = useCtx();
   const send = useSend();
   const strings = useStrings();
   const hasArVoice = useHasArabicVoice();
@@ -175,18 +170,47 @@ export default function S14Comfort() {
           </Group>
 
           {GAZE && (
-            <Group id="q-gaze" title="Eye helpers (experimental)">
-              {GAZE_OPTS.map((o) => (
-                <Tile
-                  key={o.key}
-                  size="xs"
-                  selected={o.hints === gazeHints && o.away === gazeAway}
-                  title={o.title}
-                  sub={o.sub}
-                  className={styles.opt}
-                  dwell={{ type: 'CHOOSE_GAZE', gazeHints: o.hints, gazeAway: o.away }}
-                />
-              ))}
+            <Group id="q-gaze" title="Eye helpers (experimental, each one on or off)">
+              <Tile
+                size="xs"
+                selected={gazeHints}
+                title="Outline"
+                sub={gazeHints ? 'On: button you look at' : 'Off'}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_GAZE', gazeHints: !gazeHints }}
+              />
+              <Tile
+                size="xs"
+                selected={gazeAway}
+                title="Still there?"
+                sub={gazeAway ? `On: after ${gazeAwaySec} s away` : 'Off'}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_GAZE', gazeAway: !gazeAway }}
+              />
+              <Tile
+                size="xs"
+                selected={false}
+                title={`Wait ${gazeAwaySec} s`}
+                sub={`Next: ${nextAwaySec(gazeAwaySec)} s`}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_GAZE', gazeAwaySec: nextAwaySec(gazeAwaySec) }}
+              />
+              <Tile
+                size="xs"
+                selected={gazeHighlight}
+                title="Where I look"
+                sub={gazeHighlight ? 'On: lights it up' : 'Off'}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_GAZE', gazeHighlight: !gazeHighlight }}
+              />
+              <Tile
+                size="xs"
+                selected={gazeAdapt}
+                title="Adapt layout"
+                sub={gazeAdapt ? 'On: next visit' : 'Off: forgets it'}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_GAZE', gazeAdapt: !gazeAdapt }}
+              />
             </Group>
           )}
         </div>

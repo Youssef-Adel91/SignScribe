@@ -1,5 +1,6 @@
 import { parseRequest, type ServerMessage } from '../src/nlp/protocol.ts';
 import type { ActionRelay } from './actions.ts';
+import type { GazeRelay } from './gaze.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
@@ -45,7 +46,7 @@ export async function handleMessage(
   service: SentenceService,
   limiter: Limiter,
   now = Date.now(),
-  extras: { presence?: PresenceStore; letters?: LetterRelay; actions?: ActionRelay } = {},
+  extras: { presence?: PresenceStore; letters?: LetterRelay; actions?: ActionRelay; gaze?: GazeRelay } = {},
 ): Promise<ServerMessage> {
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
@@ -74,6 +75,12 @@ export async function handleMessage(
         message: 'too many letters, slow down',
       };
     return { id: msg.id, ok: true, type: 'letter' };
+  }
+  if (msg.type === 'gaze') {
+    if (!extras.gaze) return { id: msg.id, ok: false, error: 'bad_request', message: 'gaze is not enabled' };
+    if (!extras.gaze.accept(msg, now))
+      return { id: msg.id, ok: false, error: 'rate_limited', message: 'too many gaze estimates, slow down' };
+    return { id: msg.id, ok: true, type: 'gaze' };
   }
   if (msg.type === 'action') {
     if (!extras.actions)

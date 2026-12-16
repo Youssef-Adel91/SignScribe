@@ -127,6 +127,9 @@ describe('2. a profile saved before the feedback setting existed', () => {
       gender: DEFAULT_SETTINGS.gender,
       gazeHints: DEFAULT_SETTINGS.gazeHints,
       gazeAway: DEFAULT_SETTINGS.gazeAway,
+      gazeAwaySec: DEFAULT_SETTINGS.gazeAwaySec,
+      gazeHighlight: DEFAULT_SETTINGS.gazeHighlight,
+      gazeAdapt: DEFAULT_SETTINGS.gazeAdapt,
     });
   });
   it('applied by a detection it changes the settings it has and leaves feedback at the default; the stored profile keeps its other fields', () => {

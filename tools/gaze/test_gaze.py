@@ -130,3 +130,149 @@ def test_accuracy_cli_reads_the_corrected_columns(tmp_path, capsys):
     assert calibrate.main(args + ["--corrected"]) == 0
     fixed = capsys.readouterr().out
     assert "mean=400px" in raw and "mean=20px" in fixed
+
+
+def test_accuracy_table_one_row_per_person(tmp_path, capsys):
+    import accuracy_table
+
+    head = "tx,ty,ex,ey,cx,cy,ratio,w,h,screen_cm,distance_cm,person\n"
+    a = tmp_path / "gaze-trials-P1.csv"
+    a.write_text(head + "0.5,0.5,0.6,0.5,0.55,0.5,0.5,1000,500,30,60,P1\n0.5,0.5,0.7,0.5,0.6,0.5,0.5,1000,500,30,60,P1\n")
+    b = tmp_path / "gaze-trials-P2.csv"
+    b.write_text(head + "0.25,0.25,0.25,0.35,,,,1000,500,30,50,P2\n")
+    out = tmp_path / "t.md"
+    assert accuracy_table.main([str(a), str(b), "--out", str(out)]) == 0
+    text = out.read_text()
+    assert "| P1 | gaze-trials-P1.csv | 1000x500 | 2 | 150 | 150 | 15% |" in text
+    assert "| 75 | 50% |" in text  # corrected mean and the distance ratio
+    assert "| P2 | gaze-trials-P2.csv | 1000x500 | 1 | 50 | 50 | 5% |" in text and "| - | - |" in text
+    assert "A-3 asks for at least 3 people" in capsys.readouterr().out
+
+
+def test_accuracy_table_refuses_old_files(tmp_path):
+    import accuracy_table
+    import pytest
+
+    f = tmp_path / "old.csv"
+    f.write_text("tx,ty,ex,ey\n0.5,0.5,0.5,0.5\n")
+    with pytest.raises(SystemExit):
+        accuracy_table.main([str(f)])
+
+
+# ---------------------------------------------------------------- run_gaze.py (A1, the Python estimate)
+def _golden():
+    import json
+    from pathlib import Path
+
+    return json.loads((Path(__file__).resolve().parents[2] / "tests/fixtures/gaze-golden.json").read_text())
+
+
+def test_eye_features_match_the_golden_faces():
+    from gaze_core import eye_features
+
+    for f in _golden()["faces"]:
+        full = [(0.5, 0.5)] * 478
+        for i, p in f["points"].items():
+            full[int(i)] = tuple(p)
+        got = eye_features(full, f["w"], f["h"])
+        assert np.allclose(got, f["features"], atol=1e-12)
+
+
+def test_eye_features_skip_a_blink_and_no_face():
+    from gaze_core import LM, eye_features
+
+    f = _golden()["faces"][0]
+    full = [(0.5, 0.5)] * 478
+    for i, p in f["points"].items():
+        full[int(i)] = tuple(p)
+    full[LM["right_upper"]] = full[LM["right_lower"]]  # closed lid
+    assert eye_features(full, f["w"], f["h"]) is None
+    assert eye_features(None, 100, 100) is None
+    assert eye_features(full[:100], 100, 100) is None
+
+
+def test_one_euro_is_smooth_when_still_and_follows_a_jump():
+    from gaze_core import OneEuro
+
+    f = OneEuro(1.0, 0.5)
+    xs = [f(0.5 + (0.01 if i % 2 else -0.01), i * 66) for i in range(30)]
+    assert max(xs[10:]) - min(xs[10:]) < 0.01  # jitter of +-0.01 is calmed
+    for i in range(30, 60):
+        y = f(0.9, i * 66)
+    assert abs(y - 0.9) < 0.02
+
+
+def test_estimator_uses_the_calibration_model(tmp_path):
+    import json
+
+    from gaze_core import fit_with_lambda
+    import run_gaze
+
+    g = _golden()
+    F = np.array([s["f"] for s in g["samples"]])
+    XY = np.array([[s["x"], s["y"]] for s in g["samples"]])
+    m = fit_with_lambda(F, XY, 0.1, False)
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps({k: (v.tolist() if hasattr(v, "tolist") else v) for k, v in m.__dict__.items()}))
+    est = run_gaze.Estimator(run_gaze.load_model(path))
+    face = g["faces"][1]
+    full = [(0.5, 0.5)] * 478
+    for i, p in face["points"].items():
+        full[int(i)] = tuple(p)
+    p = est.step(full, face["w"], face["h"], 0)
+    want = run_gaze.predict(m, np.array([face["features"]]))[0]
+    assert np.allclose(p, want)
+    assert est.step(None, 1, 1, 66) is None
+
+
+def test_gaze_message_is_what_the_server_accepts():
+    import run_gaze
+
+    m = run_gaze.gaze_message(3, 0.41234, 5.0, demo=True)
+    assert m == {"id": "g3", "type": "gaze", "x": 0.4123, "y": 2.0, "source": "run_gaze", "demo": True}
+
+
+def test_simulate_writes_a_csv_that_heatmap_reads(tmp_path):
+    import run_gaze
+    from heatmap import load_points
+
+    out = tmp_path / "g.csv"
+    assert run_gaze.main(["--simulate", "--csv", str(out), "--screen", "800x600", "--seconds", "2"]) == 0
+    pts = load_points(out)
+    assert len(pts) == 30 and pts[:, 0].max() <= 800 and pts[:, 1].max() <= 600
+
+
+def test_send_reaches_a_server(tmp_path):
+    import json
+    import socket
+    import threading
+
+    import run_gaze
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+    got = []
+
+    def serve():
+        c, _ = srv.accept()
+        buf = b""
+        with c:
+            while len(got) < 15:
+                chunk = c.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    msg = json.loads(line)
+                    got.append(msg)
+                    c.sendall((json.dumps({"id": msg["id"], "ok": True, "type": "gaze"}) + "\n").encode())
+
+    th = threading.Thread(target=serve, daemon=True)
+    th.start()
+    assert run_gaze.main(["--simulate", "--send", "--port", str(port), "--seconds", "1"]) == 0
+    th.join(2)
+    srv.close()
+    assert len(got) == 15 and all(m["type"] == "gaze" and m["demo"] is True for m in got)

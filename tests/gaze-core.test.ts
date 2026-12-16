@@ -182,10 +182,11 @@ describe('distance correction', () => {
     expect(err(raw)).toBeGreaterThan(0.2);
     expect(err(fixed)).toBeLessThan(0.02);
   });
-  it('the move limits are a range around 1', () => {
+  it('the move limits are a narrow range around 1 (one person: at 116% the error was already about three times bigger)', () => {
     expect(outOfRange(1)).toBe(false);
-    expect(outOfRange(0.79)).toBe(true);
-    expect(outOfRange(1.26)).toBe(true);
+    expect(outOfRange(1.05)).toBe(false);
+    expect(outOfRange(0.89)).toBe(true);
+    expect(outOfRange(1.11)).toBe(true);
   });
 });
 
@@ -212,5 +213,21 @@ describe('faceScale', () => {
   it('no face, or a zero-size picture, is null', () => {
     expect(faceScale(pts().slice(0, 100), 1000, 800)).toBeNull();
     expect(faceScale(pts(), 0, 800)).toBeNull();
+  });
+});
+
+describe('the Python gaze tool reads a face the same way (tools/gaze/gaze_core.py eye_features, golden file)', () => {
+  const golden = JSON.parse(readFileSync('tests/fixtures/gaze-golden.json', 'utf8')) as {
+    faces: { points: Record<string, [number, number]>; w: number; h: number; features: number[] | null }[];
+  };
+  it('same features from the same made-up faces, also with a tilted head', () => {
+    expect(golden.faces.length).toBeGreaterThanOrEqual(4);
+    for (const f of golden.faces) {
+      const pts: Pt[] = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 }));
+      for (const [i, [x, y]] of Object.entries(f.points)) pts[Number(i)] = { x, y };
+      const got = eyeFeatures(pts, f.w, f.h);
+      expect(got).not.toBeNull();
+      got!.forEach((v, i) => expect(v).toBeCloseTo(f.features![i]!, 9));
+    }
   });
 });

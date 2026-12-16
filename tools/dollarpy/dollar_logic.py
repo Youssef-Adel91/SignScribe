@@ -62,6 +62,10 @@ MOTION = {
     "max_ms": 2000,
     "min_length": 0.8,  # palm lengths of path: shorter is a tremor, not a drawn letter
     "min_score": 0.6,  # dollarpy score needed to accept a letter
+    # Phase IV, which frames ARE the sign (movement-hold model of sign phonology: a sign's movement sits between two holds):
+    "hold_before_ms": 150,  # the hand must have been still this long right before the movement, else it is the hand travelling
+    "rise_ms": 400,  # ...and the movement must reach start_speed within this time after that hold ended
+    "smooth": 3,  # the fingertip = median of its last 3 positions, so one jumpy landmark frame does not start or end a movement
 }
 COOLDOWN_MS = 800
 
@@ -78,26 +82,60 @@ class Movement(list):
     pose: dict | None = None
 
 
+def _median(v: list) -> float:
+    s = sorted(v)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
 @dataclass
 class Segmenter:
-    """Follows one fingertip and returns its path when one movement is over (a port of followMotion in the web app).
+    """Finds the frames where the person is really making a moving sign (a port of MotionSegmenter in the web app,
+    src/recognition/motionSegment.ts; tests/fixtures/motion-golden.json proves both cut the same frames).
+
+    1. The index fingertip, smoothed with a median of its last `smooth` positions (one jumpy landmark frame disappears), and
+       its speed in palm sizes per second.
+    2. HOLD, then MOVE: a movement may only start right after the hand was still for `hold_before_ms` (the hand travelling into
+       place has no hold, so it is never mistaken for a letter), and it must get fast within `rise_ms` of that hold.
+    3. The movement starts at the LAST still frame (the very beginning of the stroke is kept, not cut off), and ends at the first
+       frame of the still period that lasts `end_ms` (the closing hold is not part of the path).
+    4. Then the path must be long enough in time (`min_ms`) and in space (`min_length` palm sizes) and not longer than `max_ms`.
+    The reason a movement was dropped is kept in `last_reject` and the frames of an accepted one in `last_segment` (for --debug).
 
     With pose (a dict of landmark name -> (x, y) in 0..1, or None) the same frames of the shoulders, elbows and wrists are
     kept, so the movement carries the arm as well as the finger."""
 
     cfg: dict = field(default_factory=lambda: dict(MOTION))
-    trail: list = field(default_factory=list)  # (t_ms, x_px, y_px, pose)
+    trail: list = field(default_factory=list)  # (t_ms, x_px, y_px, pose, speed)
+    raw: list = field(default_factory=list)  # the last raw fingertip positions (px) before smoothing
     moving: bool = False
     slow_since: float | None = None
     start_t: float = 0.0
     cooldown_until: float = -1e18
-    last_speed: float = 0.0  # palm sizes per second at the last frame (for --debug)
+    still_start: float | None = None  # the still period going on now
+    last_still: float | None = None  # the last still frame
+    prev_run: tuple | None = None  # (start, end) of the still period before the hand got faster
+    last_speed: float = 0.0  # smoothed palm sizes per second at the last frame (for --debug)
+    last_reject: str | None = None
+    just_rejected: str | None = None  # the reason, only on the frame it happened
+    last_segment: dict | None = None
 
     def reset(self) -> None:
-        self.trail, self.moving, self.slow_since = [], False, None
+        self.trail, self.raw, self.moving, self.slow_since = [], [], False, None
+        self.still_start = self.last_still = self.prev_run = None
+
+    def _note_stillness(self, t: float, speed: float) -> None:
+        if speed < self.cfg["stop_speed"]:
+            if self.still_start is None:
+                self.still_start = t
+            self.last_still = t
+        elif self.still_start is not None:
+            self.prev_run = (self.still_start, self.last_still)
+            self.still_start = None
 
     def feed(self, t: float, landmarks, width: float, height: float, pose=None):
         """Returns (state, path). state: 'idle' | 'moving'. path: list of (x, y) in 0..1 picture units when a movement just ended."""
+        self.just_rejected = None
         if landmarks is None:
             self.reset()
             return "idle", None
@@ -105,17 +143,27 @@ class Segmenter:
             return "idle", None
         c = self.cfg
         ps = palm_size(landmarks, width, height) or 1.0
-        x, y = landmarks[INDEX_TIP][0] * width, landmarks[INDEX_TIP][1] * height
+        self.raw = (self.raw + [(landmarks[INDEX_TIP][0] * width, landmarks[INDEX_TIP][1] * height)])[-int(c["smooth"]):]
+        x, y = _median([q[0] for q in self.raw]), _median([q[1] for q in self.raw])
         prev = self.trail[-1] if self.trail else None
         speed = math.hypot(x - prev[1], y - prev[2]) / ps / ((t - prev[0]) / 1000) if prev and t > prev[0] else 0.0
         self.last_speed = speed
-        self.trail.append((t, x, y, pose))
-        while self.trail and t - self.trail[0][0] > c["max_ms"] + 500:
+        self.trail.append((t, x, y, pose, speed))
+        keep = c["max_ms"] + c["hold_before_ms"] + c["rise_ms"] + 500
+        while self.trail and t - self.trail[0][0] > keep:
             self.trail.pop(0)
+        self._note_stillness(t, speed)
         if not self.moving:
             if speed >= c["start_speed"]:
-                self.moving, self.slow_since = True, None
-                self.start_t = prev[0] if prev else t
+                run = (self.still_start, self.last_still) if self.still_start is not None else self.prev_run
+                if run is None or run[1] - run[0] < c["hold_before_ms"]:
+                    self.last_reject = self.just_rejected = "no-hold"  # the hand was not still before: travelling, not signing
+                elif t - run[1] > c["rise_ms"]:
+                    self.last_reject = self.just_rejected = "slow-rise"
+                else:
+                    self.moving, self.slow_since, self.start_t = True, None, run[1]
+                    self.prev_run = None
+                    return "moving", None
             return "idle", None
         if speed < c["stop_speed"]:
             if self.slow_since is None:
@@ -123,21 +171,51 @@ class Segmenter:
         else:
             self.slow_since = None
         ended = self.slow_since is not None and t - self.slow_since >= c["end_ms"]
-        if not ended and t - self.start_t <= c["max_ms"]:
+        too_long = t - self.start_t > c["max_ms"]
+        if not ended and not too_long:
             return "moving", None
-        end_t = self.slow_since if self.slow_since is not None else t
+        self.moving = False
+        if too_long and not ended:
+            self.slow_since = None
+            self.last_reject = self.just_rejected = "too-long"  # longer than one sign: wait for the next hold
+            self.still_start = self.prev_run = None
+            return "idle", None
+        end_t = self.slow_since
+        self.slow_since = None
         window = [q for q in self.trail if self.start_t <= q[0] <= end_t]
         pts = [(q[1], q[2]) for q in window]
         dur = end_t - self.start_t
-        self.moving, self.slow_since = False, None
         length = sum(math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) for i in range(1, len(pts)))
-        if dur < c["min_ms"] or length / ps < c["min_length"] or len(pts) < 2:
+        if dur < c["min_ms"] or len(pts) < 2:
+            self.last_reject = self.just_rejected = "too-short"
             return "idle", None
+        if length / ps < c["min_length"]:
+            self.last_reject = self.just_rejected = "too-small"
+            return "idle", None
+        self.last_reject = None
+        self.last_segment = {"start_ms": self.start_t, "end_ms": end_t, "frames": len(pts), "length_palms": length / ps}
         self.cooldown_until = t + COOLDOWN_MS
-        self.trail = []
+        self.trail, self.raw = [], []
+        self.still_start = self.last_still = self.prev_run = None
         move = Movement((px / width, py / height) for px, py in pts)
         move.pose = _pose_of(window)
         return "idle", move
+
+
+REJECT_ADVICE = {
+    "no-hold": "the hand was not still before it moved (hold it still for a moment, then sign)",
+    "slow-rise": "the hand started too slowly after the hold",
+    "too-long": "longer than one sign (pause between signs)",
+    "too-short": "too short to be a sign",
+    "too-small": "too little movement (a twitch, not a sign)",
+}
+
+
+def describe_cut(seg: "Segmenter") -> str | None:
+    """One line about the movement this frame: which frames were cut out as the sign, or why a movement was dropped."""
+    if seg.just_rejected:
+        return f"movement not judged: {REJECT_ADVICE.get(seg.just_rejected, seg.just_rejected)}"
+    return None
 
 
 def _pose_of(window):

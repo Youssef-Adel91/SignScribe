@@ -48,7 +48,11 @@ export class DotRun {
       const [x, y] = this.dots[this.idx]!;
       this.rows.forEach((r, i) => {
         const sc = this.scales[i]!;
-        this.samples.push(Number.isFinite(sc) ? { f: r, x, y, group: this.idx, scale: sc } : { f: r, x, y, group: this.idx });
+        this.samples.push(
+          Number.isFinite(sc)
+            ? { f: r, x, y, group: this.idx, scale: sc }
+            : { f: r, x, y, group: this.idx },
+        );
       });
       this.idx++;
       this.attempt = 0;

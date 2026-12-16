@@ -25,7 +25,11 @@ const SLOP_MAX_PX = 220;
  * the calibration's leave-one-dot-out error, then the fixed default. Kept between 24 and 220 px so one wild number cannot
  * outline half the screen. A heuristic, not a measured limit.
  */
-export function hintSlop(testMedianPx: number | null, cvError: number | null, screenWidthPx: number): number {
+export function hintSlop(
+  testMedianPx: number | null,
+  cvError: number | null,
+  screenWidthPx: number,
+): number {
   const measured = testMedianPx ?? (cvError !== null ? cvError * screenWidthPx : null);
   if (measured === null || !Number.isFinite(measured)) return HINT_SLOP_PX;
   return Math.min(SLOP_MAX_PX, Math.max(HINT_SLOP_PX, measured));
@@ -36,6 +40,22 @@ export function hintSlop(testMedianPx: number | null, cvError: number | null, sc
  * is still done by pointing with the hand, so a wrong guess costs nothing. A short gap in the estimate (`graceMs`) does not
  * flicker the outline off.
  */
+/** the button nearest to the gaze (px) within `slop`, or null */
+export function nearestTarget(
+  g: { x: number; y: number },
+  targets: ReadonlyArray<HintTarget>,
+  slop: number,
+): string | null {
+  let best: { id: string; d: number } | null = null;
+  for (const { id, rect: r } of targets) {
+    const dx = Math.max(r.x - g.x, 0, g.x - (r.x + r.w));
+    const dy = Math.max(r.y - g.y, 0, g.y - (r.y + r.h));
+    const d = Math.hypot(dx, dy);
+    if (d <= slop && (!best || d < best.d)) best = { id, d };
+  }
+  return best?.id ?? null;
+}
+
 export class HintRule {
   private on: string | null = null;
   private since = 0;
@@ -48,7 +68,12 @@ export class HintRule {
   ) {}
 
   /** gaze in pixels of the viewport, or null (no estimate); returns the id to outline now, or null */
-  step(t: number, gaze: { x: number; y: number } | null, targets: HintTarget[], slopPx = HINT_SLOP_PX): string | null {
+  step(
+    t: number,
+    gaze: { x: number; y: number } | null,
+    targets: HintTarget[],
+    slopPx = HINT_SLOP_PX,
+  ): string | null {
     const hit = gaze ? this.hit(gaze, targets, slopPx) : null;
     if (hit) {
       if (hit !== this.on) {
@@ -67,14 +92,7 @@ export class HintRule {
   }
 
   private hit(g: { x: number; y: number }, targets: HintTarget[], slop: number): string | null {
-    let best: { id: string; d: number } | null = null;
-    for (const { id, rect: r } of targets) {
-      const dx = Math.max(r.x - g.x, 0, g.x - (r.x + r.w));
-      const dy = Math.max(r.y - g.y, 0, g.y - (r.y + r.h));
-      const d = Math.hypot(dx, dy);
-      if (d <= slop && (!best || d < best.d)) best = { id, d };
-    }
-    return best?.id ?? null;
+    return nearestTarget(g, targets, slop);
   }
 
   reset(): void {
@@ -107,7 +125,8 @@ export class AwayRule {
   private armed = true;
 
   constructor(
-    private readonly awayMs = 6000,
+    /** the setting "still there? after N s" (screen 14) changes it while the app runs */
+    public awayMs = 6000,
     private readonly noticeMs = 6000,
     private readonly backMs = 1500,
   ) {}
@@ -127,7 +146,8 @@ export class AwayRule {
     if (off) {
       this.backSince = null;
       if (this.awaySince === null) this.awaySince = t;
-      if (this.shownAt === null && this.armed && t - this.awaySince >= this.awayMs) this.shownAt = t;
+      if (this.shownAt === null && this.armed && t - this.awaySince >= this.awayMs)
+        this.shownAt = t;
     } else {
       if (this.backSince === null) this.backSince = t;
       this.awaySince = null;
@@ -192,5 +212,51 @@ export class MoveGuard {
   reset(): void {
     this.since = null;
     this.moved = false;
+  }
+}
+
+/**
+ * Live heatmap highlight ("Where I look", screen 14). Once enough of the gaze has been collected on the screen that is open
+ * (`minPoints` estimates since the last highlight, about 10 s at 15 a second), the part looked at most lights up for `showMs`,
+ * then not again for `everyMs`. A new screen starts counting again. Feedback only: it never chooses and never moves anything.
+ */
+export class HighlightRule {
+  private screen: number | null = null;
+  private count = 0;
+  private lastShown = -Infinity;
+  private shownAt: number | null = null;
+
+  constructor(
+    private readonly minPoints = 150,
+    private readonly everyMs = 30000,
+    private readonly showMs = 4000,
+  ) {}
+
+  /** one estimate on `screen` (or null when there is none); returns 'start' the moment a highlight should appear,
+   * 'on' while it stays, 'off' otherwise */
+  step(t: number, screen: number, hasPoint: boolean): 'start' | 'on' | 'off' {
+    if (screen !== this.screen) {
+      this.screen = screen;
+      this.count = 0;
+      this.shownAt = null;
+    }
+    if (hasPoint) this.count++;
+    if (this.shownAt !== null) {
+      if (t - this.shownAt < this.showMs) return 'on';
+      this.shownAt = null;
+    }
+    if (this.count >= this.minPoints && t - this.lastShown >= this.everyMs) {
+      this.shownAt = t;
+      this.lastShown = t;
+      this.count = 0;
+      return 'start';
+    }
+    return 'off';
+  }
+
+  reset(): void {
+    this.screen = null;
+    this.count = 0;
+    this.shownAt = null;
   }
 }

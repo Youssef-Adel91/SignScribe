@@ -18,6 +18,9 @@ describe('settings storage', () => {
       gender: 'female',
       gazeHints: true,
       gazeAway: false,
+      gazeAwaySec: 10,
+      gazeHighlight: true,
+      gazeAdapt: false,
     } as const;
     saveSettings(s);
     expect(loadSettings()).toEqual(s);

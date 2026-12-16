@@ -2,16 +2,29 @@ import { useEffect } from 'react';
 import { Machine, onMachineEvent } from '../state/MachineProvider';
 import { screenOf } from '../state/machine';
 import { OneEuro } from '../vision/pointer';
-import { getTargets, setGazeHint } from '../vision/targets';
+import { getTargets, setGazeFocus, setGazeHint } from '../vision/targets';
 import { visionStore } from '../vision/store';
-import { compensate, distanceRatio, eyeFeatures, faceScale, MOVE_HIGH, MOVE_LOW, predict } from './core';
+import {
+  compensate,
+  distanceRatio,
+  eyeFeatures,
+  faceScale,
+  MOVE_HIGH,
+  MOVE_LOW,
+  predict,
+} from './core';
 import { createFaceTracker, FaceModelMissingError, type FaceTracker } from './faceTracker';
-import { AwayRule, HintRule, hintSlop, MoveGuard } from './rules';
+import { addDwell, saveProfile, targetKey } from './attention';
+import { hottest } from './heat';
+import { AwayRule, HighlightRule, HintRule, hintSlop, MoveGuard, nearestTarget } from './rules';
 import { advance } from './session';
 import { gazeStore } from './store';
 
 const SCALE_SMOOTH = 0.2; // how fast the face size follows the camera (per estimate): a head moves slowly, landmarks jitter
-const TICK_MS = 66; // about 15 estimates a second: enough for resting-eye rules, light on the processor
+const TICK_MS = 66;
+const REMOTE_FRESH_MS = 300; // an estimate from another program older than this is not used
+const SAVE_EVERY_MS = 5000; // adaptive layout: how often the resting times are written to this browser's storage
+const SPOT_LAST_POINTS = 600; // the highlight looks at about the last 40 s on the open screen // about 15 estimates a second: enough for resting-eye rules, light on the processor
 
 /**
  * Gaze mode (/?gaze=1). Reads the same camera stream the hand tracker uses, runs the face model in the browser, turns the
@@ -30,7 +43,18 @@ export function GazeProvider() {
     const fy = new OneEuro(1.0, 0.5);
     const hint = new HintRule();
     const away = new AwayRule();
-    const guard = new MoveGuard(MOVE_LOW, MOVE_HIGH);
+    const guard = new MoveGuard(MOVE_LOW, MOVE_HIGH, 1000, 0.03);
+    const light = new HighlightRule();
+    let lastTickT: number | null = null;
+    let lastSave = 0;
+    let dirty = false;
+    let countedVisit = false;
+    const save = () => {
+      if (!dirty) return;
+      saveProfile(gazeStore.attention);
+      dirty = false;
+    };
+    window.addEventListener('pagehide', save);
     let ticks = 0;
     let lastVideoTime = -1;
     let hadModel = false;
@@ -54,7 +78,10 @@ export function GazeProvider() {
         gazeStore.set(
           e instanceof FaceModelMissingError
             ? { status: 'nomodel', message: e.message }
-            : { status: 'error', message: `Gaze could not start: ${e instanceof Error ? e.message : String(e)}` },
+            : {
+                status: 'error',
+                message: `Gaze could not start: ${e instanceof Error ? e.message : String(e)}`,
+              },
         );
       }
     };
@@ -68,7 +95,10 @@ export function GazeProvider() {
       try {
         lm = tracker.detect(v, t);
       } catch (e) {
-        gazeStore.set({ status: 'error', message: `Gaze stopped: ${e instanceof Error ? e.message : String(e)}` });
+        gazeStore.set({
+          status: 'error',
+          message: `Gaze stopped: ${e instanceof Error ? e.message : String(e)}`,
+        });
         window.clearInterval(timer);
         return;
       }
@@ -77,13 +107,18 @@ export function GazeProvider() {
       const faceSeen = lm !== null;
       // how far the head is: smoothed face size, compared with the one at the calibration
       const sc = lm ? faceScale(lm, v.videoWidth, v.videoHeight) : null;
-      if (sc !== null) gazeStore.scale = gazeStore.scale === null ? sc : gazeStore.scale + SCALE_SMOOTH * (sc - gazeStore.scale);
+      if (sc !== null)
+        gazeStore.scale =
+          gazeStore.scale === null ? sc : gazeStore.scale + SCALE_SMOOTH * (sc - gazeStore.scale);
       const ref = gazeStore.refScale;
       if (ref !== lastRef) {
         lastRef = ref;
         guard.reset();
       }
-      const ratio = ref !== null && gazeStore.scale !== null && faceSeen ? distanceRatio(ref, gazeStore.scale) : null;
+      const ratio =
+        ref !== null && gazeStore.scale !== null && faceSeen
+          ? distanceRatio(ref, gazeStore.scale)
+          : null;
       const moved = gazeStore.model !== null && guard.step(t, ratio);
       const snap = actor.getSnapshot();
       const screen = screenOf(snap.value, snap.context);
@@ -99,6 +134,23 @@ export function GazeProvider() {
         fx.reset();
         fy.reset();
       }
+      // no calibration here but another program sends estimates: that one drives the helpers (remoteTick)
+      const r = gazeStore.remote;
+      if (!gazeStore.model && r && t - r.at <= REMOTE_FRESH_MS) return;
+      applyEstimate(t, snap, screen, point, faceSeen, moved, ratio);
+    };
+
+    /** everything an estimate drives, whether it came from the face model here or from another program (run_gaze.py) */
+    const applyEstimate = (
+      t: number,
+      snap: ReturnType<typeof actor.getSnapshot>,
+      screen: number,
+      estimate: { x: number; y: number } | null,
+      faceSeen: boolean,
+      moved: boolean,
+      ratio: number | null,
+    ) => {
+      let point = estimate;
       // too far from where it was calibrated: the estimate would be wrong, so nothing uses it (no outline, no note, no heatmap point)
       if (moved) point = null;
       if (point) gazeStore.log.record(screen, point.x, point.y, t);
@@ -109,14 +161,82 @@ export function GazeProvider() {
         const W = window.innerWidth;
         const H = window.innerHeight;
         const st = gazeStore.state;
-        const tested = st.correct && st.report?.corrected ? st.report.corrected.medianPx : (st.report?.medianPx ?? null);
+        const tested =
+          st.correct && st.report?.corrected
+            ? st.report.corrected.medianPx
+            : (st.report?.medianPx ?? null);
         const slop = hintSlop(tested, st.cvError, W);
-        hintId = hint.step(t, { x: point.x * W, y: point.y * H }, getTargets().map((g) => ({ id: g.id, rect: g.rect })), slop);
+        hintId = hint.step(
+          t,
+          { x: point.x * W, y: point.y * H },
+          getTargets().map((g) => ({ id: g.id, rect: g.rect })),
+          slop,
+        );
       } else hint.reset();
       setGazeHint(hintId);
 
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const dt = lastTickT === null ? 0 : Math.min(250, t - lastTickT); // a stalled tab does not count as looking
+      lastTickT = t;
+      const calibrating =
+        gazeStore.state.phase === 'calibrating' || gazeStore.state.phase === 'testing';
+      const st = gazeStore.state;
+      const reach = hintSlop(
+        st.correct && st.report?.corrected
+          ? st.report.corrected.medianPx
+          : (st.report?.medianPx ?? null),
+        st.cvError,
+        W,
+      );
+
+      // ---- adaptive layout: add up how long the estimate rests on each button (setting gazeAdapt)
+      if (snap.context.gazeAdapt && point && !calibrating && dt > 0) {
+        const targets = getTargets();
+        const id = nearestTarget(
+          { x: point.x * W, y: point.y * H },
+          targets.map((g) => ({ id: g.id, rect: g.rect })),
+          reach,
+        );
+        const hit = id ? targets.find((g) => g.id === id) : undefined;
+        if (hit) {
+          if (!countedVisit) {
+            gazeStore.attention.sessions++;
+            countedVisit = true;
+          }
+          addDwell(gazeStore.attention, screen, targetKey(hit.event), dt);
+          dirty = true;
+        }
+      }
+      if (t - lastSave > SAVE_EVERY_MS) {
+        lastSave = t;
+        save();
+      }
+
+      // ---- live highlight of the part looked at most (setting gazeHighlight)
+      let spot = gazeStore.state.spot;
+      if (snap.context.gazeHighlight && gazeStore.model !== null && !moved && !calibrating) {
+        const step = light.step(t, screen, point !== null);
+        if (step === 'start') {
+          const pts = gazeStore.log.points(screen).slice(-SPOT_LAST_POINTS);
+          const hot = hottest(pts);
+          if (hot) {
+            const targets = getTargets();
+            const id = nearestTarget(
+              { x: hot.x * W, y: hot.y * H },
+              targets.map((g) => ({ id: g.id, rect: g.rect })),
+              reach,
+            );
+            spot = { x: hot.x, y: hot.y, targetId: id, until: t + 4000 };
+          }
+        }
+      } else light.reset();
+      if (spot && (t >= spot.until || !snap.context.gazeHighlight || moved)) spot = null;
+      setGazeFocus(spot?.targetId ?? null);
+
       // ---- rule 2: a calm "still there?" when the eyes stay off the screen while spelling (setting gazeAway)
       const spelling = screen === 6 || screen === 7;
+      away.awayMs = snap.context.gazeAwaySec * 1000;
       const awayNote =
         snap.context.gazeAway && gazeStore.model !== null && !moved
           ? away.step(t, { faceSeen, gaze: point, active: spelling })
@@ -127,6 +247,7 @@ export function GazeProvider() {
       if (s.faceSeen !== faceSeen) patch.faceSeen = faceSeen;
       if (s.hintId !== hintId) patch.hintId = hintId;
       if (s.awayNote !== awayNote) patch.awayNote = awayNote;
+      if (s.spot !== spot) patch.spot = spot;
       if (point || s.point) patch.point = point;
       if (s.moved !== moved) patch.moved = moved;
       const shownRatio = ratio === null ? null : Math.round(ratio * 100) / 100;
@@ -136,10 +257,30 @@ export function GazeProvider() {
       if (Object.keys(patch).length) gazeStore.set(patch);
     };
 
+    // a gaze estimate from another program (tools/gaze/run_gaze.py through the server), used only when there is no
+    // calibration here (the camera then belongs to that program)
+    const remoteTick = () => {
+      const r = gazeStore.remote;
+      const t = performance.now();
+      if (gazeStore.model || !r || t - r.at > REMOTE_FRESH_MS) return;
+      const snap = actor.getSnapshot();
+      applyEstimate(
+        t,
+        snap,
+        screenOf(snap.value, snap.context),
+        { x: r.x, y: r.y },
+        true,
+        false,
+        null,
+      );
+    };
+    const remoteTimer = window.setInterval(remoteTick, TICK_MS);
+
     // the camera belongs to the hand tracker: wait until it has a stream
     const tryStart = () => {
       const { status, stream } = visionStore.state;
-      if (stream && status === 'running' && !video && gazeStore.state.status === 'waiting') void start(stream);
+      if (stream && status === 'running' && !video && gazeStore.state.status === 'waiting')
+        void start(stream);
     };
     const unVision = visionStore.subscribe(tryStart);
     gazeStore.set({ status: 'waiting', message: 'Waiting for the camera…' });
@@ -150,7 +291,11 @@ export function GazeProvider() {
       unVision();
       unTap();
       window.clearInterval(timer);
+      window.clearInterval(remoteTimer);
+      save();
+      window.removeEventListener('pagehide', save);
       setGazeHint(null);
+      setGazeFocus(null);
       tracker?.close();
       video?.pause();
       if (video) video.srcObject = null;

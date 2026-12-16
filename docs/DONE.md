@@ -397,19 +397,25 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 
 `classify_live.py --debug` also prints the picture size and brightness, and `--save-frame x.png` writes one camera picture after 2 s: look at it to see whether the camera gives black, the wrong camera, or a good picture. Needs my camera.
 
-## Phase 4 course part A: gaze, heatmap, gaze helpers, body actions
-Details and how to measure: docs/GAZE.md. Everything below is **verified here with generated data**; the face model on a real face and every accuracy number are **needs my camera** (not measured, not met until they are).
+## Phase 4 course part A: gaze, heatmap, adaptive interface, moving signs and body actions
+Details and how to measure: docs/GAZE.md. Rows say **verified here** (a test with generated data proves it), **measured on a real camera** (one person so far), or **needs my camera** (not met until measured).
 
 | Item | Status | Tests |
 |---|---|---|
 | Heatmap tool, reproduces Lab 7 (`tools/gaze/heatmap.py`) | verified here (looked at the picture; peak on the densest point) | `tools/gaze/test_gaze.py` |
 | Gaze features, ridge calibration with leave-one-dot-out, TS = Python (golden file) | verified here | `tests/gaze-core.test.ts`, `tools/gaze/test_gaze.py` |
-| Calibration walk (settle, collect, retry, fail instead of guessing) | verified here | `tests/gaze-calib.test.ts` |
+| Calibration walk (settle, collect, retry, fail instead of guessing); accuracy test 9 dots x 3 s with a participant code; `accuracy_table.py` (one row per person) | verified here | `tests/gaze-calib.test.ts`, `tests/gaze-session.test.ts`, `tools/gaze/test_gaze.py` |
 | In-app heatmap layer per screen, panel, CSV/PNG export (`/?gaze=1`) | verified here (generated points) | `tests/gaze-heat.test.ts`, `npm run e2e:gaze` |
-| Gaze helper 1 "outline" and 2 "still there?" (off by default, toggles on screen 14) | rules verified here with made-up gaze; **needs my camera** for how they feel | `tests/gaze-rules.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
-| Gaze error in pixels on a real face (one person, one laptop, 2026-12-16) | **measured on a real camera:** about 170-190 px at the usual seat (11-13% of the screen width), 492 px farther, 1142 px closer, without calibrating again. One person only: not a result about people in general | docs/GAZE.md, panel "Accuracy test" |
-| Distance correction (face size at the calibration), "you moved" guard, outline reach from the measured error | logic and wiring **verified here with generated data**; whether it helps on a real face is **needs my camera, not met until measured** | `tests/gaze-core.test.ts`, `tests/gaze-session.test.ts`, `tests/gaze-rules.test.ts`, `tools/gaze/test_gaze.py`, `npm run e2e:gaze` |
+| Gaze helper 1 "outline" and 2 "still there?" (off by default, five on/off tiles on screen 14, "still there" delay 4/6/10 s) | rules verified here with made-up gaze; **needs my camera** for how they feel | `tests/gaze-rules.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
+| Live highlight "You look here most" (after about 10 s on a screen, 4 s, at most every 30 s) | verified here (rule, `hottest()`, the spot in a browser) | `tests/gaze-attention.test.ts`, `npm run e2e:gaze` |
+| Adaptive layout between visits (per-button looking time in this browser; next visit: bigger, first in unordered lists, a note that is also the undo; off forgets) | verified here (store, thresholds, a second visit in a browser, undo by point-and-hold) ; **needs my camera** for whether it picks the right buttons for a real person | `tests/gaze-attention.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
+| Python gaze estimate `run_gaze.py` (video / camera / simulate -> CSV or `gaze` messages) and the `gaze` message through the server to the app | verified here (features = browser by golden file, a simulated path reaching the app's heatmap) ; **needs my camera** on a real face | `tools/gaze/test_gaze.py`, `tests/gaze-message.test.ts`, `npm run e2e:gaze` |
+| Gaze error in pixels on a real face (one person, one laptop, 2026-12-16, three sessions) | **measured on a real camera:** 137 to 342 px (median) at the seat of the calibration, about 650 to 1700 px farther and 1140 to 1970 px closer without calibrating again. One person only: not a result about people in general | docs/GAZE.md, panel "Accuracy test" |
+| Distance correction (face size at the calibration), "you moved" guard (0.9..1.1), outline reach from the measured error | **measured on a real camera (one person):** the correction helped closer (26-29% less) and hurt farther (15-24% more), so it is **off by default**; the guard's warning appeared. Logic verified here | `tests/gaze-core.test.ts`, `tests/gaze-session.test.ts`, `tests/gaze-rules.test.ts`, `tools/gaze/test_gaze.py`, `npm run e2e:gaze` |
 | Gaze error on 3+ people, degrees with measured distances | **needs my camera**, not met until measured | panel "Accuracy test" |
 | `action` message (protocol, server relay, rate limit), app maps `wave` to help with a repeat guard and feedback | verified here, over real TCP + WebSocket | `tests/action-relay.test.ts`, `npm run e2e:gaze` |
 | Body-action templates, `--actions` recorder, live sender, leave-one-person-out evaluator | verified here with generated paths | `tools/dollarpy/test_dollarpy.py` |
 | Wave recognised on a real person | **needs my camera**, no number yet | `evaluate_actions.py`, live tries |
+| Moving signs: hold-move-hold cutter (which frames are the sign), same in browser and Python; `segment_video.py` (frames, speed plot, frame strip); recorder and live tool say where the cut was and why a movement was not taken | verified here with made-up tracks (golden file in both languages); **needs my camera** on real J, Z and actions | `tests/motion-segment.test.ts`, `tools/dollarpy/test_dollarpy.py` |
+| Heuristic evaluation of S01-S03 (shared duty S2) | draft by inspection in the mock mode (`docs/heuristic/S01-S03.md`, 7 findings); **needs my camera** for the camera pass | |
+| Experiment participant (shared duty S1) | **not met**: needs a participant and Person E's protocol | |

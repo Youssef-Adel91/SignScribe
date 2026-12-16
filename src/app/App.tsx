@@ -25,7 +25,7 @@ import { WozPanel } from '../dev/WozPanel';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
 import { GazeProvider } from '../gaze/GazeProvider';
-import { AwayNote, CalibrationDots, GazePanel, HeatLayer } from '../gaze/GazeUI';
+import { AdaptNote, AwayNote, CalibrationDots, GazeAdapt, GazePanel, GazeSpot, HeatLayer } from '../gaze/GazeUI';
 import { GAZE } from '../gaze/store';
 
 const params = new URLSearchParams(window.location.search);
@@ -88,6 +88,9 @@ function Body() {
         {GAZE && <GazeProvider />}
         {GAZE && <HeatLayer />}
         {GAZE && <AwayNote />}
+        {GAZE && <GazeSpot />}
+        {GAZE && <GazeAdapt />}
+        {GAZE && <AdaptNote />}
         {GAZE && <CalibrationDots />}
         {GAZE && <GazePanel />}
         <PointerOverlay />

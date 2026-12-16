@@ -1,124 +1,225 @@
-# Gaze tracking, heatmap, gaze helpers and body actions (Phase IV, Person A)
+# Gaze tracking, heatmap, adaptive interface and moving signs / body actions (Phase IV, Person A)
 
 Course rubric rows: **Gaze Tracking Heatmap & Adaptive interface (2)** and the skeleton half of **Action Recognition using $1 (1)**.
-Status: built and tested with generated data. **Nothing here has been measured on a real face yet** (see "How to measure it").
+Status: everything below is built and tested with generated data. **Measured on a real camera so far: one person (Youssef), one
+laptop**, the gaze error at three distances (tables below). Everything else that needs people is listed in "What does not work / is not known" and "How to measure the rest".
 
 ## What it is
 | Part | Where | What it does |
 |---|---|---|
 | Heatmap tool | `tools/gaze/heatmap.py` | points (CSV) + a screenshot -> a heatmap picture. Reproduces Lab 7 (`data-6.csv`, `bg-image.png`) |
-| Gaze estimate | `src/gaze/core.ts` (+ `tools/gaze/gaze_core.py`, same maths, golden file) | iris position inside the eye + head turn -> a screen position, after a 9-dot calibration |
-| Face model feed | `src/gaze/faceTracker.ts`, `GazeProvider.tsx` | MediaPipe FaceLandmarker **in the browser** (the camera picture never leaves the page); reads the same camera stream as the hand tracker, so there is no camera clash on Windows |
+| Gaze estimate (browser) | `src/gaze/core.ts`, `faceTracker.ts`, `GazeProvider.tsx` | MediaPipe FaceLandmarker **in the browser** (the picture never leaves the page): iris inside the eye + head turn -> a screen position, after a 9-dot calibration |
+| Gaze estimate (Python) | `tools/gaze/run_gaze.py`, `gaze_core.py` | the same maths for a video file or a free camera; writes a CSV for the heatmap tool or sends `gaze` messages to the server -> the app |
 | Heatmap in the app | `src/gaze/GazeUI.tsx`, `heat.ts` | live translucent layer, one heatmap per screen (S01..S14) or all, save PNG, save CSV, clear |
-| Calibration and accuracy test | `src/gaze/calib.ts`, `session.ts` | 9 dots to calibrate, 5 different dots to measure the error, pixels and degrees |
-| Gaze helper 1: outline | `src/gaze/rules.ts` `HintRule` | the button the eyes rest on for 0.8 s gets a dashed outline. **Feedback only**, never chooses |
-| Gaze helper 2: "still there?" | `src/gaze/rules.ts` `AwayRule` | while spelling, if the eyes stay off the screen for 6 s a calm note shows for 6 s |
-| Body actions | `tools/dollarpy/`, `src/nlp/remoteAction.ts`, `server/actions.ts` | a recorded movement of the upper body (wave) is recognised with `dollarpy` ($P) and sent as an `action` message; a wave opens help |
+| **Live highlight "You look here most"** | `rules.ts` `HighlightRule`, `heat.ts` `hottest()`, `GazeUI.tsx` `GazeSpot` | while the app is used, after about 10 s of gaze on a screen the area looked at most lights up for 4 s (and the button under it glows), then not again for 30 s |
+| **Adaptive layout (next visit)** | `attention.ts`, `GazeUI.tsx` `GazeAdapt` / `AdaptNote`, CSS `[data-adapt]` | adds up how long the eyes rest on each button, per screen, in this browser; the next time the app is opened those buttons are bigger and, in unordered lists, first |
+| Gaze helper: outline | `rules.ts` `HintRule` | the button the eyes rest on for 0.8 s gets a dashed outline. **Feedback only**, never chooses |
+| Gaze helper: "still there?" | `rules.ts` `AwayRule` | while spelling, if the eyes stay off the screen for N s (4, 6 or 10, a setting) a calm note shows for 6 s |
+| Calibration, accuracy test | `calib.ts`, `session.ts` | 9 dots to calibrate (1.5 s each), **9 other dots, 3 s each** to measure the error; per-person table with `tools/gaze/accuracy_table.py` |
+| Distance guard | `core.ts` `faceScale()`, `rules.ts` `MoveGuard` | knows how far the head is compared with the calibration; switches the estimate off when it is too far from it |
+| **Moving signs: which frames are the sign** | `src/recognition/motionSegment.ts`, `tools/dollarpy/dollar_logic.py` `Segmenter`, `segment_video.py` | hold, move, hold: cuts out exactly the frames of the movement before $1/$P judges them (letters J, Z and body actions) |
+| Body actions | `tools/dollarpy/`, `src/nlp/remoteAction.ts`, `server/actions.ts` | wave / hand on chest / raise hand recognised with `dollarpy` ($P) on the Lab 5 skeleton; a wave opens help |
 
-Why the face model runs in the browser: the browser already owns the webcam (the overview's "one camera, one program"), and a Python
-service would need the frame bridge. The calibration maths is also in Python (`tools/gaze/calibrate.py`) so the files the panel exports
-can be re-fitted and the accuracy re-computed offline for the report. A golden file (`tests/fixtures/gaze-golden.json`, made by
-`tools/gaze/make_golden.py`) makes both implementations produce the same numbers.
+Why the face model runs in the browser: the browser already owns the webcam (the overview's "one camera, one program") and the frame
+bridge of Person C is not merged. `run_gaze.py` is the Python version the person file asks for (A1): it reads a video file or a free
+camera and gives the same numbers. Two golden files prove the browser and Python agree: `tests/fixtures/gaze-golden.json` (features
+from made-up faces, the ridge fit, the distance correction; `tools/gaze/make_golden.py`) and `tests/fixtures/motion-golden.json`
+(which frames are cut from made-up fingertip tracks; `tools/dollarpy/make_motion_golden.py`).
 
 ## Turn it on
-    npm run models          # also downloads face_landmarker.task (about 4 MB; optional)
+    npm run models          # also downloads face_landmarker.task (about 4 MB)
     npm run dev             # open http://localhost:5173/?gaze=1   (add &dev=1 for the developer panels)
-Without `?gaze=1` nothing of this exists (no panel, no model load, no toggles). The two helpers are OFF by default; they are switched on
-screen 14 ("Eye helpers (experimental)"), by pointing and holding, and saved with the other settings (per person when Bluetooth knows who).
+Without `?gaze=1` nothing of this exists (no panel, no model load, no toggles). Every eye helper is **off by default**. Screen 14,
+"Eye helpers (experimental, each one on or off)", has five tiles, chosen by pointing and holding like every other setting:
+**Outline**, **Still there?**, **Wait N s** (4 -> 6 -> 10 s, the delay of "still there?"), **Where I look** (the live highlight),
+**Adapt layout**. They are saved with the other settings (per person when Bluetooth knows who).
 
 ## Privacy
-Gaze points show what a person looked at. They live in memory only until someone presses "Save points CSV". Nothing is sent anywhere.
-`.gitignore` covers `/gaze/`, `tools/gaze/out/` and `tools/gaze/*.csv`; `npm run check:staged` before every commit. The calibration is
-not saved between visits.
+- Gaze points show what a person looked at. They live in memory only until someone presses "Save points CSV".
+- The adaptive layout keeps **only** button names (the action a button sends, for example `{"type":"CHOOSE_CONTEXT","place":"Home"}`)
+  and milliseconds, per screen, in this browser's storage (`signscribe.gaze-attention.v1`). No points, no pictures, nothing sent.
+  Switching "Adapt layout" off, or pointing and holding on the note "N buttons are bigger…", **forgets it at once**; the panel has
+  "Forget adaptive layout data" too.
+- `gaze` messages from `run_gaze.py` are passed on by the server and never stored (only counts are logged).
+- The calibration is not saved between visits. `.gitignore` covers `/gaze/`, `tools/gaze/out/` and `tools/gaze/*.csv`;
+  `npm run check:staged` before every commit.
 
 ## How the estimate works (so it can be explained)
 1. Face mesh gives 478 points. For each eye: the iris centre, the two corners, the lids.
-2. Features `[u, v, yaw, pitch]`: `u`, `v` = iris offset from the eye centre as a part of the eye width (mean of both eyes); `yaw`, `pitch` =
-   where the nose sits between the cheeks / between forehead and chin. A blink (lids closer than 12% of the eye width) is skipped.
-3. Calibration: look at 9 dots (0.8 s to settle, 1.5 s collected each). Ridge regression (written from scratch: normal equations, Gaussian
-   elimination) from z-scored features to the dot position. λ and "linear or with u², v², uv" are chosen by **leave-one-dot-out error**, so a
-   setting that only memorises the nine dots does not win. A dot with too few rows is shown again, then the run fails instead of guessing.
-4. Live: predict, smooth with the One-Euro filter already used for the pointer (min cutoff 1.0, beta 0.5: first guesses, not tuned).
-5. Distance (see the next section): the face size at the calibration is kept, and later estimates are corrected by how much closer or farther
-   the head is now. If the head is far from where it was calibrated, the estimate is not used at all.
+2. Features `[u, v, yaw, pitch]`: `u`, `v` = iris offset from the eye centre as a part of the eye width (mean of both eyes); `yaw`, `pitch`
+   = where the nose sits between the cheeks / between forehead and chin. A blink (lids closer than 12% of the eye width) is skipped.
+3. Calibration: 9 dots (0.8 s to settle, 1.5 s collected each). Ridge regression written from scratch (normal equations, Gaussian
+   elimination) from z-scored features to the dot position. λ and "linear or with u², v², uv" are chosen by **leave-one-dot-out
+   error**, so a setting that only memorises the nine dots does not win. A dot with too few rows is shown again, then the run fails.
+4. Live: predict, smooth with the One-Euro filter used for the pointer (min cutoff 1.0, beta 0.5: first guesses, not tuned).
+5. Distance: the face size at the calibration is kept (next section). Too far from it and the estimate is not used at all.
 
-## Distance between the head and the screen
-**Measured on a real camera (one person, one laptop, 2026-12-16, before any correction existed; screen 1536x791, the panel's default 34 cm / 60 cm):**
-a calibration at the usual seat, then the 5-dot accuracy test three times WITHOUT calibrating again.
+## Measured on a real camera (one person, one laptop, 2026-12-16; screen 1536x791)
+The panel's default geometry (34 cm, 60 cm) was left as it was, so **only the pixel numbers are true**; the degrees assume 60 cm.
+
+**Session 1 and 2, before the distance correction existed** (5-dot test, one calibration per session, no new calibration between tests):
 
 | Where the head was | Samples | Mean error | Median error | Share of the screen width |
 |---|---|---|---|---|
-| usual seat (first session) | 118 | 167 px | 169 px | about 11% |
+| usual seat (session 1) | 118 | 167 px | 169 px | about 11% |
 | closer | 117 | 1142 px | 1138 px | about 74% |
-| usual seat (second session, same calibration) | 119 | 193 px | 184 px | about 13% |
+| usual seat (session 2) | 119 | 193 px | 184 px | about 13% |
 | farther | 117 | 492 px | 492 px | about 32% |
 
-The leave-one-dot-out error of the two calibrations was 12.0% and 11.8% of the screen width. The distances for "closer" and "farther" were not
-measured in cm, so the degrees the panel printed for those two (22.85°, 10.28°) are NOT true degrees (they assume 60 cm): use pixels.
-One person, one session, one laptop: not a result about people in general.
+Leave-one-dot-out error of the two calibrations: 12.0% and 11.8% of the screen width.
 
-**What this means:** a calibration is only good near the distance it was made at. Moving closer by a small amount is enough to make the
-estimate useless for choosing anything, which is why gaze is only used for soft feedback.
+**Session 3, with the distance correction measured side by side** (one calibration, leave-one-dot-out 15.2%; each test printed the
+error without and with the correction and the distance ratio; the same three places done twice):
 
-**What the app does about it (heuristics, all of it needs to be measured again on a real camera, see "How to measure" step 5):**
-- *Distance correction (a hypothesis).* The same eye turn covers more of the screen when the head is farther, so a model fitted at one
-  distance overshoots when the head comes closer. The face size (distance between the two outer eye corners, in 3D so a turned head does not
-  look farther) is kept at the calibration; the estimate's offset from the screen centre is multiplied by `distance now / distance at the
-  calibration`. At the same distance nothing changes. The panel has a tick box "distance correction" and the accuracy test prints both
-  numbers (without and with it) and the distance ratio of the test, so it is easy to see whether it helps. With generated data the correction
-  removes the simulated overshoot exactly (`tests/gaze-core.test.ts`, `tests/gaze-session.test.ts`); that proves the formula and the wiring, not
-  that real eyes and a real mesh behave that way.
-- *"You moved".* If the distance ratio stays outside 0.8..1.25 for 1 s the panel says the gaze is switched off and what to do (sit as you
-  did, or calibrate again). While it is on, the outline helper, the "still there?" helper and the heatmap do not use the estimate (they would be
-  wrong). It clears when the ratio is back inside 0.85..1.2. The limits are guesses, not measured.
-- *The outline reach follows the measured error.* The reach around a button is the median error of the last accuracy test (corrected one if
-  the correction is on), else the calibration's leave-one-dot-out error in pixels, else 24 px; always between 24 and 220 px.
-- *For a demo with a new person:* press Calibrate (about 20 s) with that person in their own seat. Nobody has to stand at a fixed distance.
+| Where the head was | Distance vs calibration | Without correction (mean / median) | With correction (mean / median) |
+|---|---|---|---|
+| usual seat | 102% | 216 / 137 px | 220 / 141 px |
+| closer | 74% | 1871 / 1945 px | 1377 / 1421 px |
+| farther | 116% | 664 / 645 px | 765 / 759 px |
+| usual seat, again | 105% | 296 / 342 px | 306 / 350 px |
+| closer, again | 71% | 1970 / 1899 px | 1393 / 1360 px |
+| farther, again | 125% | 1692 / 1704 px | 2105 / 2085 px |
 
-## Gaze helper rules (heuristics, to be tuned on real eyes)
-- Outline: the gaze must be within the reach of a button (24 px by default, then the measured error of this person, 24..220 px) for 0.8 s; a gap in the estimate of up to 0.3 s does not flicker it off; looking at another
-  button removes the outline at once.
-- Still there?: needs a calibration and a face in the picture (no face = the person left, not "looking away"); the eyes must be more than 12% of
-  the screen outside it for 6 s; shown for 6 s; goes away by itself, when the eyes return, or when the person does anything (any app event);
-  shown once per time away.
-- Both have an undo (switch the helper off on screen 14), neither changes the layout, neither chooses anything.
+**What this says (one person only, not a result about people in general):**
+- At the seat of the calibration the error is about 140 to 340 px (9 to 22% of the screen width). Enough to tell left from right
+  and top from bottom, **not** enough to tell two neighbouring buttons apart. So the gaze only ever gives soft feedback.
+- The error grows fast when the head moves: at 116% of the calibration distance it was already about three times the usual one.
+- The distance correction (scale the estimate's offset by the distance ratio) helped when closer (about 26 to 29% less error, still
+  useless) and made it **worse** when farther (15 to 24% more). The idea that "farther = the estimate falls short" is not supported;
+  the head's position, not only its distance, changes. So the correction is **off by default** and stays in the panel only as a tick
+  box for comparison.
+- What works instead: calibrate with the person in their own seat (about 20 s; nobody has to stand at a fixed distance), and the
+  **"you moved" guard**: if the distance ratio stays outside **0.9..1.1** for 1 s the gaze is switched off (no outline, no note, no
+  highlight, no heatmap points, no adaptive-layout time) and the panel says to sit as before or calibrate again. It clears inside
+  0.93..1.07. In session 3 the warning appeared when Youssef moved away and the text was the expected one. The limits come from this
+  one person (heuristic).
+
+## The adaptive parts (rubric: "Adaptive interface")
+**1. Live highlight, "Where I look".** While the app is open, after `150` estimates on the open screen (about 10 s) the point where the
+estimates are densest (`hottest()`, the peak of the same blurred density as the heatmap) gets a soft orange spot with "You look here
+most"; if a button is within the measured error of it, that button glows too. It goes after 4 s and comes again at most every 30 s;
+a new screen starts counting again. It never takes a click (`pointer-events: none`) and never moves anything. Off while calibrating,
+while the "you moved" guard is on, or with no calibration.
+
+**2. Adaptive layout, "Adapt layout" (between visits).** While the app is open, every estimate that falls on a button (within the
+measured error) adds its time to that button, per screen. The total is written to this browser every 5 s and when the page closes.
+When the app is opened **the next time**, what was remembered is frozen (nothing moves while the person works) and on each screen the
+buttons that got at least 20% of that screen's looking time (and 1.5 s; the screen needs 5 s in all) are made easier to choose:
+- at most 2 per screen, marked `data-adapt="1"` / `"2"`;
+- **bigger** (6%, with a stronger border): a bigger target is quicker to hit by pointing, and `transform` moves nothing around it;
+- in lists without an order of their own (the places on 04, the picture cards on 10, marked `data-adapt-list`) they also come
+  **first**. Lists with an order (text sizes, the command zone) never change order;
+- a note under the header says "N buttons are bigger because your eyes rested there on your last visits. Point and hold here to switch
+  this off." It is a point-and-hold target (event `GAZE_ADAPT_OFF`, works on every screen) and is the undo: everything goes back and
+  what was remembered is forgotten.
+Thresholds are heuristics (`ADAPT` in `attention.ts`). One long stare is capped at 30 minutes per button.
+
+**3. The two helpers** (from before): Outline (reach = the person's measured error, 24..220 px; 0.8 s; 0.3 s grace) and "Still
+there?" (spelling screens, face seen, more than 12% of the screen outside it for N s, shown 6 s, once per time away, any app event
+clears it). Both off by default, both undone on screen 14, neither changes the layout, neither chooses anything.
+
+## Moving signs: which frames are the sign (rubric: "Action Recognition using $1")
+Some letters (J, Z) and the body actions are movements, not hand shapes. $1/$P compares a path with templates, so the path must be
+exactly the movement: not the hand travelling into place before it, not the rest after it. The cutter follows the
+**movement-hold model** of sign phonology (a sign's movement sits between two holds):
+1. The fingertip, smoothed with the median of its last 3 positions (one jumpy landmark frame disappears), and its speed in palm sizes
+   per second (so it does not matter how far the hand is from the camera).
+2. **Hold, then move:** a movement may start only right after the hand was still (under 0.5 palms/s) for 150 ms, and it must get fast
+   (1.2 palms/s) within 400 ms of that hold. The hand travelling into place has no hold first and is never taken for a sign.
+3. The path starts at the **last still frame** (the start of the stroke is kept) and ends at the first frame of the closing hold
+   (still for 250 ms; the hold itself is not in the path).
+4. Kept only if 300 ms to 2 s long and at least 0.8 palm sizes of path; longer = more than one sign, dropped, not judged.
+The same rules in the browser (`motionSegment.ts`, used by the letter controller for J and Z) and in Python (`Segmenter`, used by the
+live classifier, the recorder and the video tools). `tests/fixtures/motion-golden.json` has made-up tracks (one letter, two letters
+with a pause, the hand travelling, a jumpy frame, a tremor, a twitch, too short, too long) and both must cut the same frames.
+
+See it on a video: `python tools/dollarpy/segment_video.py --video J_take.mp4 --plot cut.png --strip frames.png` prints the first and
+last frame of every sign found and why other movements were not taken; `cut.png` is the speed over time with the cut frames in green,
+`frames.png` small pictures with a green border on the frames of the sign (shows a person: do not commit). `classify_live.py` prints
+"sign cut from x s to y s: n frames" for every movement it judges, and with `--debug` why a movement was not taken. The recorder says
+"hold still, starting in 3" and "now! (then hold still)", so the templates are cut exactly like live movements.
+All the numbers are heuristics, not measured on people.
 
 ## Body actions
-Same machinery as the moving letters (`tools/dollarpy/README.md`): the fingertip path plus the 12 Lab 5 pose landmarks, cut into movements by
-fingertip speed, matched with `dollarpy` ($P). Names: `wave`, `hand_on_chest`, `raise_hand`. In the app only `skeleton:wave -> help` has a
-function (the same as both hands up, for someone who cannot make the two-hand sign); the other two are recorded to test whether the three can be
-told apart. An action below 0.6 is shown but ignored; the same action twice within 2.5 s is one movement. Every action shows a line of feedback
-("Body action: wave (done)").
+Same machinery as the moving letters (`tools/dollarpy/README.md`): the fingertip path plus the 12 Lab 5 pose landmarks (shoulders,
+elbows, wrists, pinky, index, hips), cut by the rules above, matched with `dollarpy` ($P). Names: `wave`, `hand_on_chest`,
+`raise_hand`. In the app `skeleton:wave -> help` (the same as both hands up, for someone who cannot make the two-hand sign; the gesture
+guide says so); the other two are recorded to test whether the three can be told apart. An action below 0.6 is shown but ignored; the
+same action twice within 2.5 s is one movement. Every action shows a line of feedback ("Body action: wave (done)").
 
     python tools/dollarpy/record_templates.py --actions wave hand_on_chest raise_hand --per-letter 5 --out ana_actions.json   # one file per person
     python tools/dollarpy/evaluate_actions.py ana_actions.json bea_actions.json                                           # leave-one-person-out
-    python tools/dollarpy/classify_live.py --templates ana_actions.json      # live; needs `npm run server` and the app open
-Limit: movements are found from the fingertip speed, so the hand must be in the picture during the movement.
+    python tools/dollarpy/classify_live.py --templates ana_actions.json      # live; needs `npm run server` and the app open (close its camera tab)
 
-## How to measure it (needs a real face, a real screen, people)
-1. **Gaze accuracy (A-3).** `npm run dev`, open `/?gaze=1`, sit at your usual distance, face lit from the front. Panel: Calibrate (9 dots), then
-   Accuracy test (5 dots), type the screen width in cm and the eye-to-screen distance in cm (measure them). Write the panel's line (samples, mean
-   px, median px, degrees) per person; at least 3 people, glasses noted. "Calibration CSV" / "Test CSV" can be re-checked with
-   `python tools/gaze/calibrate.py fit gaze-calibration.csv` and `... accuracy gaze-trials.csv --width W --height H --screen-cm C --distance-cm D`.
-   If the mean error is more than half the size of a button, the outline helper is feedback only and the report says so.
-2. **Heatmap.** Tick "heatmap", look around for 30 s, "Save heatmap PNG". For one screen: pick it in the list. "Save points CSV" + a screenshot
-   of the same window size -> `python tools/gaze/heatmap.py --csv gaze-6-1440x900.csv --bg screenshot.png --out out.png`.
-3. **Helpers.** Screen 14 -> choose "Both"; follow the checks in the person file (A-4).
-4. **Distance sensitivity (A-3b).** Calibrate once at the usual seat. Then run the Accuracy test at the usual seat, clearly closer and clearly
-   farther, without calibrating again, and keep the panel's whole line each time (it shows the error without and with the distance correction
-   and the distance ratio). Measure the real eye-to-screen distance for each (a ruler) if the degrees are wanted. Repeat with the tick box
-   "distance correction" off for comparison. Say honestly in the report whether the correction helped.
-5. **Body actions (A-6).** Each person records 5 takes per action; `evaluate_actions.py` on the files; then 10 live tries per action.
+## Python gaze tool and the `gaze` message
+    python tools/gaze/calibrate.py fit gaze-calibration.csv --out gaze-model.json        # from the panel's "Calibration CSV"
+    python tools/gaze/run_gaze.py --model gaze-model.json --video face.mp4 --csv points.csv --screen 1536x791
+    python tools/gaze/run_gaze.py --model gaze-model.json --camera 0 --send             # browser tab closed: one camera, one program
+    python tools/gaze/run_gaze.py --simulate --send                                    # no camera: a made-up path, marked as a demo
+    python tools/gaze/heatmap.py --csv points.csv --bg screenshot.png --out heat.png
+`gaze` message: `{"id":"g1","type":"gaze","x":0.4,"y":0.6,"source":"run_gaze","demo":false}` (x, y as parts of the screen, -1..2),
+limit `GAZE_RATE_LIMIT` (300 per 10 s). The app uses it only in gaze mode and only when it has no calibration of its own; it then
+drives the same heatmap, highlight, adaptive layout and helpers.
 
-## Verified here (generated data) and not
-Verified here: heatmap maths and the Lab 7 reproduction (`tools/gaze/test_gaze.py`, `tests/gaze-heat.test.ts`), the features from made-up face points
-(`tests/gaze-core.test.ts`), the ridge fit and the TypeScript/Python golden agreement, the calibration walk (`tests/gaze-calib.test.ts`), both
-rules with made-up gaze and clocks (`tests/gaze-rules.test.ts`), the settings (`tests/gaze-settings.test.ts`), the `action` message, server relay
-and app mapping (`tests/action-relay.test.ts`, `tools/dollarpy/test_dollarpy.py`), and in a browser the panel, comfort toggles chosen by
-point-and-hold, heatmap layer, calm note and a wave opening help (`npm run e2e:gaze`, synthetic hands, no face model).
-Also verified here: the distance maths and its golden file (`tests/gaze-core.test.ts`, `tools/gaze/test_gaze.py`), the face size kept at the
-calibration and the corrected report (`tests/gaze-session.test.ts`), the move guard and the reach of the outline (`tests/gaze-rules.test.ts`).
-**Measured on a real camera (one person):** the gaze error at the usual seat and its collapse when the head moves (the table above).
-**Needs my camera / not measured:** whether the distance correction helps on a real face (the table above is from before it existed), the
-face-size reading itself on a real mesh, the "you moved" limits, whether the helpers feel right, any real wave recognition rate. Not met until
-measured.
+## Scripted checks for the adaptive rules (A-4)
+Do each with the camera, `/?gaze=1`, after a calibration at the person's seat. Record 40 s of each for the evidence.
+1. **Outline.** Screen 14: Outline on (tick appears). Go to 04. Look at "Home" without pointing for 1 s: a dashed outline appears on a
+   tile near where you look (it may be the neighbour: the error is about 150 to 350 px). Look elsewhere: it goes. Screen 14: Outline
+   off: no outline any more. Pass = it reacts, goes away, and switching it off restores the screen.
+2. **Still there?** Screen 14: Still there on, Wait 4 s. Go to 06. Look away from the screen (to the side) for 5 s: the calm note
+   appears; look back: it goes. Look away again and make any gesture: it goes at once. Off on 14: never again.
+3. **Where I look.** Screen 14: Where I look on. Go to 04, look mostly at one tile for 15 s: an orange spot "You look here most"
+   appears on it for 4 s. It does not come back within 30 s. Off on 14: no spot.
+4. **Adapt layout.** Screen 14: Adapt layout on. Go to 04 and look mostly at "Work" (and a little at "Shop") for 30 s, do not choose.
+   Close the tab, open `/?gaze=1` again, go to 04: "Work" (and maybe "Shop") is bigger and first, and the note says why. Point and hold
+   on the note: everything goes back and on the next visit nothing is changed (forgotten).
+5. **You moved.** After calibrating, lean back clearly for 2 s: the panel shows the red-brown warning, the outline and highlight stop;
+   sit as before: the warning goes.
+6. **Distance (A-3b).** Optional, already done once (session 3 above).
+
+## How to measure the rest (needs real faces, people)
+1. **Gaze accuracy (A-3), at least 3 people.** Per person: type a code (P1, P2…; never a name) in the panel's "person" box, the
+   screen width in cm and the measured eye distance in cm. Calibrate, then "Accuracy test (9 dots, 3 s each)" without moving.
+   "Test CSV" saves `gaze-trials-P1.csv`. Then `python tools/gaze/accuracy_table.py gaze-trials-P1.csv gaze-trials-P2.csv
+   gaze-trials-P3.csv --out accuracy.md` gives one row per person (samples, mean and median px, share of the width, degrees at the
+   typed distance). Glasses noted. If the mean error is more than half a button, the helpers stay feedback only (they are).
+2. **Heatmap of a real 30 s session.** Tick "heatmap", use the app for 30 s, "Save heatmap PNG". For one screen: pick it in the list,
+   "Save points CSV" + a screenshot of the same window -> `heatmap.py --csv … --bg … --out …`.
+3. **Skeleton actions (A-6).** 5 takes per action from at least 2 people (`--actions`, one file each, kept on the team drive);
+   `evaluate_actions.py` (leave-one-person-out; with two people say so); then 10 live tries per action, hits out of 10.
+4. **Wave in the app (A-7).** `npm run server`, the app open (`/?server=…`), `classify_live.py` with the action templates: one wave
+   opens help once, the notice says "done", a second wave within 2.5 s is ignored.
+5. **Moving letters.** `segment_video.py` on a few takes of J and Z of each person: does the green part cover exactly the letter?
+
+## Evidence to hand in (person file, section 4)
+| Evidence | State | How |
+|---|---|---|
+| Heatmap PNG from Lab 7 `data-6.csv` | made (generated with `heatmap.py` from the lab's data) | `python tools/gaze/heatmap.py --csv data-6.csv --bg bg-image.png --out lab7.png` |
+| Heatmap PNG from a real 30 s session on your screen | **to do (camera)** | "How to measure" 2 |
+| Accuracy table, raw numbers per person | 1 person measured (tables above); **2 more people to do** | `accuracy_table.py` |
+| 40 s recording of each adaptive rule | **to do (camera)** | "Scripted checks" 1 to 5 |
+| Skeleton confusion table | **to do (people)** | `evaluate_actions.py` |
+| List of what does not work | below | |
+
+## What does not work / is not known
+- The gaze is too coarse to choose anything (150 to 350 px at the seat, far worse after moving). It only gives feedback.
+- The distance correction does not help overall (session 3); it is off by default.
+- Only one person has been measured, with the panel's default cm (so no true degrees). A-3 needs 3 people.
+- The live highlight, the adaptive layout and the moving-sign cutter are verified with generated data only. How they feel and how
+  often the adaptive layout picks the "right" buttons for a real person is not known.
+- No wave or other body action has been recognised on a real person yet; no confusion table.
+- A pointing hand can also be read as the letter D (`docs/KNOWN_ISSUES.md` #25).
+
+## Verified here (generated data, tests) and not
+Verified here: heatmap maths and the Lab 7 reproduction (`tools/gaze/test_gaze.py`, `tests/gaze-heat.test.ts`); features from made-up
+faces and the TypeScript/Python agreement for features, the ridge fit and the distance correction (`tests/gaze-core.test.ts`,
+golden file); the calibration walk and the 9-dot 3 s test (`tests/gaze-calib.test.ts`, `tests/gaze-session.test.ts`); the rules
+(outline reach, still there, highlight, move guard: `tests/gaze-rules.test.ts`, `tests/gaze-attention.test.ts`); the adaptive-layout
+store (`tests/gaze-attention.test.ts`); the settings and `GAZE_ADAPT_OFF` (`tests/gaze-settings.test.ts`); the `gaze` and `action`
+messages and server relays (`tests/gaze-message.test.ts`, `tests/action-relay.test.ts`); `run_gaze.py`, `accuracy_table.py` and the
+Python features (`tools/gaze/test_gaze.py`); the moving-sign cutter in both languages (`tests/motion-segment.test.ts`,
+`tools/dollarpy/test_dollarpy.py`, golden file); and in a browser (`npm run e2e:gaze`, synthetic hands, no face model): the five
+tiles chosen by point-and-hold, the panel, the heatmap layer, the highlight spot, the adaptive layout on a second visit (bigger,
+first, the note, undo by point-and-hold, forgotten), a wave opening help, and `run_gaze.py --simulate` reaching the app's heatmap.
+**Measured on a real camera (one person):** the gaze error at three distances, with and without the correction (tables above), and
+the "you moved" warning appearing. **Needs my camera / not met until measured:** everything in "What does not work / is not known" above.

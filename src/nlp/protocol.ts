@@ -105,12 +105,30 @@ export interface ActionRequest {
   source: string;
   demo: boolean;
 }
+/**
+ * A gaze estimate from another program (Phase IV, tools/gaze/run_gaze.py): where on the screen the eyes are, as parts of the
+ * screen (0..1; a little outside is allowed, that is "looking away"). Only passed on to the apps, never stored.
+ */
+export const GAZE_MSG = {
+  fields: ['id', 'type', 'x', 'y', 'source', 'demo'],
+  /** estimates further outside than this are refused (a broken number, not a look) */
+  range: [-1, 2] as const,
+} as const;
+export interface GazeRequest {
+  id: string;
+  type: 'gaze';
+  x: number;
+  y: number;
+  source: string;
+  demo: boolean;
+}
 export type ClientMessage =
   | SuggestRequest
   | PingRequest
   | PresenceRequest
   | LetterRequest
-  | ActionRequest;
+  | ActionRequest
+  | GazeRequest;
 
 export type Source = 'llm' | 'offline';
 
@@ -149,7 +167,12 @@ export interface Failure {
   error: 'bad_request' | 'too_large' | 'rate_limited' | 'server_error';
   message: string;
 }
-export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | ActionOk | Failure;
+export interface GazeOk {
+  id: string;
+  ok: true;
+  type: 'gaze';
+}
+export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | ActionOk | GazeOk | Failure;
 
 /** pushed by the server to every connected app (no id: nobody asked for it) when the Bluetooth presence changes */
 export interface ContextPush {
@@ -248,6 +271,29 @@ export function parseActionPush(text: string): ActionPush | null {
     : null;
 }
 
+/** pushed to the apps: a gaze estimate from another program (not stored) */
+export interface GazePush {
+  type: 'gaze';
+  x: number;
+  y: number;
+  source: string;
+  demo: boolean;
+}
+
+export function parseGazePush(text: string): GazePush | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object' || (raw as { type?: unknown }).type !== 'gaze') return null;
+  const p = parseGaze({ ...(raw as Record<string, unknown>), id: 'x' }, 'x');
+  return p.ok && p.msg.type === 'gaze'
+    ? { type: 'gaze', x: p.msg.x, y: p.msg.y, source: p.msg.source, demo: p.msg.demo }
+    : null;
+}
+
 export type Parsed = { ok: true; msg: ClientMessage } | { ok: false; id: string; message: string };
 
 /** strict parsing of untrusted input: anything that does not fit is refused with a plain reason */
@@ -268,11 +314,12 @@ export function parseRequest(text: string): Parsed {
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
   if (o.type === 'action') return parseAction(o, id);
+  if (o.type === 'gaze') return parseGaze(o, id);
   if (o.type !== 'suggest')
     return {
       ok: false,
       id,
-      message: "'type' must be 'suggest', 'presence', 'letter', 'action' or 'ping'",
+      message: "'type' must be 'suggest', 'presence', 'letter', 'action', 'gaze' or 'ping'",
     };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
@@ -393,6 +440,23 @@ function parseLetter(o: Record<string, unknown>, id: string): Parsed {
   if (o.demo !== undefined && typeof o.demo !== 'boolean')
     return bad("'demo' must be true or false");
   return { ok: true, msg: { id, type: 'letter', letter, score, source, demo: o.demo === true } };
+}
+
+function parseGaze(o: Record<string, unknown>, id: string): Parsed {
+  const bad = (message: string): Parsed => ({ ok: false, id, message });
+  const extra = Object.keys(o).find((k) => !(GAZE_MSG.fields as readonly string[]).includes(k));
+  if (extra !== undefined) return bad(`unknown field '${extra.slice(0, 20)}'`);
+  const [lo, hi] = GAZE_MSG.range;
+  for (const k of ['x', 'y'] as const) {
+    const v = o[k];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi)
+      return bad(`'${k}' must be a number from ${lo} to ${hi} (parts of the screen)`);
+  }
+  const source = o.source;
+  if (typeof source !== 'string' || !LETTER_MSG.sourcePattern.test(source))
+    return bad("'source' must be a short lowercase label such as 'run_gaze'");
+  if (o.demo !== undefined && typeof o.demo !== 'boolean') return bad("'demo' must be true or false");
+  return { ok: true, msg: { id, type: 'gaze', x: o.x as number, y: o.y as number, source, demo: o.demo === true } };
 }
 
 function parseAction(o: Record<string, unknown>, id: string): Parsed {

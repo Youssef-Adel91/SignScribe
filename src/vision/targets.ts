@@ -40,6 +40,27 @@ export function setGazeHint(id: string | null): void {
   }
 }
 
+/** Phase IV live highlight: the button the eyes rested on most lights up for a moment */
+export function setGazeFocus(id: string | null): void {
+  for (const [key, { el }] of registry) {
+    if (key === id) el.dataset.gazeFocus = 'true';
+    else if (el.dataset.gazeFocus) delete el.dataset.gazeFocus;
+  }
+}
+
+/** Phase IV adaptive layout: the buttons (by their action) that are made easier to choose; returns how many were marked */
+export function setAdaptMarks(keys: ReadonlyArray<string>): number {
+  let n = 0;
+  for (const { el, event } of registry.values()) {
+    const rank = keys.indexOf(JSON.stringify(event));
+    if (rank >= 0) {
+      if (el.dataset.adapt !== String(rank + 1)) el.dataset.adapt = String(rank + 1);
+      n++;
+    } else if (el.dataset.adapt) delete el.dataset.adapt;
+  }
+  return n;
+}
+
 export const targetCount = (): number => registry.size;
 
 /**

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from dollar_logic import (  # noqa: E402
     DEFAULT_POSE_PARTS,
+    describe_cut,
     MOTION,
     POSE_PARTS,
     Pipeline,
@@ -180,7 +181,14 @@ def main(argv=None) -> int:
                 pose = pose_tracker.track(rgb) if pose_tracker else None
                 _, res = pipe.feed((time.monotonic() - t0) * 1000, lm, w, h, pose)
                 if res:
+                    cut = pipe.segmenter.last_segment
+                    if cut:
+                        print(f"sign cut from {cut['start_ms'] / 1000:.2f} s to {cut['end_ms'] / 1000:.2f} s: {cut['frames']} frames, "
+                              f"{cut['length_palms']:.1f} palm sizes of path", flush=True)
                     handle(res, sender)
+                why = describe_cut(pipe.segmenter)
+                if why and a.debug:
+                    print(why, flush=True)
                 if not dbg["saved"] and time.monotonic() - t0 >= 2.0:
                     ok_w = cv2.imwrite(a.save_frame, frame)
                     print(f"saved one camera picture ({w}x{h}) to {a.save_frame}" if ok_w else f"could not write {a.save_frame}", flush=True)

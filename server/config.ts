@@ -19,6 +19,8 @@ export interface Config {
   letterRateLimit: number;
   /** actions (body or object) from other programs accepted from everyone together in a 10 s window */
   actionRateLimit: number;
+  /** gaze estimates from other programs (tools/gaze/run_gaze.py) accepted in a 10 s window (about 15 a second is normal) */
+  gazeRateLimit: number;
   /** a letter that reached no app is kept this long for the next app that connects (0 = never) */
   letterHoldMs: number;
   /** a presence that is not refreshed for this long is forgotten (the scanner sends a heartbeat) */
@@ -59,6 +61,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     presenceTtlMs: num(env.PRESENCE_TTL_MS, 15000),
     letterRateLimit: num(env.LETTER_RATE_LIMIT, 10),
     actionRateLimit: num(env.ACTION_RATE_LIMIT, 10),
+    gazeRateLimit: num(env.GAZE_RATE_LIMIT, 300),
     letterHoldMs: num(env.LETTER_HOLD_MS, 5000),
     provider,
   };

@@ -46,4 +46,30 @@ describe('gaze settings (Phase IV)', () => {
   it('a bad value falls back to off', () => {
     expect(parseSettings({ gazeHints: 'yes', gazeAway: 1 })).toMatchObject({ gazeHints: false, gazeAway: false });
   });
+  it('the new eye settings default to off / 6 s, each tile changes only its own part, and bad stored values fall back', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ gazeAwaySec: 6, gazeHighlight: false, gazeAdapt: false });
+    expect(parseSettings({ gazeAwaySec: 7, gazeHighlight: 'y', gazeAdapt: null })).toMatchObject({
+      gazeAwaySec: 6,
+      gazeHighlight: false,
+      gazeAdapt: false,
+    });
+    expect(parseSettings({ gazeAwaySec: 10, gazeHighlight: true, gazeAdapt: true })).toMatchObject({
+      gazeAwaySec: 10,
+      gazeHighlight: true,
+      gazeAdapt: true,
+    });
+  });
+  it('a tile changes only its own helper, and the adaptive layout note switches adapting off from any screen', () => {
+    go({ type: 'WAKE' }, { type: 'CHECKS_PASSED' }, { type: 'YES' });
+    go({ type: 'CHOOSE_GAZE', gazeHints: true });
+    go({ type: 'CHOOSE_GAZE', gazeAdapt: true });
+    go({ type: 'CHOOSE_GAZE', gazeAwaySec: 10 });
+    expect(ctx).toMatchObject({ gazeHints: true, gazeAway: false, gazeAdapt: true, gazeAwaySec: 10, gazeHighlight: false });
+    go({ type: 'YES' }); // on to screen 04, where CHOOSE_GAZE does nothing
+    go({ type: 'CHOOSE_GAZE', gazeHints: false });
+    expect(ctx.gazeHints).toBe(true);
+    go({ type: 'GAZE_ADAPT_OFF' });
+    expect(ctx.gazeAdapt).toBe(false);
+    expect(JSON.parse(localStorage.getItem('signscribe.settings.v2')!)).toMatchObject({ gazeAdapt: false, gazeHints: true });
+  });
 });

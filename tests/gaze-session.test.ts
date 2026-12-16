@@ -47,8 +47,10 @@ describe('gaze session: calibration distance and the corrected report', () => {
     expect(r.ratio).toBeCloseTo(0.5, 6);
     expect(r.meanPx).toBeGreaterThan(150);
     expect(r.corrected!.meanPx).toBeLessThan(r.meanPx / 3);
-    const head = trialsCsv().split('\n')[0];
-    expect(head).toBe('tx,ty,ex,ey,cx,cy,ratio');
+    const lines = trialsCsv().trim().split('\n');
+    expect(lines[0]).toBe('tx,ty,ex,ey,cx,cy,ratio,w,h,screen_cm,distance_cm,person');
+    expect(lines[1]!.endsWith(',34,60,P1')).toBe(true); // the panel's defaults travel with every row
+    expect(new Set(lines.slice(1).map((l) => l.split(',').slice(0, 2).join(','))).size).toBe(9); // nine test dots
   });
 
   it('a test taken at the calibration distance gives the same numbers with and without the correction', () => {

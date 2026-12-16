@@ -44,7 +44,11 @@ def take(tracker, cap, cv2, label, n, total, pose_tracker=None, window=True, tim
             view = cv2.flip(frame, 1)  # a mirror is easier to draw in; the landmarks above come from the un-mirrored picture
             if lm is not None:
                 cv2.circle(view, (int((1 - lm[INDEX_TIP][0]) * w), int(lm[INDEX_TIP][1] * h)), 8, (0, 255, 255), -1)
-            msg = f"{'Do' if is_action(label) else 'Draw'} {label}  (take {n}/{total})  " + (f"starting in {int(3 - now / 1000) + 1}" if counting else "now!" if state != "moving" else "drawing...")
+            # hold, move, hold: the recording is cut exactly like the live tool cuts it (dollar_logic.Segmenter)
+            msg = f"{'Do' if is_action(label) else 'Draw'} {label}  (take {n}/{total})  " + (
+                f"hold still, starting in {int(3 - now / 1000) + 1}" if counting else "now! (then hold still)" if state != "moving" else "drawing...")
+            if not counting and seg.last_reject and state != "moving":
+                cv2.putText(view, f"not taken: {seg.last_reject}", (20, 80), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 165, 255), 2)
             cv2.putText(view, msg, (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2)
             cv2.imshow("record templates", view)
             k = cv2.waitKey(1) & 0xFF
@@ -53,6 +57,8 @@ def take(tracker, cap, cv2, label, n, total, pose_tracker=None, window=True, tim
             if k == ord("s"):
                 return "skip"
         if path is not None:
+            cut = seg.last_segment
+            print(f"{label}: sign cut from {cut['start_ms'] / 1000 - 3:.2f} s to {cut['end_ms'] / 1000 - 3:.2f} s after 'now', {cut['frames']} frames")
             return path
         if now > 3000 + timeout_s * 1000:
             return None
@@ -120,7 +126,7 @@ def main(argv=None) -> int:
                 if r == "skip":
                     break
                 if r is None:
-                    print(f"{letter}: no movement seen, try again")
+                    print(f"{letter}: no movement seen, try again (hold still for a moment, then sign, then hold still)")
                     continue
                 saved.append((letter, r))
                 n += 1

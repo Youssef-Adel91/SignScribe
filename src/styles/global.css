@@ -72,3 +72,37 @@ h3 {
   outline: 4px dashed var(--focus);
   outline-offset: 4px;
 }
+
+/* Phase IV, live highlight ("Where I look"): the button the eyes rested on most lights up for a few seconds. */
+[data-dwell][data-gaze-focus='true'] {
+  box-shadow:
+    0 0 0 4px var(--gaze-glow, #f59e0b),
+    0 0 28px 8px rgba(245, 158, 11, 0.55);
+  animation: gaze-pop 0.35s ease-out;
+}
+@keyframes gaze-pop {
+  from {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+
+/* Phase IV, adaptive layout ("Adapt layout", from earlier visits): the buttons the eyes rested on most are bigger and stronger,
+   so they are easier to point at (a bigger target is quicker to hit). transform does not move anything around it; only lists
+   marked data-adapt-list (places, picture cards: sets without an order) also put them first. */
+[data-dwell][data-adapt] {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3px var(--teal);
+  position: relative;
+  z-index: 1;
+}
+[data-adapt-list] > [data-adapt='1'] {
+  order: -2;
+}
+[data-adapt-list] > [data-adapt='2'] {
+  order: -1;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-dwell][data-gaze-focus='true'] {
+    animation: none;
+  }
+}

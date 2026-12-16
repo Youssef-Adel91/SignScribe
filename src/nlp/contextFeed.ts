@@ -1,9 +1,11 @@
 import {
   parseActionPush,
   parseContextPush,
+  parseGazePush,
   parseLetterPush,
   type ActionPush,
   type ContextPush,
+  type GazePush,
   type LetterPush,
 } from './protocol';
 
@@ -35,6 +37,7 @@ export class ContextFeed {
     private readonly maxPauseMs = 15000,
     private readonly onLetter: (l: LetterPush) => void = () => {},
     private readonly onAction: (a: ActionPush) => void = () => {},
+    private readonly onGaze: (g: GazePush) => void = () => {},
   ) {
     this.pause = minPauseMs;
     this.connect();
@@ -66,7 +69,12 @@ export class ContextFeed {
         return;
       }
       const a = parseActionPush(text);
-      if (a) this.onAction(a);
+      if (a) {
+        this.onAction(a);
+        return;
+      }
+      const g = parseGazePush(text);
+      if (g) this.onGaze(g);
     };
     const drop = () => {
       if (this.ws !== ws) return;

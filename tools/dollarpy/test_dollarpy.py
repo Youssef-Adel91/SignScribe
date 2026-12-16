@@ -41,6 +41,9 @@ def test_movement_constants_equal_the_web_apps():
         "motionMaxMs": "max_ms",
         "motionMinLength": "min_length",
         "motionMinScore": "min_score",
+        "motionHoldBeforeMs": "hold_before_ms",
+        "motionRiseMs": "rise_ms",
+        "motionSmooth": "smooth",
     }
     for ts_name, py_name in pairs.items():
         m = re.search(rf"{ts_name}:\s*([0-9.]+)", ts)
@@ -575,3 +578,59 @@ def test_evaluate_actions_leave_one_person_out_and_the_single_person_warning(tmp
     assert "leave-one-person-out" in out and "wave:" in out and "hand_on_chest:" in out and "of" in out
     assert evaluate_actions.main(files[:1]) == 0
     assert "OPTIMISTIC" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- Phase IV: which frames are the sign
+def test_motion_golden_file_matches_the_python_segmenter():
+    """tests/fixtures/motion-golden.json is what the web app is checked against; it must still be what Python cuts."""
+    import json as _json
+
+    import make_motion_golden as mg
+
+    data = _json.loads((Path(__file__).resolve().parents[2] / "tests/fixtures/motion-golden.json").read_text())
+    for tr in data["tracks"]:
+        segs, rej = mg.run([tuple(p) for p in tr["points"]])
+        assert rej == tr["rejects"], tr["name"]
+        assert [(round(s["start"], 6), round(s["end"], 6), s["frames"]) for s in segs] == [
+            (round(s["start"], 6), round(s["end"], 6), s["frames"]) for s in tr["segments"]
+        ], tr["name"]
+
+
+def test_travelling_hand_is_not_a_sign_but_the_same_stroke_after_a_hold_is():
+    import make_motion_golden as mg
+
+    stroke = mg.zigzag(700, 300, 300)
+    travel_then_stroke = [(100 + i * 12, 300) for i in range(20)] + stroke + mg.still(700, *stroke[-1])
+    segs, rej = mg.run(travel_then_stroke)
+    assert segs == [] and "no-hold" in rej
+    held = mg.still(400, 300, 300) + stroke + mg.still(700, *stroke[-1])
+    segs, _ = mg.run(held)
+    assert len(segs) == 1 and segs[0]["start"] >= 300
+
+
+def test_describe_cut_gives_advice_only_on_the_frame_it_happened():
+    seg = dl.Segmenter()
+    import make_motion_golden as mg
+
+    msgs = []
+    for i, (x, y) in enumerate([(100 + i * 12, 300) for i in range(15)]):
+        seg.feed(i * 33.3, mg.landmarks(x, y), mg.W, mg.H)
+        msgs.append(dl.describe_cut(seg))
+    assert any(m and "not still before" in m for m in msgs)
+    assert msgs[0] is None
+
+
+def test_segment_video_cut_frames_and_plot_without_a_video():
+    import make_motion_golden as mg
+    import segment_video as sv
+
+    pts = mg.still(500, 300, 300) + mg.zigzag(700, 300, 300) + mg.still(700, 300 + 150, 300 + 150)
+    frames = [(mg.landmarks(x, y), mg.W, mg.H) for x, y in pts] + [(None, mg.W, mg.H)] * 3
+    res = sv.cut_frames(frames, 30.0)
+    assert len(res["segments"]) == 1
+    s = res["segments"][0]
+    assert 14 <= s["first"] <= 18 and 35 <= s["last"] <= 40, s
+    assert len(res["speed"]) == len(frames)
+    img = sv.speed_plot(res["speed"], res["segments"], 30.0, 400, 120)
+    assert img.shape == (120, 400, 3)
+    assert (img[:, int(s["first"] / len(frames) * 399) + 2] == (40, 110, 40)).all(axis=1).any()  # the cut is shaded

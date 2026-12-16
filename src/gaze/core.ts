@@ -107,13 +107,19 @@ export function distanceRatio(refScale: number, scale: number): number {
  * short when the person leans back. The estimate's offset from the screen centre is scaled by the distance ratio. At ratio 1
  * (the same distance as the calibration) nothing changes.
  */
-export function compensate(p: { x: number; y: number }, ratio: number, cx = 0.5, cy = 0.5): { x: number; y: number } {
+export function compensate(
+  p: { x: number; y: number },
+  ratio: number,
+  cx = 0.5,
+  cy = 0.5,
+): { x: number; y: number } {
   return { x: cx + (p.x - cx) * ratio, y: cy + (p.y - cy) * ratio };
 }
 
-/** the head is too far from where it was at the calibration for the estimate to be trusted (a heuristic, not a measured limit) */
-export const MOVE_LOW = 0.8;
-export const MOVE_HIGH = 1.25;
+/** the head is too far from where it was at the calibration for the estimate to be trusted. A heuristic from ONE person
+ * (docs/GAZE.md): at 116% of the calibration distance the error was already about three times the usual one. */
+export const MOVE_LOW = 0.9;
+export const MOVE_HIGH = 1.1;
 export const outOfRange = (ratio: number): boolean => ratio < MOVE_LOW || ratio > MOVE_HIGH;
 
 /* ---------- ridge regression, from scratch ---------- */
@@ -191,7 +197,8 @@ function stats(samples: Sample[]): { mean: number[]; std: number[] } {
   const mean = new Array<number>(k).fill(0);
   for (const s of samples) s.f.forEach((v, i) => (mean[i] = mean[i]! + v / samples.length));
   const std = new Array<number>(k).fill(0);
-  for (const s of samples) s.f.forEach((v, i) => (std[i] = std[i]! + (v - mean[i]!) ** 2 / samples.length));
+  for (const s of samples)
+    s.f.forEach((v, i) => (std[i] = std[i]! + (v - mean[i]!) ** 2 / samples.length));
   return { mean, std: std.map((v) => Math.sqrt(v) || 1) };
 }
 
@@ -199,19 +206,35 @@ function stats(samples: Sample[]): { mean: number[]; std: number[] } {
 export function fitWithLambda(samples: Sample[], lambda: number, quad: boolean): GazeModel {
   if (samples.length < 6) throw new Error('too few samples');
   const { mean, std } = stats(samples);
-  const X = samples.map((s) => expand(s.f.map((v, i) => (v - mean[i]!) / std[i]!), quad));
+  const X = samples.map((s) =>
+    expand(
+      s.f.map((v, i) => (v - mean[i]!) / std[i]!),
+      quad,
+    ),
+  );
   return {
     mean,
     std,
-    wx: ridge(X, samples.map((s) => s.x), lambda),
-    wy: ridge(X, samples.map((s) => s.y), lambda),
+    wx: ridge(
+      X,
+      samples.map((s) => s.x),
+      lambda,
+    ),
+    wy: ridge(
+      X,
+      samples.map((s) => s.y),
+      lambda,
+    ),
     lambda,
     quad,
   };
 }
 
 export function predict(m: GazeModel, f: number[]): { x: number; y: number } {
-  const t = expand(f.map((v, i) => (v - m.mean[i]!) / m.std[i]!), m.quad);
+  const t = expand(
+    f.map((v, i) => (v - m.mean[i]!) / m.std[i]!),
+    m.quad,
+  );
   let x = 0;
   let y = 0;
   for (let i = 0; i < t.length; i++) {
@@ -297,20 +320,40 @@ export function accuracy(
   distanceCm: number,
 ): { n: number; meanPx: number; medianPx: number; meanDeg: number } | null {
   if (!trials.length || w <= 0 || h <= 0) return null;
-  const d = trials.map((t) => Math.hypot((t.ex - t.tx) * w, (t.ey - t.ty) * h)).sort((a, b) => a - b);
+  const d = trials
+    .map((t) => Math.hypot((t.ex - t.tx) * w, (t.ey - t.ty) * h))
+    .sort((a, b) => a - b);
   const mean = d.reduce((a, b) => a + b, 0) / d.length;
-  const median = d.length % 2 ? d[(d.length - 1) / 2]! : (d[d.length / 2 - 1]! + d[d.length / 2]!) / 2;
+  const median =
+    d.length % 2 ? d[(d.length - 1) / 2]! : (d[d.length / 2 - 1]! + d[d.length / 2]!) / 2;
   const cmPerPx = screenWidthCm / w;
   const meanDeg = (Math.atan((mean * cmPerPx) / distanceCm) * 180) / Math.PI;
   return { n: d.length, meanPx: mean, medianPx: median, meanDeg };
 }
 
-/** the nine calibration dots (as parts of the screen) and five different dots for the accuracy test */
+/** the nine calibration dots (as parts of the screen) and nine other dots for the accuracy test (A-3: nine targets, 3 s each) */
 export const CALIB_DOTS: ReadonlyArray<readonly [number, number]> = [
-  [0.1, 0.1], [0.5, 0.1], [0.9, 0.1],
-  [0.1, 0.5], [0.5, 0.5], [0.9, 0.5],
-  [0.1, 0.9], [0.5, 0.9], [0.9, 0.9],
+  [0.1, 0.1],
+  [0.5, 0.1],
+  [0.9, 0.1],
+  [0.1, 0.5],
+  [0.5, 0.5],
+  [0.9, 0.5],
+  [0.1, 0.9],
+  [0.5, 0.9],
+  [0.9, 0.9],
 ];
 export const TEST_DOTS: ReadonlyArray<readonly [number, number]> = [
-  [0.3, 0.3], [0.7, 0.3], [0.5, 0.5], [0.3, 0.7], [0.7, 0.7],
+  [0.25, 0.25],
+  [0.5, 0.25],
+  [0.75, 0.25],
+  [0.25, 0.5],
+  [0.5, 0.5],
+  [0.75, 0.5],
+  [0.25, 0.75],
+  [0.5, 0.75],
+  [0.75, 0.75],
 ];
+/** how long each dot is collected: calibration 1.5 s, accuracy test 3 s (after 0.8 s for the eyes to arrive) */
+export const CALIB_COLLECT_MS = 1500;
+export const TEST_COLLECT_MS = 3000;

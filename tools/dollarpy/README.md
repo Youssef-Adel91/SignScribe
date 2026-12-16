@@ -58,8 +58,25 @@ The same recogniser can learn body ACTIONS (`wave`, `hand_on_chest`, `raise_hand
 Stand so the upper body is in the picture and the hand is visible during the movement (movements are cut from the fingertip speed). The files are a person's movement: not committed.
 Message: `{"id":"a1","type":"action","kind":"skeleton","name":"wave","score":0.9,"source":"dollarpy","demo":false}` (`server/README.md`).
 
-## How a movement is cut out of the fingertip path
-Same rules and numbers as `followMotion` in `src/recognition/letterController.ts` (a test compares the numbers): speed in palm lengths per second (wrist to middle knuckle); a movement starts above 1.2, ends after 250 ms below 0.5, must last 300-2000 ms and be at least 0.8 palm lengths long. These are first guesses, not tuned on real hands.
+## How a movement is cut out of the fingertip path (which frames are the sign)
+Hold, move, hold (the movement-hold model of sign phonology). Same rules and numbers as `MotionSegmenter` in
+`src/recognition/motionSegment.ts`, which the web app uses for J and Z: a test compares the numbers and
+`tests/fixtures/motion-golden.json` (made by `make_motion_golden.py`) proves both cut the same frames out of the same made-up tracks.
+- The fingertip is smoothed with the median of its last 3 positions (a jumpy landmark frame disappears); speed in palm sizes per
+  second (wrist to middle knuckle), so the distance to the camera does not matter.
+- A movement may start only right after the hand was still (under 0.5) for 150 ms, and must pass 1.2 within 400 ms of that hold: the
+  hand travelling into place has no hold before it and is never judged.
+- The path starts at the last still frame and ends where the closing hold (250 ms under 0.5) begins.
+- It must last 300-2000 ms and be at least 0.8 palm sizes long; longer than 2 s is more than one sign and is dropped.
+These are first guesses, not tuned on real hands. `classify_live.py` prints "sign cut from x s to y s: n frames" for every movement it
+judges and, with `--debug`, why a movement was not taken (no hold first, too short, too small, too long). The recorder says "hold
+still" before and after, so templates are cut like live movements.
+
+See it on a video (prints the frames, draws the speed with the cut in green, and small pictures of the frames):
+
+    python tools/dollarpy/segment_video.py --video J_take1.mp4 --plot cut.png --strip frames.png
+
+`frames.png` shows a person: do not commit it.
 
 ## Messages
 `{"id":"l1","type":"letter","letter":"J","score":0.83,"source":"dollarpy","demo":false}` -> `{"id":"l1","ok":true,"type":"letter"}`. Fields are closed, `letter` is exactly one letter, `score` is 0..1. The server relays it to the apps, does not store or log it, and rate-limits it (`LETTER_RATE_LIMIT`, 10 per 10 s for everyone). See `server/README.md`.
