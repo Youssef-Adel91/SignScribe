@@ -42,12 +42,15 @@ The whole project in one document (architecture, features with their tests, mode
 
 Running the Phase II demo on real hardware (Bluetooth band/beacon, DollarPy with a webcam): `docs/REAL_HARDWARE.md`. State for coding agents: `docs/AGENT_HANDOFF.md`.
 
+Phase IV, Person B: the AR word tag (`docs/AR.md`, switched on in screen 14), the context-aware service table (`docs/CONTEXT_SERVICE.md`) and the heuristic evaluation template (`docs/heuristic/template.md`).
+
 Phase II submission (every grading row, where it is, how to show it; team and links): `docs/PHASE2_SUBMISSION.md`. Scenario, PACT and the needs survey: `docs/phase1/`. Survey critical analysis: `docs/SURVEY_CRITIQUE.md`. Training the letter models on Kaggle: `notebooks/kaggle/`.
 
     npm run verify     # runs every check below and prints one table (needs `npm run models` once)
 
     npm run check      # typecheck, lint, unit tests, production build
     npm run e2e        # needs a build: whole flow driven by synthetic hands, no mouse or keyboard; camera error messages
+    npm run e2e:ar-off # needs a build: the same flow with the AR word tag off (npm run e2e runs it with the tag on)
     npm run layout     # needs a build: no scrolling or overflow on any screen at 1280x720, 1440x900, 1920x1080 (fails on any Normal or Large text overflow; Extra large is only counted, KNOWN_ISSUES #3)
     npm run axe        # needs a build: axe-core (WCAG A / AA) on 62 pages and states
     npm run bench      # CPU time of our own code per frame (no camera)

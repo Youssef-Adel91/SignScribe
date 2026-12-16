@@ -19,6 +19,14 @@ Status: **verified here** (tests or a run in the build environment prove the log
 
 How to demonstrate it: `tools/demo-all.md` (`npm run demo`, FAKE by default). Rows still open need work by the team, not code: the filled-in survey and the real-hardware runs. Scenario and PACT are in the Phase I PDF, which is not in this repository.
 
+## Phase IV rows owned by Person B (branch `phase4/b-ar-context`)
+
+| Sheet row | Pts | Files | Tests / checks | Status |
+| --- | --- | --- | --- | --- |
+| Display AR Object | 2 | `src/ar/anchor.ts`, `src/ar/ArLayer.tsx`, on / off in `src/screens/S14Comfort.tsx`; `docs/AR.md`; route in `docs/PHASE4.md` | `tests/ar-anchor.test.ts` (23), `npm run e2e` (tag on, drawn on 06), `npm run e2e:ar-off`, `npm run bench` | **verified here** (anchor maths; drawn and following synthetic hands in headless Chromium; flow green with the tag on and off). **Needs my camera:** B-2, a 20 s recording with a real hand. **Not met:** the TA's answer on Unity vs web is not recorded yet; no occlusion |
+| Applying context awareness service from Scenario | 1 | `docs/CONTEXT_SERVICE.md` (12 rules, each with code path and test); new rule C7 in `src/state/machine.ts` (`askSwitch` …) and `src/ui/DetectedChip.tsx` | `tests/context-switch.test.ts` (19) plus the tests named in the table | **verified here** with a FAKE device (every rule's logic; a place found during the message is asked about, never switched silently). **Needs real hardware:** B-4, the real chain with a phone advertising `SS-CLINIC`; screenshots not taken yet |
+| Heuristic Evaluation (compile part) | 1 | `docs/heuristic/template.md` | none (documents) | template **written**; the five evaluations and the merged `docs/HEURISTIC_EVALUATION.md` are **not met** yet |
+
 
 | Item                                                                       | Phase | Status                                  | Evidence                                                                                     |
 | -------------------------------------------------------------------------- | ----- | --------------------------------------- | -------------------------------------------------------------------------------------------- |

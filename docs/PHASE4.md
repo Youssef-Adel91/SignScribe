@@ -27,3 +27,16 @@ The model is not part of Phase 4: only the tooling around it. See `docs/MODEL_HA
 ## What is verified, and what is not
 Verified here: file formats, validation, feature and $P parity between Python and TypeScript (golden files; our $P against `dollarpy`), a Python-written model gives the same answers in TypeScript, the recorder's rules, the letter hold / release / command logic, the collection and Wizard-of-Oz pages in a browser with synthetic hands.
 Not verified: **everything about real hands**: whether the features separate real letters, how good the model is, whether the thresholds feel right, whether collection works with a real camera. No accuracy number exists.
+
+## Course Phase 4: AR route (Person B, decision B1)
+
+**Decision, 2026-12-16: web overlay.** The AR object is drawn with three.js (0.187.0, pinned, bundled from npm) on a transparent
+canvas over the camera picture of the web app, anchored to a MediaPipe hand landmark or to the picture-card box. Reasons: it uses
+the hand tracking the app already runs, needs no second program for the webcam (on Windows only one program can hold it), and can
+be switched off like every other comfort setting. Details: `docs/AR.md`.
+
+**Unity** stays the fallback, only if the TA requires it: a separate project in `unity/` with a README, talking to the server over
+a socket, with its generated folders in `.gitignore`. Nothing for it exists yet.
+
+**The TA's answer (Unity or web): not asked yet.** Ask, then write the answer and its date here, and keep a screenshot or a copy
+of the message as evidence. Until then the web route is the team's assumption, not a confirmed rule.
