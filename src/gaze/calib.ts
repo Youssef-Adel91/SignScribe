@@ -1,5 +1,38 @@
 import type { Sample } from './core';
 
+/** how far from the middle of a dot's rows a row may be (in robust spreads) before it is thrown away */
+export const TRIM_K = 3;
+
+const median = (v: number[]): number => {
+  const a = [...v].sort((x, y) => x - y);
+  const m = a.length >> 1;
+  return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2;
+};
+
+/**
+ * Throws away the camera frames of one dot that are far from the rest (a blink, the face moving, a wrong iris): a row is dropped
+ * when ANY feature is more than `k` robust spreads (1.4826 x the median absolute deviation) from that feature's median. The
+ * median and the spread do not move when a few rows are wild, unlike a mean. If too few rows would be left, nothing is dropped.
+ * Returns the indexes to keep.
+ */
+export function keepIndexes(rows: number[][], k = TRIM_K, minKeep = 8): number[] {
+  const all = rows.map((_, i) => i);
+  if (rows.length < minKeep) return all;
+  const dims = rows[0]!.length;
+  const bad = new Set<number>();
+  for (let d = 0; d < dims; d++) {
+    const col = rows.map((r) => r[d]!);
+    const m = median(col);
+    const mad = median(col.map((v) => Math.abs(v - m))) * 1.4826;
+    const tol = Math.max(k * mad, 1e-4); // a column that does not move at all is never "wild"
+    col.forEach((v, i) => {
+      if (Math.abs(v - m) > tol) bad.add(i);
+    });
+  }
+  const keep = all.filter((i) => !bad.has(i));
+  return keep.length >= minKeep ? keep : all;
+}
+
 export interface DotStep {
   /** index of the dot now shown (== dots.length when finished) */
   idx: number;
@@ -22,6 +55,9 @@ export class DotRun {
   private rows: number[][] = [];
   private scales: number[] = [];
   private failed = false;
+  /** rows kept and thrown away as outliers over the whole run (for the panel) */
+  kept = 0;
+  dropped = 0;
 
   constructor(
     private readonly dots: ReadonlyArray<readonly [number, number]>,
@@ -46,7 +82,11 @@ export class DotRun {
     // this dot is over
     if (this.rows.length >= this.minSamples) {
       const [x, y] = this.dots[this.idx]!;
-      this.rows.forEach((r, i) => {
+      const keep = keepIndexes(this.rows);
+      this.kept += keep.length;
+      this.dropped += this.rows.length - keep.length;
+      keep.forEach((i) => {
+        const r = this.rows[i]!;
         const sc = this.scales[i]!;
         this.samples.push(
           Number.isFinite(sc)

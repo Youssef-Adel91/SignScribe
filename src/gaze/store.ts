@@ -24,6 +24,8 @@ export interface GazeReport {
   corrected: { meanPx: number; medianPx: number; meanDeg: number } | null;
   /** mean distance ratio during the test: 1 = same distance as the calibration, 0.5 = twice as close */
   ratio: number | null;
+  /** how many dots the calibration behind this test had (null when unknown) */
+  dots: number | null;
 }
 
 export interface GazeState {
@@ -59,6 +61,10 @@ export interface GazeState {
   eyeHold: number;
   /** choose and outline by evidence over time (TileChooser) instead of by the point resting on one button (EyeDwell/HintRule) */
   smart: boolean;
+  /** how many dots the next calibration shows (9, 16 or 25) */
+  calibDots: 9 | 16 | 25;
+  /** the calibration the model came from: dots, camera rows kept and thrown away as outliers; null without a calibration */
+  modelInfo: { dots: number; kept: number; dropped: number } | null;
   /** learn the offset of the estimate from where the hand rests (DriftLearner) */
   learn: boolean;
   /** the offset learned so far (px) and how many hand moments it came from */
@@ -86,6 +92,8 @@ const initial: GazeState = {
   spot: null,
   adapted: 0,
   eyeHold: 0,
+  calibDots: 9,
+  modelInfo: null,
   smart: true,
   learn: true,
   drift: { dx: 0, dy: 0, n: 0 },

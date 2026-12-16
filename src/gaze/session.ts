@@ -2,7 +2,7 @@ import { DotRun } from './calib';
 import {
   accuracy,
   CALIB_COLLECT_MS,
-  CALIB_DOTS,
+  calibGrid,
   compensate,
   distanceRatio,
   fitGaze,
@@ -31,7 +31,7 @@ export const safePerson = (s: string): string =>
 export function startRun(kind: Kind): string | null {
   if (kind === 'testing' && !gazeStore.model) return 'Calibrate first.';
   if (gazeStore.state.status !== 'running') return 'The face tracker is not running yet.';
-  const list = kind === 'calibrating' ? CALIB_DOTS : TEST_DOTS;
+  const list = kind === 'calibrating' ? calibGrid(gazeStore.state.calibDots) : TEST_DOTS;
   run = {
     kind,
     dots: new DotRun(list, 800, kind === 'calibrating' ? CALIB_COLLECT_MS : TEST_COLLECT_MS),
@@ -71,6 +71,7 @@ export function advance(t: number): void {
         dot: null,
         hasModel: true,
         cvError: fit.cvError,
+        modelInfo: { dots: list.length, kept: dots.kept, dropped: dots.dropped },
         message: '',
         ratio: gazeStore.refScale ? 1 : null,
         moved: false,
@@ -116,6 +117,7 @@ export function advance(t: number): void {
           person: geometry.person,
           corrected: c && { meanPx: c.meanPx, medianPx: c.medianPx, meanDeg: c.meanDeg },
           ratio,
+          dots: gazeStore.state.modelInfo?.dots ?? null,
         },
       });
     }

@@ -343,6 +343,17 @@ export const CALIB_DOTS: ReadonlyArray<readonly [number, number]> = [
   [0.5, 0.9],
   [0.9, 0.9],
 ];
+/** how many calibration dots can be chosen: more dots = more data and a better fit, but a longer calibration (2.3 s a dot) */
+export const CALIB_SIZES = [9, 16, 25] as const;
+export type CalibSize = (typeof CALIB_SIZES)[number];
+/** a square grid of `n` dots (3x3, 4x4 or 5x5) from 10% to 90% of the screen: the same corners and edges as the nine dots */
+export function calibGrid(n: CalibSize): ReadonlyArray<readonly [number, number]> {
+  const k = Math.round(Math.sqrt(n));
+  const at = (i: number) => 0.1 + (0.8 * i) / (k - 1);
+  const out: Array<readonly [number, number]> = [];
+  for (let r = 0; r < k; r++) for (let c = 0; c < k; c++) out.push([at(c), at(r)] as const);
+  return out;
+}
 export const TEST_DOTS: ReadonlyArray<readonly [number, number]> = [
   [0.25, 0.25],
   [0.5, 0.25],

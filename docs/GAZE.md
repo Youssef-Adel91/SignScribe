@@ -139,6 +139,20 @@ panel switches back to the first version so the two can be compared on the same 
 - Honest limit: with an error of about 140 to 340 px, big tiles (the places on 04, about 320 px wide) can work; small buttons (the
   hint bar, the command zone) will often not. Not measured yet: how often it chooses the right button. Numbers are heuristics.
 
+
+### More calibration dots and cleaner rows (2026-12-16)
+After the smart choosing Youssef said the accuracy was "much better" (an impression, not a measurement) and asked how to get more.
+- **9, 16 or 25 calibration dots** (panel: "dots", `calibGrid`: 3x3, 4x4, 5x5 from 10% to 90% of the screen; 9 is the same nine as
+  before). More dots = more data and a better fit, but a longer calibration: 2.3 s a dot, about 21, 37 and 58 s. The default stays 9.
+  The accuracy test keeps its fixed nine dots, so tests are comparable between calibrations; the centre test dot is also a calibration
+  dot in every size (as it was with nine), the other eight are at least 0.04 of the screen away from all calibration dots. The test line
+  in the panel says how many dots the calibration had. Needs my camera: the same person, the same seat, 9 vs 16 vs 25 dots, one
+  accuracy test each; write only what the report says.
+- **Outlier rows** (`keepIndexes`): the rows of one dot are cleaned before the fit: a row is thrown away if ANY feature is more than
+  3 robust spreads (1.4826 x the median absolute deviation) from that dot's median, and nothing is thrown away if too few would be
+  left. The panel shows how many rows were kept and dropped. This is the browser calibration only: the Python tools read the CSV
+  as it is, so `calibrate.py` on a saved CSV will not drop rows.
+
 ## The adaptive parts (rubric: "Adaptive interface")
 **1. Live highlight, "Where I look".** While the app is open, after `150` estimates on the open screen (about 10 s) the point where the
 estimates are densest (`hottest()`, the peak of the same blurred density as the heatmap) gets a soft orange spot with "You look here

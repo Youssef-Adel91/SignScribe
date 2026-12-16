@@ -3,6 +3,7 @@ import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
 import { setAdaptMarks, useDwellTarget } from '../vision/targets';
 import { emptyProfile, forgetProfile, topTargets } from './attention';
 import { calibCsv, cancelRun, geometry, safePerson, startRun, trialsCsv } from './session';
+import { CALIB_SIZES } from './core';
 import { density, hottest, toImageData } from './heat';
 import { gazeStore, useGaze } from './store';
 
@@ -208,13 +209,35 @@ export function GazePanel() {
         <div>
           <div>
             <button style={b} onClick={() => run('calibrating')}>
-              Calibrate (9 dots)
+              Calibrate ({s.calibDots} dots)
             </button>
+            <label style={{ marginRight: 6 }}>
+              dots{' '}
+              <select
+                data-testid="gaze-dots"
+                value={s.calibDots}
+                onChange={(e) =>
+                  gazeStore.set({ calibDots: Number(e.target.value) as 9 | 16 | 25 })
+                }
+              >
+                {CALIB_SIZES.map((n) => (
+                  <option key={n} value={n}>
+                    {n} (about {Math.round(n * 2.3)} s)
+                  </option>
+                ))}
+              </select>
+            </label>
             <button style={b} onClick={() => run('testing')} disabled={!s.hasModel}>
               Accuracy test (9 dots, 3 s each)
             </button>
           </div>
           <EyeToggles />
+          {s.modelInfo && (
+            <div data-testid="gaze-model-info">
+              Calibrated with {s.modelInfo.dots} dots: {s.modelInfo.kept} camera rows kept,{' '}
+              {s.modelInfo.dropped} thrown away as outliers.
+            </div>
+          )}
           {s.cvError !== null && (
             <div>
               Calibration error on dots it did not see: about {(s.cvError * 100).toFixed(1)}% of the
@@ -260,10 +283,12 @@ export function GazePanel() {
           )}
           {s.report && (
             <div data-testid="gaze-report">
-              Test ({s.report.person}): {s.report.n} samples, mean error{' '}
-              {s.report.meanPx.toFixed(0)} px, median {s.report.medianPx.toFixed(0)} px, about{' '}
-              {s.report.meanDeg.toFixed(2)}° (screen {s.report.width}x{s.report.height},{' '}
-              {s.report.screenCm} cm wide, {s.report.distanceCm} cm away).
+              Test ({s.report.person}
+              {s.report.dots ? `, calibrated with ${s.report.dots} dots` : ''}): {s.report.n}{' '}
+              samples, mean error {s.report.meanPx.toFixed(0)} px, median{' '}
+              {s.report.medianPx.toFixed(0)} px, about {s.report.meanDeg.toFixed(2)}° (screen{' '}
+              {s.report.width}x{s.report.height}, {s.report.screenCm} cm wide, {s.report.distanceCm}{' '}
+              cm away).
               {s.report.corrected && s.report.ratio !== null && (
                 <>
                   {' '}
