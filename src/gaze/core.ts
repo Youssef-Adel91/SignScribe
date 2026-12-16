@@ -80,6 +80,42 @@ export function eyeFeatures(lm: ReadonlyArray<Pt>, w: number, h: number): number
   return [(r.u + l.u) / 2, (r.v + l.v) / 2, yaw, pitch];
 }
 
+/* ---------- distance: how far the head is now, compared with the calibration ---------- */
+
+/**
+ * A size for the face that grows when the head comes closer: the distance between the two OUTER eye corners (a rigid piece of
+ * the face), measured in 3D (the mesh z has about the same scale as x), as a part of the picture width. Using z as well keeps a
+ * turned head from looking "farther away". Null without a face.
+ */
+export function faceScale(lm: ReadonlyArray<Pt>, w: number, h: number): number | null {
+  if (lm.length < 478 || w <= 0 || h <= 0) return null;
+  const a = lm[LM.rightOuter]!;
+  const b = lm[LM.leftOuter]!;
+  const d = Math.hypot((b.x - a.x) * w, (b.y - a.y) * h, ((b.z ?? 0) - (a.z ?? 0)) * w) / w;
+  return d > 1e-6 ? d : null;
+}
+
+/** distance now / distance at the calibration = scale at the calibration / scale now. 0.5 = twice as close. Clamped to 0.25..4. */
+export function distanceRatio(refScale: number, scale: number): number {
+  if (!(refScale > 0) || !(scale > 0)) return 1;
+  return Math.min(4, Math.max(0.25, refScale / scale));
+}
+
+/**
+ * Why a correction exists (a HYPOTHESIS, to be checked on a real camera, see docs/GAZE.md): the same eye turn covers more of the
+ * screen when the head is farther. A model fitted at one distance therefore overshoots when the person comes closer and falls
+ * short when the person leans back. The estimate's offset from the screen centre is scaled by the distance ratio. At ratio 1
+ * (the same distance as the calibration) nothing changes.
+ */
+export function compensate(p: { x: number; y: number }, ratio: number, cx = 0.5, cy = 0.5): { x: number; y: number } {
+  return { x: cx + (p.x - cx) * ratio, y: cy + (p.y - cy) * ratio };
+}
+
+/** the head is too far from where it was at the calibration for the estimate to be trusted (a heuristic, not a measured limit) */
+export const MOVE_LOW = 0.8;
+export const MOVE_HIGH = 1.25;
+export const outOfRange = (ratio: number): boolean => ratio < MOVE_LOW || ratio > MOVE_HIGH;
+
 /* ---------- ridge regression, from scratch ---------- */
 
 export interface GazeModel {
@@ -99,6 +135,8 @@ export interface Sample {
   y: number;
   /** which dot (leave-one-dot-out needs it) */
   group: number;
+  /** face scale (faceScale) when the row was taken; only used to know the calibration distance */
+  scale?: number;
 }
 
 /** z-scored features -> [1, f..., (u², v², u·v if quad)] */
@@ -244,6 +282,10 @@ export interface Trial {
   ty: number;
   ex: number;
   ey: number;
+  /** the same estimate after the distance correction, and the ratio that was used */
+  cx?: number;
+  cy?: number;
+  ratio?: number;
 }
 
 /** mean and median distance between the dot and the estimate, in pixels of a screen w x h; degrees from the screen width (cm) and the eye-screen distance (cm) */

@@ -15,8 +15,21 @@ export interface HintTarget {
   rect: Rect;
 }
 
-/** how far (px) around a button still counts as "on it", because the estimate is never exact */
+/** how far (px) around a button still counts as "on it" when nothing has been measured yet */
 export const HINT_SLOP_PX = 24;
+const SLOP_MAX_PX = 220;
+
+/**
+ * The slop follows the error of THIS person on THIS screen, because a 24 px reach is useless when the estimate is off by
+ * 170 px (measured once on a real camera, see docs/GAZE.md). Order of trust: the median error of the last accuracy test, then
+ * the calibration's leave-one-dot-out error, then the fixed default. Kept between 24 and 220 px so one wild number cannot
+ * outline half the screen. A heuristic, not a measured limit.
+ */
+export function hintSlop(testMedianPx: number | null, cvError: number | null, screenWidthPx: number): number {
+  const measured = testMedianPx ?? (cvError !== null ? cvError * screenWidthPx : null);
+  if (measured === null || !Number.isFinite(measured)) return HINT_SLOP_PX;
+  return Math.min(SLOP_MAX_PX, Math.max(HINT_SLOP_PX, measured));
+}
 
 /**
  * Rule 1, "hint": when the eyes rest on one button for `holdMs` that button gets a stronger outline. Feedback only: choosing
@@ -35,8 +48,8 @@ export class HintRule {
   ) {}
 
   /** gaze in pixels of the viewport, or null (no estimate); returns the id to outline now, or null */
-  step(t: number, gaze: { x: number; y: number } | null, targets: HintTarget[]): string | null {
-    const hit = gaze ? this.hit(gaze, targets) : null;
+  step(t: number, gaze: { x: number; y: number } | null, targets: HintTarget[], slopPx = HINT_SLOP_PX): string | null {
+    const hit = gaze ? this.hit(gaze, targets, slopPx) : null;
     if (hit) {
       if (hit !== this.on) {
         this.on = hit;
@@ -53,13 +66,13 @@ export class HintRule {
     return this.current;
   }
 
-  private hit(g: { x: number; y: number }, targets: HintTarget[]): string | null {
+  private hit(g: { x: number; y: number }, targets: HintTarget[], slop: number): string | null {
     let best: { id: string; d: number } | null = null;
     for (const { id, rect: r } of targets) {
       const dx = Math.max(r.x - g.x, 0, g.x - (r.x + r.w));
       const dy = Math.max(r.y - g.y, 0, g.y - (r.y + r.h));
       const d = Math.hypot(dx, dy);
-      if (d <= HINT_SLOP_PX && (!best || d < best.d)) best = { id, d };
+      if (d <= slop && (!best || d < best.d)) best = { id, d };
     }
     return best?.id ?? null;
   }
@@ -140,5 +153,44 @@ export class AwayRule {
     this.shownAt = null;
     this.backSince = null;
     this.armed = true;
+  }
+}
+
+/**
+ * "You moved": the head is too far from where it was at the calibration (distance ratio outside MOVE_LOW..MOVE_HIGH) for
+ * `holdMs`. While true the app does not use the estimate (no outline, no "still there?", no heatmap points) because it
+ * would be wrong, and the panel says so. It clears only when the ratio is back well inside the range (`margin`), so it does not
+ * flicker at the edge. Null ratio (no face, or no calibration) leaves the state as it is.
+ */
+export class MoveGuard {
+  private since: number | null = null;
+  private moved = false;
+
+  constructor(
+    private readonly low: number,
+    private readonly high: number,
+    private readonly holdMs = 1000,
+    private readonly margin = 0.05,
+  ) {}
+
+  step(t: number, ratio: number | null): boolean {
+    if (ratio === null) return this.moved;
+    const out = ratio < this.low || ratio > this.high;
+    const back = ratio >= this.low + this.margin && ratio <= this.high - this.margin;
+    if (this.moved) {
+      if (back) {
+        this.moved = false;
+        this.since = null;
+      }
+    } else if (out) {
+      this.since ??= t;
+      if (t - this.since >= this.holdMs) this.moved = true;
+    } else this.since = null;
+    return this.moved;
+  }
+
+  reset(): void {
+    this.since = null;
+    this.moved = false;
   }
 }

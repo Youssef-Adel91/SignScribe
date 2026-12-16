@@ -17,6 +17,10 @@ export interface GazeReport {
   height: number;
   screenCm: number;
   distanceCm: number;
+  /** the same trials after the distance correction (null when the calibration had no face size) */
+  corrected: { meanPx: number; medianPx: number; meanDeg: number } | null;
+  /** mean distance ratio during the test: 1 = same distance as the calibration, 0.5 = twice as close */
+  ratio: number | null;
 }
 
 export interface GazeState {
@@ -37,6 +41,12 @@ export interface GazeState {
   hintId: string | null;
   awayNote: boolean;
   logSize: number;
+  /** distance now / distance at the calibration (smoothed); null without a calibration or a face */
+  ratio: number | null;
+  /** too far from where the calibration was made: the estimate is not used */
+  moved: boolean;
+  /** scale the estimate's offset by the distance ratio (see compensate() in core.ts) */
+  correct: boolean;
 }
 
 const initial: GazeState = {
@@ -54,6 +64,9 @@ const initial: GazeState = {
   hintId: null,
   awayNote: false,
   logSize: 0,
+  ratio: null,
+  moved: false,
+  correct: true,
 };
 
 type Listener = () => void;
@@ -66,6 +79,9 @@ class GazeStore {
   model: GazeModel | null = null;
   /** the newest feature row, for the calibration run */
   features: number[] | null = null;
+  /** the newest face scale (smoothed) and the one at the calibration */
+  scale: number | null = null;
+  refScale: number | null = null;
   private listeners = new Set<Listener>();
   set(patch: Partial<GazeState>): void {
     this.state = { ...this.state, ...patch };
@@ -79,6 +95,8 @@ class GazeStore {
     this.state = initial;
     this.model = null;
     this.features = null;
+    this.scale = null;
+    this.refScale = null;
     for (const l of this.listeners) l();
   }
 }

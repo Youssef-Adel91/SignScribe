@@ -93,6 +93,27 @@ try {
   check('the calm "still there?" note shows and says nothing alarming', /Still there\?/.test((await page.textContent('[data-testid="gaze-away-note"]')) ?? ''));
   await page.evaluate(() => window.__gaze.set({ awayNote: false }));
 
+  // distance correction: the panel says how far the head is from the calibration, and keeps quiet when it is too far
+  check('the distance correction is on by default', await page.evaluate(() => window.__gaze.state.correct === true));
+  await page.evaluate(() => window.__gaze.set({ hasModel: true, ratio: 0.5 }));
+  check('the panel says the head is closer than at the calibration, with the percentage',
+    /distance now 50% of the calibration \(closer\)/.test((await page.textContent('[data-testid="gaze-ratio"]')) ?? ''));
+  await page.evaluate(() => window.__gaze.set({ moved: true }));
+  check('when the head is too far from the calibration the panel says the gaze is off for now and what to do',
+    /switched off for now[\s\S]*Calibrate again/.test((await page.textContent('[data-testid="gaze-moved"]')) ?? ''));
+  await page.evaluate(() => window.__gaze.set({ moved: false, ratio: 1 }));
+  check('the warning goes away when the head is back', (await page.$('[data-testid="gaze-moved"]')) === null);
+  await page.evaluate(() =>
+    window.__gaze.set({
+      phase: 'report',
+      report: { n: 100, meanPx: 400, medianPx: 380, meanDeg: 8, width: 1536, height: 791, screenCm: 34, distanceCm: 60,
+        corrected: { meanPx: 150, medianPx: 140, meanDeg: 3 }, ratio: 0.55 },
+    }));
+  const rep = (await page.textContent('[data-testid="gaze-report"]')) ?? '';
+  check('the test report shows both numbers side by side and the distance during the test',
+    /mean error 400 px/.test(rep) && /With the distance correction: mean 150 px/.test(rep) && /55% of the/.test(rep), rep);
+  await page.evaluate(() => window.__gaze.set({ report: null, phase: 'idle', hasModel: false, ratio: null }));
+
   // a body action from another program: a wave opens help, the same wave again is ignored
   const ack = await sendAction();
   check('the server accepts a body action', ack.ok === true, JSON.stringify(ack));

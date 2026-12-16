@@ -20,6 +20,7 @@ export class DotRun {
   private t0: number | null = null;
   private attempt = 0;
   private rows: number[][] = [];
+  private scales: number[] = [];
   private failed = false;
 
   constructor(
@@ -30,19 +31,25 @@ export class DotRun {
     private readonly retries = 2,
   ) {}
 
-  step(t: number, f: number[] | null): DotStep {
+  step(t: number, f: number[] | null, scale: number | null = null): DotStep {
     if (this.failed) return { idx: this.idx, phase: 'failed', progress: 0 };
     if (this.idx >= this.dots.length) return { idx: this.idx, phase: 'done', progress: 1 };
     if (this.t0 === null) this.t0 = t;
     const dt = t - this.t0;
     if (dt < this.settleMs) return { idx: this.idx, phase: 'settle', progress: 0 };
-    if (f) this.rows.push(f);
+    if (f) {
+      this.rows.push(f);
+      this.scales.push(scale ?? NaN);
+    }
     if (dt < this.settleMs + this.collectMs)
       return { idx: this.idx, phase: 'collect', progress: (dt - this.settleMs) / this.collectMs };
     // this dot is over
     if (this.rows.length >= this.minSamples) {
       const [x, y] = this.dots[this.idx]!;
-      for (const r of this.rows) this.samples.push({ f: r, x, y, group: this.idx });
+      this.rows.forEach((r, i) => {
+        const sc = this.scales[i]!;
+        this.samples.push(Number.isFinite(sc) ? { f: r, x, y, group: this.idx, scale: sc } : { f: r, x, y, group: this.idx });
+      });
       this.idx++;
       this.attempt = 0;
     } else if (++this.attempt > this.retries) {
@@ -50,6 +57,7 @@ export class DotRun {
       return { idx: this.idx, phase: 'failed', progress: 0 };
     }
     this.rows = [];
+    this.scales = [];
     this.t0 = t;
     return this.idx >= this.dots.length
       ? { idx: this.idx, phase: 'done', progress: 1 }

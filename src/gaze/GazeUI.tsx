@@ -171,10 +171,32 @@ export function GazePanel() {
             screen width cm <input size={4} value={cm} onChange={(e) => setCm(e.target.value)} onBlur={geo} /> distance cm{' '}
             <input size={4} value={dist} onChange={(e) => setDist(e.target.value)} onBlur={geo} />
           </div>
+          <div>
+            <label>
+              <input type="checkbox" checked={s.correct} onChange={(e) => gazeStore.set({ correct: e.target.checked })} /> distance correction
+            </label>
+            {s.ratio !== null && (
+              <span data-testid="gaze-ratio">
+                {' '}· distance now {Math.round(s.ratio * 100)}% of the calibration ({s.ratio < 0.95 ? 'closer' : s.ratio > 1.05 ? 'farther' : 'same'})
+              </span>
+            )}
+          </div>
+          {s.moved && (
+            <div role="alert" data-testid="gaze-moved" style={{ color: '#9a3412' }}>
+              You are far from where you calibrated, so the gaze is switched off for now. Sit as you did, or press Calibrate again.
+            </div>
+          )}
           {s.report && (
             <div data-testid="gaze-report">
               Test: {s.report.n} samples, mean error {s.report.meanPx.toFixed(0)} px, median {s.report.medianPx.toFixed(0)} px, about{' '}
               {s.report.meanDeg.toFixed(2)}° (screen {s.report.width}x{s.report.height}, {s.report.screenCm} cm wide, {s.report.distanceCm} cm away).
+              {s.report.corrected && s.report.ratio !== null && (
+                <>
+                  {' '}With the distance correction: mean {s.report.corrected.meanPx.toFixed(0)} px, median {s.report.corrected.medianPx.toFixed(0)} px,
+                  {' '}about {s.report.corrected.meanDeg.toFixed(2)}° (the distance during the test was {Math.round(s.report.ratio * 100)}% of the
+                  calibration; the degrees assume the cm above).
+                </>
+              )}
             </div>
           )}
           <div>

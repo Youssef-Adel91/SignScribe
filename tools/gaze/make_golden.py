@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gaze_core import expand, fit_with_lambda, predict  # noqa: F401
+from gaze_core import compensate, distance_ratio, expand, fit_with_lambda, predict  # noqa: F401
 
 rng = np.random.default_rng(7)
 dots = [(x, y) for y in (0.1, 0.5, 0.9) for x in (0.1, 0.5, 0.9)]
@@ -30,6 +30,10 @@ for lam, quad in [(0.1, False), (1.0, True)]:
         "wx": m.wx.tolist(), "wy": m.wy.tolist(),
         "queries": queries, "predictions": predict(m, np.array(queries)).tolist(),
     })
+out["distance"] = [
+    {"ref": r, "scale": sc, "ratio": distance_ratio(r, sc), "p": p, "out": list(compensate(p, distance_ratio(r, sc)))}
+    for r, sc, p in [(0.2, 0.2, (0.8, 0.3)), (0.2, 0.4, (0.9, 0.9)), (0.2, 0.1, (0.1, 0.4)), (0.2, 0.001, (0.7, 0.7)), (0.0, 0.2, (0.7, 0.7))]
+]
 dest = Path(__file__).resolve().parents[2] / "tests/fixtures/gaze-golden.json"
 dest.parent.mkdir(parents=True, exist_ok=True)
 dest.write_text(json.dumps(out))

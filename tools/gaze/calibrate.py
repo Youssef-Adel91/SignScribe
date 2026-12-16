@@ -1,8 +1,9 @@
 """Offline tools for the gaze calibration files that the app's gaze panel (?gaze=1) exports.
 
     python tools/gaze/calibrate.py fit calibration.csv            # rows: u,v,yaw,pitch,tx,ty,group  -> model + leave-one-dot-out error
-    python tools/gaze/calibrate.py accuracy trials.csv --width 1920 --height 1080 --screen-cm 34 --distance-cm 60
-                                                                   # rows: tx,ty,ex,ey (parts of the screen) -> mean/median px and degrees
+    python tools/gaze/calibrate.py accuracy trials.csv --width 1920 --height 1080 --screen-cm 34 --distance-cm 60 [--corrected]
+                                                                   # rows: tx,ty,ex,ey (+ cx,cy,ratio) (parts of the screen) -> mean/median px and degrees;
+                                                                   # --corrected uses cx,cy (the estimate after the distance correction)
 
 The files hold numbers only (no picture, no face), but they still describe one person's eyes: do not commit them.
 """
@@ -39,6 +40,7 @@ def main(argv=None) -> int:
     a.add_argument("--width", type=int, required=True)
     a.add_argument("--height", type=int, required=True)
     a.add_argument("--screen-cm", type=float, required=True, help="width of the screen in cm")
+    a.add_argument("--corrected", action="store_true", help="use cx,cy (after the distance correction) instead of ex,ey")
     a.add_argument("--distance-cm", type=float, required=True, help="eyes to screen in cm")
     args = ap.parse_args(argv)
     if args.cmd == "fit":
@@ -52,7 +54,7 @@ def main(argv=None) -> int:
         if args.out:
             json.dump({k: (v.tolist() if hasattr(v, 'tolist') else v) for k, v in m.__dict__.items()}, open(args.out, "w"))
         return 0
-    t = read_rows(args.csv, ["tx", "ty", "ex", "ey"])
+    t = read_rows(args.csv, ["tx", "ty", "cx", "cy"] if args.corrected else ["tx", "ty", "ex", "ey"])
     r = accuracy(t, args.width, args.height, args.screen_cm, args.distance_cm)
     if r is None:
         print("no trials")

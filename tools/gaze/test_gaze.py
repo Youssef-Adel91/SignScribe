@@ -106,3 +106,27 @@ def test_golden_file_matches_current_maths():
         m = fit_with_lambda(F, XY, c["lambda"], c["quad"])
         assert np.allclose(m.wx, c["wx"]) and np.allclose(m.wy, c["wy"])
         assert np.allclose(predict(m, np.array(c["queries"])), c["predictions"])
+
+
+def test_compensate_is_identity_at_the_calibration_distance_and_scales_the_offset():
+    from gaze_core import compensate, distance_ratio
+
+    assert compensate((0.8, 0.3), 1.0) == (0.8, 0.3)
+    x, y = compensate((0.9, 0.9), 0.5)
+    assert (round(x, 6), round(y, 6)) == (0.7, 0.7)
+    assert distance_ratio(0.2, 0.4) == 0.5  # the face looks twice as big = twice as close
+    assert distance_ratio(0.2, 0.001) == 4.0  # clamped
+    assert distance_ratio(0.0, 0.2) == 1.0  # no reference: nothing to correct
+
+
+def test_accuracy_cli_reads_the_corrected_columns(tmp_path, capsys):
+    import calibrate
+
+    f = tmp_path / "t.csv"
+    f.write_text("tx,ty,ex,ey,cx,cy,ratio\n0.5,0.5,0.9,0.5,0.52,0.5,0.5\n")
+    args = ["accuracy", str(f), "--width", "1000", "--height", "500", "--screen-cm", "30", "--distance-cm", "60"]
+    assert calibrate.main(args) == 0
+    raw = capsys.readouterr().out
+    assert calibrate.main(args + ["--corrected"]) == 0
+    fixed = capsys.readouterr().out
+    assert "mean=400px" in raw and "mean=20px" in fixed

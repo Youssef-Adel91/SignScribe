@@ -39,9 +39,44 @@ not saved between visits.
    elimination) from z-scored features to the dot position. λ and "linear or with u², v², uv" are chosen by **leave-one-dot-out error**, so a
    setting that only memorises the nine dots does not win. A dot with too few rows is shown again, then the run fails instead of guessing.
 4. Live: predict, smooth with the One-Euro filter already used for the pointer (min cutoff 1.0, beta 0.5: first guesses, not tuned).
+5. Distance (see the next section): the face size at the calibration is kept, and later estimates are corrected by how much closer or farther
+   the head is now. If the head is far from where it was calibrated, the estimate is not used at all.
+
+## Distance between the head and the screen
+**Measured on a real camera (one person, one laptop, 2026-12-16, before any correction existed; screen 1536x791, the panel's default 34 cm / 60 cm):**
+a calibration at the usual seat, then the 5-dot accuracy test three times WITHOUT calibrating again.
+
+| Where the head was | Samples | Mean error | Median error | Share of the screen width |
+|---|---|---|---|---|
+| usual seat (first session) | 118 | 167 px | 169 px | about 11% |
+| closer | 117 | 1142 px | 1138 px | about 74% |
+| usual seat (second session, same calibration) | 119 | 193 px | 184 px | about 13% |
+| farther | 117 | 492 px | 492 px | about 32% |
+
+The leave-one-dot-out error of the two calibrations was 12.0% and 11.8% of the screen width. The distances for "closer" and "farther" were not
+measured in cm, so the degrees the panel printed for those two (22.85°, 10.28°) are NOT true degrees (they assume 60 cm): use pixels.
+One person, one session, one laptop: not a result about people in general.
+
+**What this means:** a calibration is only good near the distance it was made at. Moving closer by a small amount is enough to make the
+estimate useless for choosing anything, which is why gaze is only used for soft feedback.
+
+**What the app does about it (heuristics, all of it needs to be measured again on a real camera, see "How to measure" step 5):**
+- *Distance correction (a hypothesis).* The same eye turn covers more of the screen when the head is farther, so a model fitted at one
+  distance overshoots when the head comes closer. The face size (distance between the two outer eye corners, in 3D so a turned head does not
+  look farther) is kept at the calibration; the estimate's offset from the screen centre is multiplied by `distance now / distance at the
+  calibration`. At the same distance nothing changes. The panel has a tick box "distance correction" and the accuracy test prints both
+  numbers (without and with it) and the distance ratio of the test, so it is easy to see whether it helps. With generated data the correction
+  removes the simulated overshoot exactly (`tests/gaze-core.test.ts`, `tests/gaze-session.test.ts`); that proves the formula and the wiring, not
+  that real eyes and a real mesh behave that way.
+- *"You moved".* If the distance ratio stays outside 0.8..1.25 for 1 s the panel says the gaze is switched off and what to do (sit as you
+  did, or calibrate again). While it is on, the outline helper, the "still there?" helper and the heatmap do not use the estimate (they would be
+  wrong). It clears when the ratio is back inside 0.85..1.2. The limits are guesses, not measured.
+- *The outline reach follows the measured error.* The reach around a button is the median error of the last accuracy test (corrected one if
+  the correction is on), else the calibration's leave-one-dot-out error in pixels, else 24 px; always between 24 and 220 px.
+- *For a demo with a new person:* press Calibrate (about 20 s) with that person in their own seat. Nobody has to stand at a fixed distance.
 
 ## Gaze helper rules (heuristics, to be tuned on real eyes)
-- Outline: the gaze must be within 24 px of a button for 0.8 s; a gap in the estimate of up to 0.3 s does not flicker it off; looking at another
+- Outline: the gaze must be within the reach of a button (24 px by default, then the measured error of this person, 24..220 px) for 0.8 s; a gap in the estimate of up to 0.3 s does not flicker it off; looking at another
   button removes the outline at once.
 - Still there?: needs a calibration and a face in the picture (no face = the person left, not "looking away"); the eyes must be more than 12% of
   the screen outside it for 6 s; shown for 6 s; goes away by itself, when the eyes return, or when the person does anything (any app event);
@@ -69,7 +104,11 @@ Limit: movements are found from the fingertip speed, so the hand must be in the 
 2. **Heatmap.** Tick "heatmap", look around for 30 s, "Save heatmap PNG". For one screen: pick it in the list. "Save points CSV" + a screenshot
    of the same window size -> `python tools/gaze/heatmap.py --csv gaze-6-1440x900.csv --bg screenshot.png --out out.png`.
 3. **Helpers.** Screen 14 -> choose "Both"; follow the checks in the person file (A-4).
-4. **Body actions (A-6).** Each person records 5 takes per action; `evaluate_actions.py` on the files; then 10 live tries per action.
+4. **Distance sensitivity (A-3b).** Calibrate once at the usual seat. Then run the Accuracy test at the usual seat, clearly closer and clearly
+   farther, without calibrating again, and keep the panel's whole line each time (it shows the error without and with the distance correction
+   and the distance ratio). Measure the real eye-to-screen distance for each (a ruler) if the degrees are wanted. Repeat with the tick box
+   "distance correction" off for comparison. Say honestly in the report whether the correction helped.
+5. **Body actions (A-6).** Each person records 5 takes per action; `evaluate_actions.py` on the files; then 10 live tries per action.
 
 ## Verified here (generated data) and not
 Verified here: heatmap maths and the Lab 7 reproduction (`tools/gaze/test_gaze.py`, `tests/gaze-heat.test.ts`), the features from made-up face points
@@ -77,5 +116,9 @@ Verified here: heatmap maths and the Lab 7 reproduction (`tools/gaze/test_gaze.p
 rules with made-up gaze and clocks (`tests/gaze-rules.test.ts`), the settings (`tests/gaze-settings.test.ts`), the `action` message, server relay
 and app mapping (`tests/action-relay.test.ts`, `tools/dollarpy/test_dollarpy.py`), and in a browser the panel, comfort toggles chosen by
 point-and-hold, heatmap layer, calm note and a wave opening help (`npm run e2e:gaze`, synthetic hands, no face model).
-**Needs my camera / not measured:** the face model on a real face, the gaze error in pixels and degrees, whether the helpers feel right, any
-real wave recognition rate. Not met until measured.
+Also verified here: the distance maths and its golden file (`tests/gaze-core.test.ts`, `tools/gaze/test_gaze.py`), the face size kept at the
+calibration and the corrected report (`tests/gaze-session.test.ts`), the move guard and the reach of the outline (`tests/gaze-rules.test.ts`).
+**Measured on a real camera (one person):** the gaze error at the usual seat and its collapse when the head moves (the table above).
+**Needs my camera / not measured:** whether the distance correction helps on a real face (the table above is from before it existed), the
+face-size reading itself on a real mesh, the "you moved" limits, whether the helpers feel right, any real wave recognition rate. Not met until
+measured.

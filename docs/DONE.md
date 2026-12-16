@@ -407,7 +407,9 @@ Details and how to measure: docs/GAZE.md. Everything below is **verified here wi
 | Calibration walk (settle, collect, retry, fail instead of guessing) | verified here | `tests/gaze-calib.test.ts` |
 | In-app heatmap layer per screen, panel, CSV/PNG export (`/?gaze=1`) | verified here (generated points) | `tests/gaze-heat.test.ts`, `npm run e2e:gaze` |
 | Gaze helper 1 "outline" and 2 "still there?" (off by default, toggles on screen 14) | rules verified here with made-up gaze; **needs my camera** for how they feel | `tests/gaze-rules.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
-| Gaze error in pixels / degrees on real faces | **needs my camera**, not met until measured | panel "Accuracy test" |
+| Gaze error in pixels on a real face (one person, one laptop, 2026-12-16) | **measured on a real camera:** about 170-190 px at the usual seat (11-13% of the screen width), 492 px farther, 1142 px closer, without calibrating again. One person only: not a result about people in general | docs/GAZE.md, panel "Accuracy test" |
+| Distance correction (face size at the calibration), "you moved" guard, outline reach from the measured error | logic and wiring **verified here with generated data**; whether it helps on a real face is **needs my camera, not met until measured** | `tests/gaze-core.test.ts`, `tests/gaze-session.test.ts`, `tests/gaze-rules.test.ts`, `tools/gaze/test_gaze.py`, `npm run e2e:gaze` |
+| Gaze error on 3+ people, degrees with measured distances | **needs my camera**, not met until measured | panel "Accuracy test" |
 | `action` message (protocol, server relay, rate limit), app maps `wave` to help with a repeat guard and feedback | verified here, over real TCP + WebSocket | `tests/action-relay.test.ts`, `npm run e2e:gaze` |
 | Body-action templates, `--actions` recorder, live sender, leave-one-person-out evaluator | verified here with generated paths | `tools/dollarpy/test_dollarpy.py` |
 | Wave recognised on a real person | **needs my camera**, no number yet | `evaluate_actions.py`, live tries |

@@ -30,4 +30,20 @@ describe('DotRun', () => {
     expect(last.phase).toBe('done');
     expect(new Set(r.samples.map((s) => s.group)).size).toBe(2);
   });
+  it('keeps the face size of each row so the calibration distance is known', () => {
+    const r = new DotRun(dots, 500, 1000, 5);
+    let t = 0;
+    let last = r.step(t, [1, 2, 3, 4], 0.2);
+    for (t = 50; t <= 3200; t += 50) last = r.step(t, [1, 2, 3, 4], t < 1900 ? 0.2 : 0.3);
+    expect(last.phase).toBe('done');
+    expect(r.samples.every((s) => s.scale !== undefined)).toBe(true);
+    expect(new Set(r.samples.map((s) => s.scale))).toEqual(new Set([0.2, 0.3]));
+  });
+  it('rows without a face size still work (no scale on the sample)', () => {
+    const r = new DotRun(dots, 100, 400, 5);
+    let last = r.step(0, [1, 2, 3, 4]);
+    for (let t = 50; t <= 2000; t += 50) last = r.step(t, [1, 2, 3, 4]);
+    expect(last.phase).toBe('done');
+    expect(r.samples.every((s) => s.scale === undefined)).toBe(true);
+  });
 });

@@ -4,7 +4,11 @@ import {
   accuracy,
   BLINK_OPEN,
   CALIB_DOTS,
+  compensate,
+  distanceRatio,
   eyeFeatures,
+  faceScale,
+  outOfRange,
   fitGaze,
   fitWithLambda,
   LM,
@@ -130,5 +134,83 @@ describe('dots', () => {
       expect(x).toBeGreaterThan(0);
       expect(y).toBeLessThan(1);
     }
+  });
+});
+
+describe('distance correction', () => {
+  const golden = JSON.parse(readFileSync('tests/fixtures/gaze-golden.json', 'utf8')) as {
+    distance: { ref: number; scale: number; ratio: number; p: [number, number]; out: [number, number] }[];
+  };
+  it('reproduces the numbers of tools/gaze/gaze_core.py (golden file)', () => {
+    expect(golden.distance.length).toBeGreaterThan(3);
+    for (const c of golden.distance) {
+      const r = distanceRatio(c.ref, c.scale);
+      expect(r).toBeCloseTo(c.ratio, 12);
+      const o = compensate({ x: c.p[0], y: c.p[1] }, r);
+      expect(o.x).toBeCloseTo(c.out[0], 12);
+      expect(o.y).toBeCloseTo(c.out[1], 12);
+    }
+  });
+  it('is the identity at the calibration distance and shrinks the offset when the head is closer', () => {
+    expect(compensate({ x: 0.8, y: 0.2 }, 1)).toEqual({ x: 0.8, y: 0.2 });
+    const c = compensate({ x: 0.9, y: 0.1 }, 0.5);
+    expect(c.x).toBeCloseTo(0.7, 12);
+    expect(c.y).toBeCloseTo(0.3, 12);
+    // the centre never moves
+    expect(compensate({ x: 0.5, y: 0.5 }, 0.3)).toEqual({ x: 0.5, y: 0.5 });
+  });
+  it('a face that looks twice as big is twice as close; no reference means no correction; the ratio is clamped', () => {
+    expect(distanceRatio(0.2, 0.4)).toBeCloseTo(0.5, 12);
+    expect(distanceRatio(0.2, 0.1)).toBeCloseTo(2, 12);
+    expect(distanceRatio(0, 0.2)).toBe(1);
+    expect(distanceRatio(0.2, 0)).toBe(1);
+    expect(distanceRatio(0.2, 0.0001)).toBe(4);
+    expect(distanceRatio(0.0001, 0.2)).toBe(0.25);
+  });
+  it('simulated: a model fitted at one distance overshoots when closer, and the correction takes the error away (generated data)', () => {
+    // pixels on the screen = distance * tan(eye angle): the eye angle is the feature. Calibrate at distance 1, test at 0.5.
+    const dots = CALIB_DOTS.map(([x, y], g) => ({ f: [0.3 * (x - 0.5), 0.2 * (y - 0.5), 0, 0], x, y, group: g }));
+    const samples: Sample[] = dots.flatMap((d) => Array.from({ length: 6 }, (_, i) => ({ ...d, f: d.f.map((v) => v + (i - 3) * 1e-4) })));
+    const m = fitWithLambda(samples, 0.001, false);
+    const closer = 0.5; // distance now / at the calibration
+    const target = { x: 0.8, y: 0.3 };
+    // the eye turn that looks at `target` from the closer head is 1/closer times bigger (small angles)
+    const f = [(0.3 * (target.x - 0.5)) / closer, (0.2 * (target.y - 0.5)) / closer, 0, 0];
+    const raw = predict(m, f);
+    const fixed = compensate(raw, closer);
+    const err = (p: { x: number; y: number }) => Math.hypot(p.x - target.x, p.y - target.y);
+    expect(err(raw)).toBeGreaterThan(0.2);
+    expect(err(fixed)).toBeLessThan(0.02);
+  });
+  it('the move limits are a range around 1', () => {
+    expect(outOfRange(1)).toBe(false);
+    expect(outOfRange(0.79)).toBe(true);
+    expect(outOfRange(1.26)).toBe(true);
+  });
+});
+
+describe('faceScale', () => {
+  const pts = (dz = 0): Pt[] => {
+    const p: Pt[] = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+    p[LM.rightOuter] = { x: 0.4, y: 0.4, z: 0 };
+    p[LM.leftOuter] = { x: 0.6, y: 0.4, z: dz };
+    return p;
+  };
+  it('is the outer eye-corner distance as a part of the picture width, and grows when the face is closer', () => {
+    expect(faceScale(pts(), 1000, 800)).toBeCloseTo(0.2, 9);
+    const near = pts().map((q) => ({ ...q, x: 0.5 + (q.x - 0.5) * 2, y: 0.5 + (q.y - 0.5) * 2 }));
+    expect(faceScale(near, 1000, 800)).toBeCloseTo(0.4, 9);
+  });
+  it('uses depth too, so a turned head does not look farther away', () => {
+    // turned by 30 degrees: x shrinks by cos, z takes the rest
+    const a = (30 * Math.PI) / 180;
+    const p = pts();
+    p[LM.rightOuter] = { x: 0.5 - 0.1 * Math.cos(a), y: 0.4, z: -0.1 * Math.sin(a) };
+    p[LM.leftOuter] = { x: 0.5 + 0.1 * Math.cos(a), y: 0.4, z: 0.1 * Math.sin(a) };
+    expect(faceScale(p, 1000, 800)).toBeCloseTo(0.2, 9);
+  });
+  it('no face, or a zero-size picture, is null', () => {
+    expect(faceScale(pts().slice(0, 100), 1000, 800)).toBeNull();
+    expect(faceScale(pts(), 0, 800)).toBeNull();
   });
 });

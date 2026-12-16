@@ -97,3 +97,15 @@ def accuracy(trials: np.ndarray, w: int, h: int, screen_width_cm: float, distanc
     mean = float(d.mean())
     deg = math.degrees(math.atan(mean * (screen_width_cm / w) / distance_cm))
     return {"n": int(len(d)), "mean_px": mean, "median_px": float(np.median(d)), "mean_deg": deg}
+
+
+def distance_ratio(ref_scale: float, scale: float) -> float:
+    """distance now / distance at the calibration = scale at the calibration / scale now, clamped to 0.25..4 (mirror of core.ts)"""
+    if not (ref_scale > 0 and scale > 0):
+        return 1.0
+    return min(4.0, max(0.25, ref_scale / scale))
+
+
+def compensate(p, ratio: float, cx: float = 0.5, cy: float = 0.5):
+    """scale an estimate's offset from the screen centre by the distance ratio (mirror of core.ts; a hypothesis, see docs/GAZE.md)"""
+    return (cx + (p[0] - cx) * ratio, cy + (p[1] - cy) * ratio)
