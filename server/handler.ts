@@ -2,6 +2,7 @@ import { parseRequest, type ServerMessage } from '../src/nlp/protocol.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
+import type { WordRelay } from './words.ts';
 
 /** a fixed window rate limiter, one per connection */
 export class RateLimiter {
@@ -44,7 +45,13 @@ export async function handleMessage(
   service: SentenceService,
   limiter: Limiter,
   now = Date.now(),
-  extras: { presence?: PresenceStore; letters?: LetterRelay } = {},
+  extras: {
+    presence?: PresenceStore;
+    letters?: LetterRelay;
+    words?: WordRelay;
+    /** the connection asks to be sent a topic; false = this connection cannot subscribe */
+    subscribe?: (topic: 'word') => boolean;
+  } = {},
 ): Promise<ServerMessage> {
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
@@ -85,6 +92,24 @@ export async function handleMessage(
         message: 'too many presence messages, slow down',
       };
     return { id: msg.id, ok: true, type: 'presence' };
+  }
+  if (msg.type === 'word') {
+    if (!extras.words)
+      return { id: msg.id, ok: false, error: 'bad_request', message: 'words are not enabled' };
+    const r = extras.words.accept(msg, now);
+    if (!r)
+      return { id: msg.id, ok: false, error: 'rate_limited', message: 'too many words, slow down' };
+    return { id: msg.id, ok: true, type: 'word', subscribers: r.subscribers };
+  }
+  if (msg.type === 'subscribe') {
+    if (!extras.subscribe || !extras.subscribe(msg.topic))
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'bad_request',
+        message: `cannot subscribe to '${msg.topic}' here`,
+      };
+    return { id: msg.id, ok: true, type: 'subscribe', topic: msg.topic };
   }
   try {
     return await service.suggest(msg);

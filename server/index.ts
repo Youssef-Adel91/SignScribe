@@ -8,6 +8,8 @@ import { AnthropicProvider, FakeProvider, type SentenceProvider } from './llm.ts
 import { LetterRelay } from './letters.ts';
 import { PresenceStore } from './presence.ts';
 import { SentenceService } from './sentences.ts';
+import { WordInfoService, type FetchLike } from './wordInfo.ts';
+import { WordRelay } from './words.ts';
 import { selfTest, type SelfTest } from './selftest.ts';
 
 export function makeProvider(c: Config): SentenceProvider | null {
@@ -30,7 +32,7 @@ export interface Running {
 export async function start(
   config: Config = loadConfig(),
   log: (line: string) => void = (l) => console.log(l),
-  deps: { selfTest?: () => Promise<SelfTest> } = {},
+  deps: { selfTest?: () => Promise<SelfTest>; fetch?: FetchLike } = {},
 ): Promise<Running> {
   // with a key, ask the API once now: a wrong model name or key must be loud, not a silent fallback
   let llm: SelfTest | null = null;
@@ -50,6 +52,17 @@ export async function start(
 
   const presence = new PresenceStore(config.presenceTtlMs, config.presenceRateLimit, log);
   const letters = new LetterRelay(config.letterRateLimit, config.letterHoldMs, log);
+  const words = new WordRelay(
+    new WordInfoService({
+      mode: config.wordInfo,
+      timeoutMs: config.wordInfoTimeoutMs,
+      fetch: deps.fetch,
+    }),
+    config.wordRateLimit,
+    log,
+  );
+  if (config.wordInfo === 'off')
+    log('word pictures and explanations: off (WORD_INFO=off); the AR app shows the word only');
 
   // ---- WebSocket (+ /health)
   const http = createServer((req, res) => {
@@ -63,6 +76,7 @@ export async function start(
           // counts only: lets a test or a launcher wait until the app's WebSocket is really connected
           webSocketClients: wss.clients.size,
           lettersRelayed: letters.relayed,
+          wordSubscribers: words.subscriberCount,
         }),
       );
     } else {
@@ -114,11 +128,22 @@ export async function start(
     const late = letters.takeHeld();
     if (late) socket.send(JSON.stringify(late));
     const limiter = both(new RateLimiter(config.rateLimit), globalLimiter);
-    socket.on('message', (data) => {
-      void handleMessage(data.toString(), service, limiter, Date.now(), { presence, letters }).then(
-        (out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)),
+    let unsubscribe: (() => void) | null = null;
+    const subscribe = () => {
+      unsubscribe ??= words.subscribe(
+        (w) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(w)),
       );
+      return true;
+    };
+    socket.on('message', (data) => {
+      void handleMessage(data.toString(), service, limiter, Date.now(), {
+        presence,
+        letters,
+        words,
+        subscribe,
+      }).then((out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)));
     });
+    socket.on('close', () => unsubscribe?.());
     socket.on('error', () => {});
   });
 
@@ -138,6 +163,14 @@ export async function start(
     sockets.add(socket);
     socket.setEncoding('utf8');
     const limiter = both(new RateLimiter(config.rateLimit), globalLimiter);
+    let unsubscribe: (() => void) | null = null;
+    // the Unity AR app (unity/) subscribes to 'word' over this socket: one JSON line per finished word
+    const subscribe = () => {
+      unsubscribe ??= words.subscribe(
+        (w) => !socket.destroyed && socket.write(JSON.stringify(w) + '\n'),
+      );
+      return true;
+    };
     let buf = '';
     socket.on('data', (chunk: string) => {
       buf += chunk;
@@ -153,12 +186,18 @@ export async function start(
         const line = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
         if (line)
-          void handleMessage(line, service, limiter, Date.now(), { presence, letters }).then(
-            (out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'),
-          );
+          void handleMessage(line, service, limiter, Date.now(), {
+            presence,
+            letters,
+            words,
+            subscribe,
+          }).then((out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'));
       }
     });
-    socket.on('close', () => sockets.delete(socket));
+    socket.on('close', () => {
+      sockets.delete(socket);
+      unsubscribe?.();
+    });
     socket.on('error', () => {});
   });
 

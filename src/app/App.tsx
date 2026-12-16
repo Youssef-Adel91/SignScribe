@@ -7,6 +7,7 @@ import { VisionDebug } from '../dev/VisionDebug';
 import { ContextBridge } from '../nlp/ContextBridge';
 import { RemoteLetterCard } from '../nlp/RemoteLetterCard';
 import { SentenceBridge } from '../nlp/SentenceBridge';
+import { WordBridge } from '../nlp/WordBridge';
 import { WsSentenceClient, resolveSentenceUrl } from '../nlp/sentenceClient';
 import { PerfPanel } from '../perf/PerfPanel';
 import { CardSheet } from '../cards/CardSheet';
@@ -77,6 +78,7 @@ function Body() {
         {sentenceClient && <SentenceBridge client={sentenceClient} />}
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <RemoteLetterCard />}
+        {SENTENCE_URL && !COLLECT && <WordBridge url={SENTENCE_URL} />}
         {CARD_SHEET && <CardSheet />}
         <ScreenHost />
         <VisionProvider />
