@@ -78,6 +78,12 @@ Unity on another computer than the server (a phone build): the server listens on
 the laptop's address and `SignScribeClient > Host` to the same; the TCP socket has **no password**, so do this only on a
 network you trust and never while `ANTHROPIC_API_KEY` is set (server/README.md).
 
+Building a stand-alone player (not needed for the demo in the editor): add `Unlit/Texture` and `Unlit/Transparent` to
+*Project Settings > Graphics > Always Included Shaders*, because the scripts find them by name at run time.
+
+With Vuforia, a word that arrives while the marker is not in view is drawn where the marker was last seen; show the marker
+again and it follows it.
+
 ## Files
 
 | File | What |
