@@ -48,6 +48,23 @@ export function setGazeHold(id: string | null): void {
   }
 }
 
+/** Phase IV evidence tint: how much evidence each button has (0..1) that the eyes are on it; an empty map clears it */
+export function setGazeHeat(heat: Readonly<Record<string, number>>): void {
+  for (const [key, { el }] of registry) {
+    const v = heat[key] ?? 0;
+    if (v > 0) {
+      const r = (Math.round(v * 10) / 10).toString();
+      if (el.dataset.gazeHeat !== r) {
+        el.dataset.gazeHeat = r;
+        el.style.setProperty('--gaze-heat', r);
+      }
+    } else if (el.dataset.gazeHeat) {
+      delete el.dataset.gazeHeat;
+      el.style.removeProperty('--gaze-heat');
+    }
+  }
+}
+
 /** Phase IV live highlight: the button the eyes rested on most lights up for a moment */
 export function setGazeFocus(id: string | null): void {
   for (const [key, { el }] of registry) {

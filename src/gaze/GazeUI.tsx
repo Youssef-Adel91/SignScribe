@@ -3,7 +3,7 @@ import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
 import { setAdaptMarks, useDwellTarget } from '../vision/targets';
 import { emptyProfile, forgetProfile, topTargets } from './attention';
 import { calibCsv, cancelRun, geometry, safePerson, startRun, trialsCsv } from './session';
-import { density, toImageData } from './heat';
+import { density, hottest, toImageData } from './heat';
 import { gazeStore, useGaze } from './store';
 
 const GW = 96;
@@ -553,6 +553,8 @@ export function GazeCursor() {
 /** the eye settings as tick boxes in the facilitator panel: they work on every screen, from the first one */
 function EyeToggles() {
   const c = useCtx();
+  const s = useGaze((x) => x);
+  const screen = useScreenNumber();
   const send = useSend();
   const rows: {
     key: 'gazeCursor' | 'gazePointer' | 'gazeHints' | 'gazeAway' | 'gazeHighlight' | 'gazeAdapt';
@@ -577,6 +579,46 @@ function EyeToggles() {
           {r.label}
         </label>
       ))}
+      <label style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
+        <input
+          type="checkbox"
+          checked={s.smart}
+          onChange={(e) => gazeStore.set({ smart: e.target.checked })}
+        />{' '}
+        smart choosing (evidence over time)
+      </label>
+      <label style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
+        <input
+          type="checkbox"
+          checked={s.learn}
+          onChange={(e) => gazeStore.set({ learn: e.target.checked })}
+        />{' '}
+        learn from my hand
+      </label>
+      <div data-testid="gaze-drift">
+        offset learned from the hand: {s.drift.dx} px across, {s.drift.dy} px down ({s.drift.n} hand
+        moments)
+      </div>
+      <div>
+        <button
+          style={{ minHeight: 32 }}
+          onClick={() => {
+            const pts = gazeStore.log.points(Number(screen)).slice(-600);
+            const hot = hottest(pts);
+            if (!hot) {
+              return;
+            }
+            gazeStore.set({
+              spot: { x: hot.x, y: hot.y, targetId: null, until: performance.now() + 4000 },
+            });
+          }}
+        >
+          Show "where I look" now
+        </button>{' '}
+        <span>
+          (needs about 10 s of looking first; the heatmap tick box above draws everything so far)
+        </span>
+      </div>
     </div>
   );
 }

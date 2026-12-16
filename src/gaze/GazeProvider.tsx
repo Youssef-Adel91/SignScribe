@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Machine, onMachineEvent } from '../state/MachineProvider';
 import { screenOf } from '../state/machine';
 import { OneEuro } from '../vision/pointer';
-import { getTargets, setGazeFocus, setGazeHint, setGazeHold } from '../vision/targets';
+import { getTargets, setGazeFocus, setGazeHeat, setGazeHint, setGazeHold } from '../vision/targets';
 import { visionStore } from '../vision/store';
 import {
   compensate,
@@ -18,12 +18,14 @@ import { addDwell, saveProfile, targetKey } from './attention';
 import { hottest } from './heat';
 import {
   AwayRule,
+  DriftLearner,
   EyeDwell,
   HighlightRule,
   HintRule,
   hintSlop,
   MoveGuard,
   nearestTarget,
+  TileChooser,
 } from './rules';
 import { advance } from './session';
 import { gazeStore } from './store';
@@ -54,6 +56,9 @@ export function GazeProvider() {
     const guard = new MoveGuard(MOVE_LOW, MOVE_HIGH, 1000, 0.03);
     const light = new HighlightRule();
     const eyes = new EyeDwell();
+    const chooser = new TileChooser();
+    const drift = new DriftLearner();
+    let lastModel: unknown = null;
     let lastTickT: number | null = null;
     let lastSave = 0;
     let dirty = false;
@@ -162,35 +167,12 @@ export function GazeProvider() {
       let point = estimate;
       // too far from where it was calibrated: the estimate would be wrong, so nothing uses it (no outline, no note, no heatmap point)
       if (moved) point = null;
-      if (point) gazeStore.log.record(screen, point.x, point.y, t);
-
-      // ---- rule 1: outline the button the eyes rest on (setting gazeHints)
-      let hintId: string | null = null;
-      if (snap.context.gazeHints && point) {
-        const W = window.innerWidth;
-        const H = window.innerHeight;
-        const st = gazeStore.state;
-        const tested =
-          st.correct && st.report?.corrected
-            ? st.report.corrected.medianPx
-            : (st.report?.medianPx ?? null);
-        const slop = hintSlop(tested, st.cvError, W);
-        hintId = hint.step(
-          t,
-          { x: point.x * W, y: point.y * H },
-          getTargets().map((g) => ({ id: g.id, rect: g.rect })),
-          slop,
-        );
-      } else hint.reset();
-      setGazeHint(hintId);
-
       const W = window.innerWidth;
       const H = window.innerHeight;
       const dt = lastTickT === null ? 0 : Math.min(250, t - lastTickT); // a stalled tab does not count as looking
       lastTickT = t;
-      const calibrating =
-        gazeStore.state.phase === 'calibrating' || gazeStore.state.phase === 'testing';
       const st = gazeStore.state;
+      const calibrating = st.phase === 'calibrating' || st.phase === 'testing';
       const reach = hintSlop(
         st.correct && st.report?.corrected
           ? st.report.corrected.medianPx
@@ -198,15 +180,92 @@ export function GazeProvider() {
         st.cvError,
         W,
       );
+      const targets = getTargets();
+      const rects = targets.map((g) => ({ id: g.id, rect: g.rect }));
+
+      // ---- drift correction: the offset learned from where the hand rests (it is on a button, so the eyes are too)
+      if (gazeStore.model !== lastModel) {
+        lastModel = gazeStore.model;
+        drift.reset();
+      }
+      if (!st.learn) drift.reset();
+      if (point && st.learn) {
+        const handId = visionStore.state.ui?.dwell?.id ?? null;
+        const q = drift.apply({ x: point.x * W, y: point.y * H });
+        const handOn = handId && !calibrating ? targets.find((g) => g.id === handId) : undefined;
+        if (handOn) drift.learn(q, handOn.rect);
+        point = { x: q.x / W, y: q.y / H };
+      }
+      const dr = {
+        dx: Math.round(drift.dx),
+        dy: Math.round(drift.dy),
+        n: drift.samples,
+      };
+      if (point) gazeStore.log.record(screen, point.x, point.y, t);
+
+      const handPointing = (visionStore.state.ui?.pointer ?? null) !== null;
+      const wantHints = snap.context.gazeHints;
+      const wantPointer = snap.context.gazePointer;
+      let hintId: string | null = null;
+      let eyeHold = 0;
+
+      if (st.smart) {
+        // ---- evidence chooser: one object drives the outline (setting gazeHints) and the eye pointer (setting gazePointer)
+        hint.reset();
+        eyes.reset();
+        const canFire = wantPointer && !handPointing;
+        const on = point && !calibrating && (wantHints || canFire);
+        if (on && point) {
+          const r = chooser.step(t, { x: point.x * W, y: point.y * H }, rects, reach, canFire);
+          setGazeHeat(r.fire ? {} : r.heat);
+          if (wantHints && r.progress >= 0.6 && !r.fire) hintId = r.id;
+          if (canFire) {
+            setGazeHold(r.fire || r.progress < 0.5 ? null : r.id);
+            eyeHold = r.fire ? 0 : r.progress;
+            if (r.fire) {
+              const chosen = targets.find((g) => g.id === r.fire);
+              if (chosen) actor.send(chosen.event);
+            }
+          } else setGazeHold(null);
+        } else {
+          chooser.reset();
+          setGazeHeat({});
+          setGazeHold(null);
+        }
+      } else {
+        // ---- the first version: the point must rest on one button (kept to compare with the evidence chooser)
+        chooser.reset();
+        setGazeHeat({});
+        if (wantHints && point) {
+          const tested =
+            st.correct && st.report?.corrected
+              ? st.report.corrected.medianPx
+              : (st.report?.medianPx ?? null);
+          hintId = hint.step(
+            t,
+            { x: point.x * W, y: point.y * H },
+            rects,
+            hintSlop(tested, st.cvError, W),
+          );
+        } else hint.reset();
+        if (wantPointer && point && !calibrating && !handPointing) {
+          const r = eyes.step(t, { x: point.x * W, y: point.y * H }, rects);
+          setGazeHold(r.fire ? null : r.id);
+          eyeHold = r.fire ? 0 : r.progress;
+          if (r.fire) {
+            const chosen = targets.find((g) => g.id === r.fire);
+            if (chosen) actor.send(chosen.event);
+          }
+        } else {
+          eyes.reset();
+          setGazeHold(null);
+        }
+      }
+      setGazeHint(hintId);
 
       // ---- adaptive layout: add up how long the estimate rests on each button (setting gazeAdapt)
       if (snap.context.gazeAdapt && point && !calibrating && dt > 0) {
-        const targets = getTargets();
-        const id = nearestTarget(
-          { x: point.x * W, y: point.y * H },
-          targets.map((g) => ({ id: g.id, rect: g.rect })),
-          reach,
-        );
+        const id = nearestTarget({ x: point.x * W, y: point.y * H }, rects, reach);
         const hit = id ? targets.find((g) => g.id === id) : undefined;
         if (hit) {
           if (!countedVisit) {
@@ -222,28 +281,6 @@ export function GazeProvider() {
         save();
       }
 
-      // ---- eye pointer: choose by resting the eyes on a button (setting gazePointer). The hand wins: while it points, the
-      // eyes do not choose.
-      let eyeHold = 0;
-      const handPointing = (visionStore.state.ui?.pointer ?? null) !== null;
-      if (snap.context.gazePointer && point && !calibrating && !handPointing) {
-        const targets = getTargets();
-        const r = eyes.step(
-          t,
-          { x: point.x * W, y: point.y * H },
-          targets.map((g) => ({ id: g.id, rect: g.rect })),
-        );
-        setGazeHold(r.fire ? null : r.id);
-        eyeHold = r.fire ? 0 : r.progress;
-        if (r.fire) {
-          const chosen = targets.find((g) => g.id === r.fire);
-          if (chosen) actor.send(chosen.event);
-        }
-      } else {
-        eyes.reset();
-        setGazeHold(null);
-      }
-
       // ---- live highlight of the part looked at most (setting gazeHighlight)
       let spot = gazeStore.state.spot;
       if (snap.context.gazeHighlight && gazeStore.model !== null && !moved && !calibrating) {
@@ -252,12 +289,7 @@ export function GazeProvider() {
           const pts = gazeStore.log.points(screen).slice(-SPOT_LAST_POINTS);
           const hot = hottest(pts);
           if (hot) {
-            const targets = getTargets();
-            const id = nearestTarget(
-              { x: hot.x * W, y: hot.y * H },
-              targets.map((g) => ({ id: g.id, rect: g.rect })),
-              reach,
-            );
+            const id = nearestTarget({ x: hot.x * W, y: hot.y * H }, rects, reach);
             spot = { x: hot.x, y: hot.y, targetId: id, until: t + 4000 };
           }
         }
@@ -275,6 +307,7 @@ export function GazeProvider() {
 
       const s = gazeStore.state;
       const patch: Partial<typeof s> = {};
+      if (s.drift.dx !== dr.dx || s.drift.dy !== dr.dy || s.drift.n !== dr.n) patch.drift = dr;
       if (s.faceSeen !== faceSeen) patch.faceSeen = faceSeen;
       if (s.hintId !== hintId) patch.hintId = hintId;
       if (s.awayNote !== awayNote) patch.awayNote = awayNote;
@@ -330,6 +363,7 @@ export function GazeProvider() {
       setGazeHint(null);
       setGazeFocus(null);
       setGazeHold(null);
+      setGazeHeat({});
       tracker?.close();
       video?.pause();
       if (video) video.srcObject = null;

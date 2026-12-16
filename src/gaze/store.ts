@@ -57,6 +57,12 @@ export interface GazeState {
   adapted: number;
   /** eye pointer: how full the ring is on the button being chosen (0 = none) */
   eyeHold: number;
+  /** choose and outline by evidence over time (TileChooser) instead of by the point resting on one button (EyeDwell/HintRule) */
+  smart: boolean;
+  /** learn the offset of the estimate from where the hand rests (DriftLearner) */
+  learn: boolean;
+  /** the offset learned so far (px) and how many hand moments it came from */
+  drift: { dx: number; dy: number; n: number };
 }
 
 const initial: GazeState = {
@@ -80,6 +86,9 @@ const initial: GazeState = {
   spot: null,
   adapted: 0,
   eyeHold: 0,
+  smart: true,
+  learn: true,
+  drift: { dx: 0, dy: 0, n: 0 },
 };
 
 type Listener = () => void;

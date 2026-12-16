@@ -111,6 +111,31 @@ choose, as an **opt-in** mode, because without a visible dot and a way to act th
   A ring on the eye dot fills and the button gets a solid outline while it fills. It sends exactly the event the hand's
   point-and-hold sends, so every screen behaves the same and every choice can be undone the same way.
 - **The hand wins**: while the hand points, the eyes choose nothing. The eye pointer is off while calibrating and while the guard is on.
+### Smart choosing (2026-12-16, after the first camera test of the eye pointer)
+First camera test of the eye pointer (Youssef, one person): the dot followed the eyes but "the accuracy is very bad", sometimes the dot
+went to a completely different place while he looked at one tile. The first version needed the point to rest on ONE button
+for 1.5 s, which a guess that jumps by a few hundred pixels almost never does. Changes (all heuristics, tick box "smart choosing" in the
+panel switches back to the first version so the two can be compared on the same seat):
+- **Evidence chooser** (`TileChooser`): every estimate gives every button a share of evidence (a Gaussian of the distance to the
+  button, 1 when the guess is on it, spread 0.6 x the person's own measured error, between 60 and 200 px); evidence fades with
+  a time constant of 2 s; a button is chosen when it has the evidence of about 0.8 s of steady looking AND at least 1.5x the runner-up;
+  another button takes the lead only with 1.3x the current leader's evidence (no flicker). A wild guess adds a little to one
+  neighbour and takes nothing away from the right button; a blink only lets the evidence fade. After a choice nothing gathers
+  until the eyes leave that button for 0.8 s (otherwise its neighbours would win at once). Steady looking at one tile chooses it after about a second.
+- **Tint** (`data-gaze-heat`): while the pointer or the outline is on, every button gets a teal wash that grows with its evidence,
+  so you see what the app thinks and can move your eyes to fix it before it chooses. The outline now shows the leading button once
+  it has 60% of what choosing needs.
+- **Drift correction from the hand** (`DriftLearner`, tick box "learn from my hand"): while the hand rests on a button the eyes are
+  almost always on it too, so an estimate outside that button says how far it is off; a small offset (at most 150 px, rate 5% per
+  estimate) moves toward putting the estimate inside the button. An estimate already inside changes nothing. It is reset at every
+  calibration and shown in the panel.
+- Synthetic proof only (made-up tracks, 4 tiles, noise 110 px + a fixed offset + 8% jumps to other tiles): the first version chose
+  the right tile far less often than the evidence chooser, which chose it in 80 of 80 tries. **This says the logic works, not
+  that it works on a real face.** Needs my camera: how many of 4 tiles are chosen right, with and without "smart choosing".
+- "Where I look" / heatmap were not seen working on the camera. Cause found: every helper is OFF until ticked (the heatmap tick box,
+  "where I look", "outline", "adapt layout"), and the live highlight needs about 10 s of looking on one screen and then not again for
+  30 s. The panel now has a button "Show where I look now" for testing.
+
 - Honest limit: with an error of about 140 to 340 px, big tiles (the places on 04, about 320 px wide) can work; small buttons (the
   hint bar, the command zone) will often not. Not measured yet: how often it chooses the right button. Numbers are heuristics.
 

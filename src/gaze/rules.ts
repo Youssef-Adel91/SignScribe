@@ -334,3 +334,179 @@ export class EyeDwell {
     this.id = null;
   }
 }
+
+/** Evidence chooser settings (heuristics, not measured; docs/GAZE.md). Times in ms, sigma in px. */
+export const CHOOSER = {
+  /** how fast old evidence fades: a look 2 s ago counts about a third */
+  tauMs: 2000,
+  /** evidence (about "seconds of looking at it") a button needs before it is chosen */
+  fireScore: 0.8,
+  /** the leading button needs this many times the evidence of the runner-up to be chosen */
+  margin: 1.5,
+  /** another button takes the lead only with this many times the evidence of the current one (no flicker) */
+  switchRatio: 1.3,
+  /** the spread of the "this is where the eyes are" guess; follows the person's own measured error between these */
+  minSigma: 60,
+  maxSigma: 200,
+  /** evidence falls off with this fraction of sigma: the guess is trusted most near the middle, not over the whole error range */
+  sharp: 0.6,
+  /** after a choice the same button needs the eyes to leave it for this long before it can be chosen again */
+  rearmMs: 800,
+  /** evidence below this is not shown */
+  showFrom: 0.05,
+} as const;
+
+export interface ChooserStep {
+  /** the button in the lead (null while nothing has enough evidence), and how close it is to being chosen (0..1) */
+  id: string | null;
+  progress: number;
+  /** set on the one estimate a button is chosen */
+  fire: string | null;
+  /** every button's evidence as 0..1 of what choosing needs: drives the live tint */
+  heat: Record<string, number>;
+}
+
+/**
+ * Choosing with the eyes by EVIDENCE instead of by one point. A webcam estimate is off by a few hundred pixels and jumps around,
+ * so "the point rested on a button for 1.5 s" almost never happens. Here every estimate gives each button a share of the
+ * evidence (a Gaussian of its distance to the button: 1 when the guess is on it); the evidence
+ * of every button fades with time, and a button is chosen when it has enough evidence AND clearly more than the runner-up.
+ * A guess that jumps to a neighbour for a moment adds a little to the neighbour and takes nothing away from the real one.
+ * Estimates that are missing (a blink) only let the evidence fade. Pure, so tested with made-up tracks.
+ */
+export class TileChooser {
+  private score = new Map<string, number>();
+  private last: number | null = null;
+  private current: string | null = null;
+  private locked: string | null = null;
+  private leftAt = -Infinity;
+
+  constructor(private readonly cfg: typeof CHOOSER = CHOOSER) {}
+
+  step(
+    t: number,
+    gaze: { x: number; y: number } | null,
+    targets: ReadonlyArray<HintTarget>,
+    sigma: number,
+    allowFire = true,
+  ): ChooserStep {
+    const c = this.cfg;
+    const dt = this.last === null ? 0 : Math.max(0, Math.min(250, t - this.last));
+    this.last = t;
+    const fade = Math.exp(-dt / c.tauMs);
+    const next = new Map<string, number>();
+    for (const g of targets) next.set(g.id, (this.score.get(g.id) ?? 0) * fade);
+    this.score = next;
+
+    const s = c.sharp * Math.min(c.maxSigma, Math.max(c.minSigma, sigma));
+    if (gaze && dt > 0) {
+      const w = new Map<string, number>();
+      let sum = 0;
+      for (const { id, rect: r } of targets) {
+        const dx = Math.max(r.x - gaze.x, 0, gaze.x - (r.x + r.w));
+        const dy = Math.max(r.y - gaze.y, 0, gaze.y - (r.y + r.h));
+        const v = Math.exp(-(dx * dx + dy * dy) / (2 * s * s));
+        w.set(id, v);
+        sum += v;
+      }
+      const norm = 1; // each button gets its own share; the clear-lead rule (margin) keeps neighbours from winning
+      void sum;
+      if (this.locked) {
+        const share = (w.get(this.locked) ?? 0) / norm;
+        if (share < 0.3) {
+          if (this.leftAt === -Infinity) this.leftAt = t;
+          if (t - this.leftAt >= c.rearmMs) this.locked = null;
+        } else this.leftAt = -Infinity;
+      }
+      // right after a choice nothing gathers evidence until the eyes have left the chosen button: its neighbours would win
+      if (!this.locked)
+        for (const [id, v] of w)
+          this.score.set(id, (this.score.get(id) ?? 0) + (dt / 1000) * (v / norm));
+    }
+
+    // who leads: a challenger needs clearly more than the current leader
+    let best: string | null = null;
+    for (const [id, v] of this.score)
+      if (best === null || v > (this.score.get(best) ?? 0)) best = id;
+    const cur = this.current && this.score.has(this.current) ? this.current : null;
+    if (best !== null && (this.score.get(best) ?? 0) >= c.showFrom) {
+      if (
+        !cur ||
+        best === cur ||
+        (this.score.get(best) ?? 0) >= c.switchRatio * (this.score.get(cur) ?? 0)
+      )
+        this.current = best;
+      else this.current = cur;
+    } else this.current = null;
+
+    const heat: Record<string, number> = {};
+    for (const [id, v] of this.score) heat[id] = v < c.showFrom ? 0 : Math.min(1, v / c.fireScore);
+    if (!this.current) return { id: null, progress: 0, fire: null, heat };
+    const mine = this.score.get(this.current) ?? 0;
+    let second = 0;
+    for (const [id, v] of this.score) if (id !== this.current && v > second) second = v;
+    const clear = second === 0 || mine >= c.margin * second;
+    if (mine >= c.fireScore && clear && !allowFire)
+      return { id: this.current, progress: 1, fire: null, heat };
+    if (mine >= c.fireScore && clear) {
+      const fire = this.current;
+      this.locked = fire;
+      this.leftAt = -Infinity;
+      this.current = null;
+      for (const id of this.score.keys()) this.score.set(id, 0);
+      return { id: fire, progress: 1, fire, heat: {} };
+    }
+    // enough evidence but not clearly ahead: stays just below full so the tint says "still deciding"
+    const progress = Math.min(clear ? 1 : 0.95, mine / c.fireScore);
+    return { id: this.current, progress, fire: null, heat };
+  }
+
+  reset(): void {
+    this.score.clear();
+    this.current = null;
+    this.last = null;
+  }
+}
+
+/**
+ * Drift correction learned from the hand. While the hand is resting on a button the eyes are almost always on it too, so an
+ * estimate that falls outside that button is evidence of how far the estimate is off. Each such moment moves a small offset
+ * (px) toward putting the estimate inside the button; an estimate already inside changes nothing. The offset is limited to
+ * `maxPx` so a person looking away while pointing cannot pull it far. Reset on every new calibration.
+ */
+export class DriftLearner {
+  dx = 0;
+  dy = 0;
+  samples = 0;
+
+  constructor(
+    private readonly maxPx = 150,
+    private readonly rate = 0.05,
+  ) {}
+
+  /** the estimate already moved by the current offset */
+  apply(p: { x: number; y: number }): { x: number; y: number } {
+    return { x: p.x + this.dx, y: p.y + this.dy };
+  }
+
+  /** `corrected` is the estimate (px) after apply(); `rect` the button the hand is resting on */
+  learn(
+    corrected: { x: number; y: number },
+    rect: { x: number; y: number; w: number; h: number },
+  ): void {
+    const cx = Math.min(rect.x + rect.w, Math.max(rect.x, corrected.x));
+    const cy = Math.min(rect.y + rect.h, Math.max(rect.y, corrected.y));
+    const ex = cx - corrected.x;
+    const ey = cy - corrected.y;
+    this.samples++;
+    if (ex === 0 && ey === 0) return;
+    this.dx = Math.max(-this.maxPx, Math.min(this.maxPx, this.dx + this.rate * ex));
+    this.dy = Math.max(-this.maxPx, Math.min(this.maxPx, this.dy + this.rate * ey));
+  }
+
+  reset(): void {
+    this.dx = 0;
+    this.dy = 0;
+    this.samples = 0;
+  }
+}

@@ -199,6 +199,8 @@ try {
   }, tile);
   await eyes.waitForSelector('[data-testid="gaze-cursor"]', { timeout: 3000 }).catch(() => null);
   check('the eye dot follows the estimate', (await eyes.$('[data-testid="gaze-cursor"]')) !== null);
+  const tinted = await eyes.waitForSelector('[data-dwell][data-gaze-heat]', { timeout: 800 }).then(() => true).catch(() => false);
+  check('the button the eyes are on gets a tint that grows before it is chosen', tinted);
   const chosen = await eyes
     .waitForFunction(
       () => /selected/.test([...document.querySelectorAll('[aria-label="Places"] > li')].find((l) => /Work/.test(l.textContent))?.textContent ?? ''),
