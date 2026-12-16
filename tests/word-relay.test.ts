@@ -267,6 +267,29 @@ describe('WordRelay', () => {
     expect(r.accept(word(), 1)).not.toBeNull();
     expect(r.accept(word(), 2)).toBeNull();
   });
+  it('numbers the words in the log in the order they came, even when lookups finish out of order', async () => {
+    const lines: string[] = [];
+    let release: () => void = () => {};
+    const slow: FetchLike = (url) =>
+      url.includes('Slow')
+        ? new Promise(
+            (r) => (release = () => r({ ok: false, status: 404, json: async () => null })),
+          )
+        : Promise.resolve({ ok: false, status: 404, json: async () => null });
+    const r = new WordRelay(
+      new WordInfoService({ mode: 'wikipedia', timeoutMs: 1000, fetch: slow }),
+      10,
+      (l) => lines.push(l),
+    );
+    r.subscribe(() => {});
+    const a = r.accept(word({ word: 'SLOW' }));
+    const b = r.accept(word({ word: 'FAST' }));
+    await b?.done;
+    release();
+    await a?.done;
+    const sent = lines.filter((l) => l.startsWith('word #'));
+    expect(sent.map((l) => l.slice(0, 7))).toEqual(['word #2', 'word #1']);
+  });
   it('never logs the word', async () => {
     const lines: string[] = [];
     const r = new WordRelay(service().svc, 10, (l) => lines.push(l));

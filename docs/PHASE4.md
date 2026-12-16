@@ -30,13 +30,14 @@ Not verified: **everything about real hands**: whether the features separate rea
 
 ## Course Phase 4: AR route (Person B, decision B1)
 
-**Decision, 2026-12-16: web overlay.** The AR object is drawn with three.js (0.187.0, pinned, bundled from npm) on a transparent
-canvas over the camera picture of the web app, anchored to a MediaPipe hand landmark or to the picture-card box. Reasons: it uses
-the hand tracking the app already runs, needs no second program for the webcam (on Windows only one program can hold it), and can
-be switched off like every other comfort setting. Details: `docs/AR.md`.
+**Route: Unity**, asked for by Person B on 2026-12-16, because the course material for this row is Unity with Vuforia
+(Lab 9, and the lab's Vuforia steps "No Device Attached.docx": AR Camera, Image Target, a 3D object on the marker). The Unity
+app is in `unity/SignScribeAR`; it talks to the server over the TCP socket (topic `word`), as section 3 of the team overview
+describes for option 2. What it shows: each finished word in 3D, with a picture and a short explanation (`docs/AR.md`).
 
-**Unity** stays the fallback, only if the TA requires it: a separate project in `unity/` with a README, talking to the server over
-a socket, with its generated folders in `.gitignore`. Nothing for it exists yet.
+The three.js tag in the web app (the first version of this row, the overview's option 1) stays as an optional extra, off by
+default.
 
-**The TA's answer (Unity or web): not asked yet.** Ask, then write the answer and its date here, and keep a screenshot or a copy
-of the message as evidence. Until then the web route is the team's assumption, not a confirmed rule.
+**Still to do:** Youssef confirms the route (the overview gives him this decision), and the TA's answer is written here with
+its date, with a screenshot or a copy of the message kept as evidence. Until then Unity is Person B's choice, not a
+confirmed rule.

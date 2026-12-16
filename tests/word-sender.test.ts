@@ -65,6 +65,19 @@ describe('WordSender', () => {
     expect(sentWords(ws)[1]).toMatchObject({ word: 'DOCTOR', source: 'card' });
     s.close();
   });
+  it('all the words of one message wait while the socket opens (none is dropped)', () => {
+    const s = new WordSender('ws://x', FakeWs as never);
+    for (const w of ['HELLO', 'I', 'NEED', 'DOCTOR', 'NOW']) s.send(w, 'Clinic', 'asl', 'card');
+    FakeWs.all[0].open();
+    expect(sentWords(FakeWs.all[0]).map((m) => m.word)).toEqual([
+      'HELLO',
+      'I',
+      'NEED',
+      'DOCTOR',
+      'NOW',
+    ]);
+    s.close();
+  });
   it('a word the server would refuse is not sent', () => {
     const s = new WordSender('ws://x', FakeWs as never);
     FakeWs.all[0].open();

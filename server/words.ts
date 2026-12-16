@@ -43,7 +43,7 @@ export class WordRelay {
    */
   accept(msg: WordRequest, now = Date.now()): { subscribers: number; done: Promise<void> } | null {
     if (!this.limiter.allow(now)) return null;
-    this.count++;
+    const number = ++this.count; // taken now: lookups finish in any order
     const n = this.subscribers.size;
     if (n === 0) return { subscribers: 0, done: Promise.resolve() };
     const targets = [...this.subscribers];
@@ -64,7 +64,7 @@ export class WordRelay {
           /* a socket that just closed */
         }
       this.log(
-        `word #${this.count} sent to ${targets.length} subscriber${targets.length === 1 ? '' : 's'}` +
+        `word #${number} sent to ${targets.length} subscriber${targets.length === 1 ? '' : 's'}` +
           (info
             ? ` with ${info.provider} explanation${info.imageUrl ? ' and picture' : ''}`
             : ' without explanation'),

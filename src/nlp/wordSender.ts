@@ -1,4 +1,4 @@
-import { parseRequest, type AlphabetId, type PlaceName, type WordSource } from './protocol';
+import { LIMITS, parseRequest, type AlphabetId, type PlaceName, type WordSource } from './protocol';
 
 /**
  * The words that became finished between two snapshots of the message: the new words at the end, when the earlier ones
@@ -25,7 +25,7 @@ const OPEN = 1;
 /**
  * Sends each finished word to the sentence server, which passes it (with a picture and an explanation) to the Unity AR
  * app (docs/AR.md). Its own WebSocket, so a slow sentence request never holds a word back. While not connected the last
- * few words wait (at most `queueMax`); older ones are dropped, never piled up. Answers are not needed and are ignored.
+ * words of one message wait (at most `queueMax`); older ones are dropped, never piled up. Answers are not needed and are ignored.
  */
 export class WordSender {
   private ws: WsLike | null = null;
@@ -45,7 +45,9 @@ export class WordSender {
     Ctor: WsCtor = WebSocket as unknown as WsCtor,
     minPauseMs = 1000,
     maxPauseMs = 15000,
-    queueMax = 3,
+    // a message has at most LIMITS.maxWords words: all of them wait while the socket opens (a browser test dropped the
+    // first word when only 3 waited and a message of 4 picture cards came before the connection)
+    queueMax = LIMITS.maxWords,
   ) {
     this.url = url;
     this.Ctor = Ctor;
