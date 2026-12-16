@@ -31,20 +31,15 @@ export interface Pose {
 export const REF_PALM_FRACTION = 0.12;
 /** the tag never shrinks or grows past these, so a hand at the edge of tracking does not give a dot or a wall */
 export const SCALE_MIN = 0.5;
-export const SCALE_MAX = 2.5;
+export const SCALE_MAX = 1.8;
 /** how far above the anchor the tag floats, in palm sizes (above the fingertips for the palm anchor) */
-export const LIFT_PALM = 2.3;
+export const LIFT_PALM = 2.1;
 export const LIFT_TIP = 0.7;
 
 const PALM_POINTS = [0, 5, 9, 13, 17] as const;
 
 /** Map one normalised landmark to panel pixels: mirrored, cropped as object-fit: cover. */
-export function toPanel(
-  x: number,
-  y: number,
-  video: Size,
-  panel: Size,
-): { x: number; y: number } {
+export function toPanel(x: number, y: number, video: Size, panel: Size): { x: number; y: number } {
   const s = Math.max(panel.w / video.w, panel.h / video.h);
   const ox = (video.w * s - panel.w) / 2;
   const oy = (video.h * s - panel.h) / 2;
@@ -91,29 +86,41 @@ export function poseOf(hand: HandObs, video: Size, panel: Size, at: AnchorPoint 
 }
 
 /**
- * Which hand carries the tag: the biggest one on screen (nearest the camera). With two hands this is the signing hand
- * far more often than the command-zone hand, and it never flips on a one-frame size tie (`HAND_SWITCH_RATIO`).
+ * Which hand carries the tag: never the command-zone hand (it makes space / delete / done), then the biggest one on
+ * screen (nearest the camera). It does not flip on a near size tie (`HAND_SWITCH_RATIO`).
+ * `zoneWrists` are the wrists of the hands the gesture controller says are in the command zone.
  */
 export const HAND_SWITCH_RATIO = 1.25;
+/** a frame hand is "the zone hand" when its wrist is this close (normalised) to a zone hand's wrist */
+const SAME_WRIST = 0.02;
 export function pickHand(
   hands: readonly HandObs[],
   video: Size,
   previous: number | null,
+  zoneWrists: readonly { x: number; y: number }[] = [],
 ): number | null {
-  if (hands.length === 0) return null;
-  let best = 0;
+  const inZone = (h: HandObs) =>
+    zoneWrists.some((w) => Math.hypot(w.x - h.landmarks[0].x, w.y - h.landmarks[0].y) < SAME_WRIST);
+  const size = (h: HandObs) => palmPx(h, video, video);
+  let best: number | null = null;
   let bestSize = -1;
   hands.forEach((h, i) => {
-    const s = palmPx(h, video, { w: video.w, h: video.h });
+    if (inZone(h)) return;
+    const s = size(h);
     if (s > bestSize) {
       bestSize = s;
       best = i;
     }
   });
-  if (previous !== null && previous < hands.length && previous !== best) {
-    const prevSize = palmPx(hands[previous], video, { w: video.w, h: video.h });
-    if (bestSize < prevSize * HAND_SWITCH_RATIO) return previous;
-  }
+  if (best === null) return null;
+  if (
+    previous !== null &&
+    previous < hands.length &&
+    previous !== best &&
+    !inZone(hands[previous]) &&
+    bestSize < size(hands[previous]) * HAND_SWITCH_RATIO
+  )
+    return previous;
   return best;
 }
 
@@ -172,7 +179,12 @@ export class PoseSmoother {
   }
 }
 
-/** The tag text for the screen the person is on. Null = nothing worth showing, so no tag is drawn. */
+/**
+ * The tag text for the screen the person is on. Null = no tag. When nothing has been recognised yet the tag says what
+ * to do next, so the object is there (and follows the hand) from the first frame, also before any letter model exists.
+ */
+export const TAG_SIGN = 'Sign a letter';
+export const TAG_CARD = 'Show a card';
 export function tagText(input: {
   screen: number;
   word: string;
@@ -181,11 +193,11 @@ export function tagText(input: {
   card: string | null;
 }): string | null {
   const { screen, word, candidate, suggestion, card } = input;
-  if (screen === 10) return card;
+  if (screen === 10) return card ?? TAG_CARD;
   if (screen === 9) return suggestion;
   if (screen === 6 || screen === 7) {
     const t = `${word}${candidate ?? ''}`;
-    return t.length > 0 ? t : null;
+    return t.length > 0 ? t : TAG_SIGN;
   }
   return null;
 }

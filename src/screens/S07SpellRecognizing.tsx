@@ -1,3 +1,4 @@
+import { ArLayer } from '../ar/ArLayer';
 import { CamPill, CameraView } from '../ui/CameraView';
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
@@ -86,6 +87,7 @@ export default function S07SpellRecognizing() {
             </Demo>
             <LiveLetterRing />
             <CamPill style={{ bottom: '11.3%', top: 'auto' }}>{caption}</CamPill>
+            <ArLayer />
           </CameraView>
         }
         side={

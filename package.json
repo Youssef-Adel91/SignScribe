@@ -16,6 +16,7 @@
     "compare": "node tools/compare/screens.mjs",
     "models": "node tools/get-models.mjs",
     "e2e": "node tools/e2e/flow.mjs",
+    "e2e:ar-off": "node tools/e2e/flow.mjs --ar-off",
     "layout": "node tools/e2e/layout.mjs",
     "check:staged": "node tools/check-staged.mjs",
     "hooks:install": "node tools/install-hooks.mjs",
@@ -38,6 +39,7 @@
     "onnxruntime-web": "1.26.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "three": "0.187.0",
     "ws": "8.20.0",
     "xstate": "^5.33.2"
   },
@@ -45,6 +47,7 @@
     "@eslint/js": "^9.39.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/three": "0.187.0",
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "^4.3.4",
     "axe-core": "4.11.0",

@@ -29,6 +29,10 @@ const DWELL: { key: DwellSetting; title: string; sub: string }[] = [
   { key: 'normal', title: 'Normal', sub: 'Hold 0.8 s' },
   { key: 'fast', title: 'Faster', sub: 'Hold 0.6 s' },
 ];
+const AR: { key: string; title: string; sub: string; ar: boolean }[] = [
+  { key: 'off', title: 'Tag off', sub: 'Camera only' },
+  { key: 'on', title: 'Tag on', sub: 'Word floats over hand' },
+].map((o) => ({ ...o, ar: o.key === 'on' }));
 const VOICE: { key: string; title: string; sub: string; voice: boolean; feedback: boolean }[] = [
   { key: 'all', title: 'Read aloud', sub: 'Voice and ticks', voice: true, feedback: true },
   { key: 'sounds', title: 'Sounds only', sub: 'Ticks, no voice', voice: false, feedback: true },
@@ -54,7 +58,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
  * the same layout, hints and gestures, so it works like the screens before it.
  */
 export default function S14Comfort() {
-  const { textSize, contrast, dwell, voice, feedback, alphabet } = useCtx();
+  const { textSize, contrast, dwell, voice, feedback, alphabet, ar } = useCtx();
   const send = useSend();
   const strings = useStrings();
   const hasArVoice = useHasArabicVoice();
@@ -164,6 +168,20 @@ export default function S14Comfort() {
                 />
               );
             })}
+          </Group>
+
+          <Group id="q-ar" title="Word tag on the camera (AR)">
+            {AR.map((o) => (
+              <Tile
+                key={o.key}
+                size="xs"
+                selected={ar === o.ar}
+                title={o.title}
+                sub={o.sub}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_AR', ar: o.ar }}
+              />
+            ))}
           </Group>
         </div>
         {alphabet === 'arabic' && noArabicVoice && (

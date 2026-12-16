@@ -6,6 +6,8 @@ import {
   SCALE_MAX,
   SCALE_MIN,
   SMOOTHING,
+  TAG_CARD,
+  TAG_SIGN,
   keepInside,
   palmPx,
   pickHand,
@@ -76,9 +78,9 @@ describe('AR anchor: scale follows hand size (near / far)', () => {
     const p = poseOf(makeHand('open', { size: REF_PALM_FRACTION }), video, panel);
     expect(p.scale).toBeCloseTo(1, 2);
   });
-  it('a hand twice as big (nearer) gives a tag twice as big', () => {
-    const near = poseOf(makeHand('open', { size: REF_PALM_FRACTION * 2 }), video, panel);
-    expect(near.scale).toBeCloseTo(2, 2);
+  it('a hand 1.5 times as big (nearer) gives a tag 1.5 times as big', () => {
+    const near = poseOf(makeHand('open', { size: REF_PALM_FRACTION * 1.5 }), video, panel);
+    expect(near.scale).toBeCloseTo(1.5, 2);
   });
   it('is clamped, so a tiny or huge hand does not make a dot or a wall', () => {
     expect(poseOf(makeHand('open', { size: 0.01 }), video, panel).scale).toBe(SCALE_MIN);
@@ -99,6 +101,14 @@ describe('AR anchor: which hand carries the tag', () => {
     expect(pickHand([a, b], video, 0)).toBe(0);
     const c = makeHand('open', { cx: 0.7, size: 0.25 });
     expect(pickHand([a, c], video, 0)).toBe(1);
+  });
+  it('never the hand in the command zone, even when it is the bigger one', () => {
+    const signing = makeHand('open', { cx: 0.3, size: 0.1 });
+    const zone = makeHand('fist', { cx: 0.8, size: 0.2 });
+    const zoneWrist = { x: zone.landmarks[0].x, y: zone.landmarks[0].y };
+    expect(pickHand([signing, zone], video, null, [zoneWrist])).toBe(0);
+    // only the zone hand on screen: no tag
+    expect(pickHand([zone], video, null, [zoneWrist])).toBeNull();
   });
 });
 
@@ -178,11 +188,13 @@ describe('AR tag: what it says and where it shows', () => {
   const base = { word: '', candidate: null, suggestion: null, card: null };
   it('while spelling: the letters so far and the letter being held', () => {
     expect(tagText({ ...base, screen: 7, word: 'HEL', candidate: 'O' })).toBe('HELO');
-    expect(tagText({ ...base, screen: 6 })).toBeNull();
+    // nothing recognised yet: the tag says what to do, so it is there from the first frame
+    expect(tagText({ ...base, screen: 6 })).toBe(TAG_SIGN);
   });
   it('on the word suggestion: the suggested word; on the picture card: the card', () => {
     expect(tagText({ ...base, screen: 9, suggestion: 'hello' })).toBe('hello');
     expect(tagText({ ...base, screen: 10, card: 'doctor' })).toBe('doctor');
+    expect(tagText({ ...base, screen: 10 })).toBe(TAG_CARD);
   });
   it('never on the setup, review or share screens', () => {
     for (const s of [1, 2, 3, 4, 5, 8, 11, 12, 13, 14]) {
