@@ -16,6 +16,7 @@ describe('settings storage', () => {
       voice: false,
       feedback: false,
       gender: 'female',
+      ar: true,
     } as const;
     saveSettings(s);
     expect(loadSettings()).toEqual(s);

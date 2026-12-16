@@ -27,6 +27,7 @@ export function parseSettings(p: Record<string, unknown>): Settings {
     voice: typeof p.voice === 'boolean' ? p.voice : d.voice,
     feedback: typeof p.feedback === 'boolean' ? p.feedback : d.feedback,
     gender: pick(p.gender, ['unset', 'male', 'female'], d.gender),
+    ar: typeof p.ar === 'boolean' ? p.ar : d.ar,
   };
 }
 

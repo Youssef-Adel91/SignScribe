@@ -17,3 +17,17 @@
   background: var(--teal-bg, #ccfbf1);
   border-style: solid;
 }
+/* the question shown when Bluetooth finds another place during the message (it asks, never switches silently) */
+.question {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--u) * 44);
+  padding: var(--s-6) var(--s-14);
+  border-radius: 999px;
+  background: var(--amber-bg, #fef3c7);
+  color: var(--ink);
+  font-size: var(--fs-14, 14px);
+  font-weight: 700;
+  line-height: 1.2;
+  list-style: none;
+}
