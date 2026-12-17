@@ -58,6 +58,8 @@ export interface GazeState {
   spot: { x: number; y: number; targetId: string | null; until: number } | null;
   /** how many buttons on the open screen were made easier from earlier visits (adaptive layout) */
   adapted: number;
+  /** the shortcut put on an empty place for this visit (label, where as parts of the screen), or null */
+  shortcut: { label: string; x: number; y: number } | null;
   /** eye pointer: how full the ring is on the button being chosen (0 = none) */
   eyeHold: number;
   /** choose and outline by evidence over time (TileChooser) instead of by the point resting on one button (EyeDwell/HintRule) */
@@ -100,6 +102,7 @@ const initial: GazeState = {
   correct: false,
   spot: null,
   adapted: 0,
+  shortcut: null,
   eyeHold: 0,
   marks: false,
   calibDots: 9,
@@ -128,7 +131,9 @@ class GazeStore {
   /** the newest estimate from another program (run_gaze.py via the server), with the time it arrived */
   remote: { x: number; y: number; at: number; demo: boolean } | null = null;
   /** adaptive layout: what is being added up in this visit, and what was remembered when the app opened (frozen) */
-  attention: AttentionProfile = GAZE ? loadProfile() : { v: 1, screens: {}, sessions: 0 };
+  attention: AttentionProfile = GAZE
+    ? loadProfile()
+    : { v: 1, screens: {}, sessions: 0, cells: {} };
   attentionAtStart: AttentionProfile = structuredClone(this.attention);
   private listeners = new Set<Listener>();
   set(patch: Partial<GazeState>): void {

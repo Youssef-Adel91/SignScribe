@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addDwell,
+  addEmpty,
+  ADAPT,
+  EMPTY,
+  emptyHotspot,
+  emptyProfile,
+  GROW,
+  growScales,
+  parseProfile,
+  placeChip,
+  targetKey,
+} from '../src/gaze/attention';
+
+const A = targetKey({ type: 'A' });
+const B = targetKey({ type: 'B' });
+
+describe('live growth (growScales)', () => {
+  it('nothing grows before there is enough looking on the screen', () => {
+    const p = emptyProfile();
+    addDwell(p, 4, A, 2000);
+    expect(growScales(p, 4).size).toBe(0);
+  });
+  it('a button grows more the longer the eyes rest on it, between the base and the top size', () => {
+    const at = (ms: number) => {
+      const p = emptyProfile();
+      addDwell(p, 4, A, ms);
+      addDwell(p, 4, B, 2500);
+      return growScales(p, 4).get(A)!;
+    };
+    expect(at(1000)).toBeCloseTo(GROW.base, 3);
+    expect(at(6000)).toBeGreaterThan(at(2000));
+    expect(at(60000)).toBeCloseTo(GROW.max, 3);
+    expect(at(6000)).toBeLessThan(GROW.max);
+  });
+  it('up to four buttons grow, small shares do not, and it works on any screen number', () => {
+    const p = emptyProfile();
+    for (const k of ['a', 'b', 'c', 'd', 'e'].map((t) => targetKey({ type: t })))
+      addDwell(p, 9, k, 3000);
+    expect(growScales(p, 9).size).toBe(GROW.maxCount);
+    const q = emptyProfile();
+    addDwell(q, 12, A, 9000);
+    addDwell(q, 12, B, 600);
+    expect([...growScales(q, 12).keys()]).toEqual([A]);
+  });
+});
+
+describe('empty places', () => {
+  it('rest on an empty place is counted per cell and found again as one place with its centre', () => {
+    const p = emptyProfile();
+    for (let i = 0; i < 100; i++)
+      addEmpty(p, 4, 0.8 + 0.01 * Math.sin(i), 0.3 + 0.01 * Math.cos(i), 80);
+    const h = emptyHotspot(p, 4)!;
+    expect(h).not.toBeNull();
+    expect(h.ms).toBeGreaterThanOrEqual(EMPTY.minMs);
+    expect(h.x).toBeCloseTo(0.8, 1);
+    expect(h.y).toBeCloseTo(0.3, 1);
+    expect(h.share).toBeCloseTo(1, 5);
+  });
+  it('too little time, or a small share of the screen time, gives no place', () => {
+    const few = emptyProfile();
+    addEmpty(few, 4, 0.5, 0.5, 3000);
+    expect(emptyHotspot(few, 4)).toBeNull();
+    const small = emptyProfile();
+    addEmpty(small, 4, 0.5, 0.5, 6000);
+    addDwell(small, 4, A, 30000); // the buttons took most of the looking
+    expect(emptyHotspot(small, 4)).toBeNull();
+  });
+  it('looking spread all over the screen gives no place; two places: the bigger one wins', () => {
+    const spread = emptyProfile();
+    for (let c = 0; c < EMPTY.cols; c += 3)
+      for (let r = 0; r < EMPTY.rows; r += 3)
+        addEmpty(spread, 4, (c + 0.5) / EMPTY.cols, (r + 0.5) / EMPTY.rows, 700);
+    expect(emptyHotspot(spread, 4)).toBeNull();
+    const two = emptyProfile();
+    addEmpty(two, 4, 0.2, 0.8, 6000);
+    addEmpty(two, 4, 0.9, 0.1, 9000);
+    const h = emptyHotspot(two, 4)!;
+    expect(h.x).toBeGreaterThan(0.85);
+    expect(h.y).toBeLessThan(0.2);
+  });
+  it('bad numbers and places outside the screen are ignored, screens are separate', () => {
+    const p = emptyProfile();
+    addEmpty(p, 4, Number.NaN, 0.5, 100);
+    addEmpty(p, 4, 0.5, 0.5, -3);
+    addEmpty(p, 4, 1.4, 0.5, 100);
+    expect(p.cells?.['4']).toBeUndefined();
+    addEmpty(p, 4, 0.5, 0.5, 9000);
+    expect(emptyHotspot(p, 10)).toBeNull();
+  });
+  it('a single cell is capped, and the saved profile round-trips with its cells; old profiles without cells still load', () => {
+    const p = emptyProfile();
+    addEmpty(p, 4, 0.5, 0.5, ADAPT.capMs * 3);
+    expect(Object.values(p.cells!['4']!)[0]).toBe(ADAPT.capMs);
+    const back = parseProfile(JSON.parse(JSON.stringify(p)));
+    expect(back.cells).toEqual(p.cells);
+    const old = parseProfile({ v: 1, sessions: 2, screens: { 4: { [A]: 100 } } });
+    expect(old.cells).toEqual({});
+    expect(old.screens['4']![A]).toBe(100);
+    const junk = parseProfile({
+      v: 1,
+      sessions: 0,
+      screens: {},
+      cells: { 4: { '99,99': 100, x: 5, '3,3': 'no', '2,2': 700 } },
+    });
+    expect(junk.cells).toEqual({ '4': { '2,2': 700 } });
+  });
+});
+
+describe('placeChip', () => {
+  const view = { w: 1366, h: 768 };
+  const size = { w: 280, h: 104 };
+  it('puts the chip centred on a free place', () => {
+    const at = placeChip({ x: 1000, y: 400 }, size, view, [])!;
+    expect(at.x + size.w / 2).toBeCloseTo(1000, 0);
+    expect(at.y + size.h / 2).toBeCloseTo(400, 0);
+  });
+  it('stays inside the window even when the place is at the edge', () => {
+    const at = placeChip({ x: 1360, y: 760 }, size, view, [])!;
+    expect(at.x + size.w).toBeLessThanOrEqual(view.w);
+    expect(at.y + size.h).toBeLessThanOrEqual(view.h);
+    expect(at.x).toBeGreaterThanOrEqual(0);
+  });
+  it('never covers a button: it moves to the nearest free place', () => {
+    const button = { x: 880, y: 340, w: 240, h: 120 };
+    const at = placeChip({ x: 1000, y: 400 }, size, view, [button])!;
+    const overlap = !(
+      at.x + size.w <= button.x ||
+      button.x + button.w <= at.x ||
+      at.y + size.h <= button.y ||
+      button.y + button.h <= at.y
+    );
+    expect(overlap).toBe(false);
+    expect(Math.hypot(at.x + size.w / 2 - 1000, at.y + size.h / 2 - 400)).toBeLessThan(700);
+  });
+  it('returns null when the window is full of buttons', () => {
+    expect(
+      placeChip({ x: 600, y: 300 }, size, view, [{ x: 0, y: 0, w: view.w, h: view.h }]),
+    ).toBeNull();
+  });
+});

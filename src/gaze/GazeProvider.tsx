@@ -21,7 +21,7 @@ import {
   predict,
 } from './core';
 import { createFaceTracker, FaceModelMissingError, type FaceTracker } from './faceTracker';
-import { addDwell, saveProfile, targetKey } from './attention';
+import { addDwell, addEmpty, saveProfile, targetKey } from './attention';
 import { hottest, liveHot } from './heat';
 import {
   AwayRule,
@@ -289,6 +289,14 @@ export function GazeProvider() {
             countedVisit = true;
           }
           addDwell(gazeStore.attention, screen, targetKey(hit.event), dt);
+          dirty = true;
+        } else if (point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1) {
+          // resting with no button near: counted per place of the screen (a shortcut can go there next visit)
+          if (!countedVisit) {
+            gazeStore.attention.sessions++;
+            countedVisit = true;
+          }
+          addEmpty(gazeStore.attention, screen, point.x, point.y, dt);
           dirty = true;
         }
       }

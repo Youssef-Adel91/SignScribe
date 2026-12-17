@@ -647,6 +647,173 @@ try {
   );
   await adapt.close();
 
+  // live growth: resting the eyes on a button makes it grow while the app is open (nothing moves around it)
+  const grow = await ctx.newPage();
+  grow.on('pageerror', (e) => errors.push(String(e)));
+  await grow.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await grow.evaluate(() => {
+    localStorage.removeItem('signscribe.gaze-attention.v1');
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem(
+      'signscribe.settings.v2',
+      JSON.stringify({ ...s, gazeAdapt: true, gazePointer: false }),
+    );
+  });
+  await grow.reload();
+  await grow.waitForSelector('[data-screen="4"]');
+  const target = await grow.evaluate(() => {
+    const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find((l) =>
+      l.textContent.includes('Shop'),
+    );
+    const r = li.getBoundingClientRect();
+    return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+  });
+  await grow.evaluate((q) => {
+    window.__growFeed = setInterval(
+      () => (window.__gaze.remote = { x: q.x, y: q.y, at: performance.now(), demo: true }),
+      40,
+    );
+  }, target);
+  const early = await grow.evaluate(() => {
+    const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find((l) =>
+      l.textContent.includes('Shop'),
+    );
+    return li.dataset.grow ?? null;
+  });
+  await grow.waitForFunction(
+    () => {
+      const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find((l) =>
+        l.textContent.includes('Shop'),
+      );
+      return li?.dataset.grow === 'true';
+    },
+    null,
+    { timeout: 15000 },
+  );
+  const s1 = await grow.evaluate(() => {
+    const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find((l) =>
+      l.textContent.includes('Shop'),
+    );
+    return +li.style.getPropertyValue('--adapt-scale');
+  });
+  await grow.waitForTimeout(6000);
+  const s2 = await grow.evaluate(() => {
+    const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find((l) =>
+      l.textContent.includes('Shop'),
+    );
+    return {
+      scale: +li.style.getPropertyValue('--adapt-scale'),
+      transform: getComputedStyle(li).transform,
+      others: [...document.querySelectorAll('[aria-label="Places"] > li')].filter(
+        (l) => l !== li && l.dataset.grow,
+      ).length,
+    };
+  });
+  check('a button the eyes have not rested on yet is not bigger', early === null);
+  check(
+    'after the eyes rest on it the button grows (no waiting for the next visit)',
+    s1 >= 1.06 && s1 < 1.18,
+    `scale ${s1}`,
+  );
+  check(
+    'and keeps growing the longer they rest, never past the top size, only that button',
+    s2.scale > s1 && s2.scale <= 1.18 && s2.transform !== 'none' && s2.others === 0,
+    JSON.stringify(s2),
+  );
+  check(
+    'the panel says how many buttons are bigger now',
+    /adapt layout: [1-9] buttons? bigger now/.test(
+      (await grow.textContent('[data-testid="gaze-adapt-info"]')) ?? '',
+    ),
+  );
+  await grow.evaluate(() => clearInterval(window.__growFeed));
+  await grow.close();
+
+  // empty places: a part of the screen with no button that took a lot of the looking gets a shortcut on the next visit
+  const sc = await ctx.newPage();
+  sc.on('pageerror', (e) => errors.push(String(e)));
+  await sc.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await sc.evaluate(() => {
+    const k = (place) => JSON.stringify({ type: 'CHOOSE_CONTEXT', place });
+    // the empty corner used above (0.93, 0.93): about 9 s of resting with no button near, against 5 s on buttons
+    const cell = `${Math.floor(0.93 * 16)},${Math.floor(0.93 * 9)}`;
+    localStorage.setItem(
+      'signscribe.gaze-attention.v1',
+      JSON.stringify({
+        v: 1,
+        sessions: 1,
+        screens: { 4: { [k('Home')]: 5000 } },
+        cells: { 4: { [cell]: 9000 } },
+      }),
+    );
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem(
+      'signscribe.settings.v2',
+      JSON.stringify({ ...s, gazeAdapt: true, gazePointer: false }),
+    );
+  });
+  await sc.reload();
+  await sc.waitForSelector('[data-screen="4"]');
+  const chipThere = await sc
+    .waitForSelector('[data-testid="gaze-shortcut"]', { timeout: 6000 })
+    .then(() => true)
+    .catch(() => false);
+  check('on the next visit a shortcut appears where the eyes rested on an empty place', chipThere);
+  const geo = await sc.evaluate(() => {
+    const c = document.querySelector('[data-testid="gaze-shortcut"]');
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    const hit = [...document.querySelectorAll('[data-dwell]:not([data-shortcut])')].some((b) => {
+      const q = b.getBoundingClientRect();
+      return !(r.right <= q.left || q.right <= r.left || r.bottom <= q.top || q.bottom <= r.top);
+    });
+    return {
+      text: c.textContent,
+      cx: (r.left + r.width / 2) / innerWidth,
+      cy: (r.top + r.height / 2) / innerHeight,
+      covers: hit,
+      inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+      height: r.height,
+    };
+  });
+  check(
+    'it shows the action looked at most (Home), is inside the window, covers no button and is big enough to hit',
+    geo !== null && /Home/.test(geo.text) && geo.inside && !geo.covers && geo.height >= 96,
+    JSON.stringify(geo),
+  );
+  check(
+    'it sits near the empty place (right-bottom part of the screen)',
+    geo !== null && geo.cx > 0.6 && geo.cy > 0.5,
+    JSON.stringify(geo),
+  );
+  check(
+    'the note says a shortcut was added, and the panel names it',
+    /shortcut was added where your eyes rest most/.test(
+      (await sc.textContent('[data-testid="gaze-adapt-note"]')) ?? '',
+    ) && /shortcut "Home"/.test((await sc.textContent('[data-testid="gaze-adapt-info"]')) ?? ''),
+  );
+  const cb = await sc.evaluate(() => {
+    const r = document.querySelector('[data-testid="gaze-shortcut"]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  });
+  await sc.evaluate(
+    ({ x, y }) => window.__signscribe.play([window.__signscribe.pointAt(x, y)], 2500),
+    cb,
+  );
+  const chose = await sc
+    .waitForFunction(
+      () =>
+        [...document.querySelectorAll('[aria-label="Places"] > li')].some(
+          (l) => l.textContent.includes('Home') && /selected/.test(l.textContent),
+        ),
+      null,
+      { timeout: 6000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  check('pointing and holding on the shortcut does what the button does (chooses Home)', chose);
+  await sc.close();
+
   // without ?gaze=1 nothing of this exists
   const plain = await ctx.newPage();
   await plain.goto(`${base}?dev=1&vision=mock#14`);

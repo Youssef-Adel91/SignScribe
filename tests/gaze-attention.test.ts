@@ -54,15 +54,19 @@ describe('adaptive layout: what was looked at', () => {
     p.sessions = 2;
     saveProfile(p);
     const raw = JSON.parse(localStorage.getItem(ATTENTION_KEY)!);
-    expect(raw).toEqual({ v: 1, screens: { '4': { [A]: 6000 } }, sessions: 2 });
+    // only milliseconds per button and per coarse cell of the screen: never gaze points
+    expect(raw).toEqual({ v: 1, screens: { '4': { [A]: 6000 } }, sessions: 2, cells: {} });
     expect(loadProfile()).toEqual(p);
     localStorage.setItem(ATTENTION_KEY, '{oops');
     expect(loadProfile()).toEqual(emptyProfile());
     expect(parseProfile({ v: 2, screens: {} })).toEqual(emptyProfile());
-    expect(parseProfile({ v: 1, screens: { x: { a: 1 }, '4': { a: 'many', b: 50 } }, sessions: -3 })).toEqual({
+    expect(
+      parseProfile({ v: 1, screens: { x: { a: 1 }, '4': { a: 'many', b: 50 } }, sessions: -3 }),
+    ).toEqual({
       v: 1,
       screens: { '4': { b: 50 } },
       sessions: 0,
+      cells: {},
     });
     forgetProfile();
     expect(localStorage.getItem(ATTENTION_KEY)).toBeNull();
@@ -72,7 +76,10 @@ describe('adaptive layout: what was looked at', () => {
 describe('live highlight', () => {
   it('hottest() finds the cluster, not the middle of all points', () => {
     const pts = [
-      ...Array.from({ length: 60 }, (_, i) => ({ x: 0.8 + (i % 5) * 0.004, y: 0.2 + (i % 3) * 0.004 })),
+      ...Array.from({ length: 60 }, (_, i) => ({
+        x: 0.8 + (i % 5) * 0.004,
+        y: 0.2 + (i % 3) * 0.004,
+      })),
       ...Array.from({ length: 20 }, (_, i) => ({ x: (i * 0.37) % 1, y: (i * 0.61) % 1 })),
     ];
     const h = hottest(pts)!;

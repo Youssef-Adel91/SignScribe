@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Ev } from '../state/machine';
 import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
-import { setAdaptMarks, useDwellTarget } from '../vision/targets';
-import { emptyProfile, forgetProfile, topTargets } from './attention';
+import {
+  getTargets,
+  setAdaptMarks,
+  targetTitle,
+  useDwellTarget,
+} from '../vision/targets';
+import {
+  emptyProfile,
+  emptyHotspot,
+  forgetProfile,
+  growScales,
+  placeChip,
+  targetKey,
+  topTargets,
+} from './attention';
 import { calibCsv, cancelRun, geometry, safePerson, startRun, trialsCsv } from './session';
 import { CALIB_SIZES } from './core';
 import { density, toImageData } from './heat';
@@ -537,11 +551,17 @@ export function GazeAdapt() {
     if (!gazeAdapt) {
       setAdaptMarks([]);
       if (gazeStore.state.adapted) gazeStore.set({ adapted: 0 });
+      if (gazeStore.state.shortcut) gazeStore.set({ shortcut: null });
       return;
     }
     // buttons appear a moment after the screen: mark them as they register
     const apply = () => {
-      const n = setAdaptMarks(topTargets(gazeStore.attentionAtStart, screen));
+      // the order and ring come from EARLIER visits (frozen at start, nothing is reordered while it is used); the size also
+      // grows live with the resting time added up so far on this screen
+      const n = setAdaptMarks(
+        topTargets(gazeStore.attentionAtStart, screen),
+        growScales(gazeStore.attention, screen),
+      );
       if (gazeStore.state.adapted !== n) gazeStore.set({ adapted: n });
     };
     apply();
@@ -552,11 +572,129 @@ export function GazeAdapt() {
   return null;
 }
 
+const CHIP_W = 280;
+const CHIP_H = 104;
+
+/**
+ * Adaptive layout, empty places: when the eyes rested a lot on a part of this screen where there is no button (frozen from the
+ * earlier visits), the button looked at most on this screen is also shown there as a big shortcut. It is a normal point-and-hold
+ * target with the same action. The note (AdaptNote) says why it is there and is the way back.
+ */
+export function GazeShortcut() {
+  const { gazeAdapt } = useCtx();
+  const screen = useScreenNumber();
+  const [chip, setChip] = useState<{
+    x: number;
+    y: number;
+    label: string;
+    event: Ev;
+  } | null>(null);
+  useEffect(() => {
+    setChip(null);
+    if (!gazeAdapt) return;
+    let done = false;
+    const find = () => {
+      if (done) return;
+      const hot = emptyHotspot(gazeStore.attentionAtStart, screen);
+      if (!hot) return;
+      const looked = gazeStore.attentionAtStart.screens[String(screen)] ?? {};
+      const targets = getTargets().filter(
+        (g) => g.event.type !== 'GAZE_ADAPT_OFF' && (looked[targetKey(g.event)] ?? 0) > 0,
+      );
+      if (targets.length === 0) return;
+      const best = targets.sort(
+        (a, b) => (looked[targetKey(b.event)] ?? 0) - (looked[targetKey(a.event)] ?? 0),
+      )[0]!;
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const note = { x: W - 16 - Math.min(420, 0.6 * W), y: 76, w: Math.min(420, 0.6 * W), h: 80 };
+      const at = placeChip(
+        { x: hot.x * W, y: hot.y * H },
+        { w: CHIP_W, h: CHIP_H },
+        { w: W, h: H },
+        [...getTargets().map((g) => g.rect), note],
+      );
+      if (!at) return;
+      done = true; // placed once for this visit of the screen: it does not wander
+      setChip({ x: at.x, y: at.y, label: targetTitle(best.id), event: best.event });
+    };
+    find();
+    const id = window.setInterval(find, 500);
+    return () => {
+      done = true;
+      window.clearInterval(id);
+    };
+  }, [gazeAdapt, screen]);
+  useEffect(() => {
+    const want = chip
+      ? {
+          label: chip.label,
+          x: (chip.x + CHIP_W / 2) / window.innerWidth,
+          y: (chip.y + CHIP_H / 2) / window.innerHeight,
+        }
+      : null;
+    if (JSON.stringify(gazeStore.state.shortcut) !== JSON.stringify(want))
+      gazeStore.set({ shortcut: want });
+  }, [chip]);
+  useEffect(() => () => void gazeStore.set({ shortcut: null }), []);
+  if (!chip) return null;
+  return <ShortcutChip key={`${screen}-${JSON.stringify(chip.event)}`} {...chip} />;
+}
+
+function ShortcutChip({ x, y, label, event }: { x: number; y: number; label: string; event: Ev }) {
+  const ref = useDwellTarget(event);
+  return (
+    <div
+      ref={(el) => {
+        ref(el);
+        if (el) el.dataset.shortcut = 'true';
+      }}
+      data-testid="gaze-shortcut"
+      style={{
+        position: 'fixed',
+        left: x,
+        top: y,
+        width: CHIP_W,
+        height: CHIP_H,
+        boxSizing: 'border-box',
+        zIndex: 870,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+        background: 'var(--surface, #fff)',
+        color: 'var(--ink, #111)',
+        border: '4px solid var(--teal, #0d9488)',
+        borderRadius: 24,
+        boxShadow: '0 8px 28px rgba(15, 23, 42, 0.22)',
+        animation: 'shortcut-in 0.5s ease-out, shortcut-ring 1.4s ease-out 0.5s 2',
+        textAlign: 'center',
+        padding: '8px 14px',
+      }}
+    >
+      <span
+        style={{
+          font: '700 13px/1 system-ui, sans-serif',
+          letterSpacing: 1.2,
+          color: 'var(--teal-dark, #0f766e)',
+        }}
+      >
+        SHORTCUT HERE
+      </span>
+      <span style={{ font: '700 28px/1.1 system-ui, sans-serif', overflowWrap: 'anywhere' }}>
+        {label}
+      </span>
+    </div>
+  );
+}
+
 /** Says that the screen was changed for this person, and is itself the way back (point and hold = switch it off). */
 export function AdaptNote() {
   const n = useGaze((s) => s.adapted);
-  const ref = useDwellTarget(n > 0 ? { type: 'GAZE_ADAPT_OFF' } : null);
-  if (n === 0) return null;
+  const shortcut = useGaze((s) => s.shortcut);
+  const ref = useDwellTarget(n > 0 || shortcut ? { type: 'GAZE_ADAPT_OFF' } : null);
+  if (n === 0 && !shortcut) return null;
   return (
     <div
       ref={ref}
@@ -577,8 +715,10 @@ export function AdaptNote() {
         lineHeight: 1.3,
       }}
     >
-      {n === 1 ? 'One button is' : `${n} buttons are`} bigger because your eyes rested there on your
-      last visits. Point and hold here to switch this off.
+      {n === 0
+        ? 'A shortcut was added where your eyes rest most.'
+        : `${n === 1 ? 'One button is' : `${n} buttons are`} bigger because your eyes rested there.${shortcut ? ' A shortcut was added where your eyes rest most.' : ''}`}{' '}
+      Point and hold here to switch this off.
     </div>
   );
 }
@@ -633,7 +773,7 @@ export function forgetAttention(): void {
   gazeStore.attention = emptyProfile();
   gazeStore.attentionAtStart = emptyProfile();
   setAdaptMarks([]);
-  gazeStore.set({ adapted: 0 });
+  gazeStore.set({ adapted: 0, shortcut: null });
 }
 
 /** The eye dot: where the eyes are estimated to be (setting "Eye dot", on by default once calibrated). With the eye pointer on,
@@ -740,6 +880,12 @@ function EyeToggles() {
         />{' '}
         ask when unsure (big choices; needs the eye pointer)
       </label>
+      <div data-testid="gaze-adapt-info">
+        adapt layout: {s.adapted} buttons bigger now
+        {s.shortcut
+          ? `, shortcut "${s.shortcut.label}" at ${Math.round(s.shortcut.x * 100)}% / ${Math.round(s.shortcut.y * 100)}% of the screen`
+          : ', no shortcut'}
+      </div>
       <div data-testid="gaze-ask-stats">
         asked {s.askStats.opened} times: picked {s.askStats.picked}, timed out {s.askStats.timeout},
         looked away {s.askStats.away}, cancelled {s.askStats.cancel}

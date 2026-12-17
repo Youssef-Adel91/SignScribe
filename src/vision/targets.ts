@@ -73,6 +73,17 @@ export function targetLabel(id: string): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 
+/** only the first line of the words on a registered element (its title, not the small print under it) */
+export function targetTitle(id: string): string {
+  const el = registry.get(id)?.el;
+  if (!el) return '';
+  const first = (el.innerText || el.textContent || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l.length > 0);
+  return (first ?? el.getAttribute('aria-label') ?? '').slice(0, 40);
+}
+
 /** Phase IV live highlight: the button the eyes rested on most lights up for a moment */
 export function setGazeFocus(id: string | null): void {
   for (const [key, { el }] of registry) {
@@ -81,15 +92,34 @@ export function setGazeFocus(id: string | null): void {
   }
 }
 
-/** Phase IV adaptive layout: the buttons (by their action) that are made easier to choose; returns how many were marked */
-export function setAdaptMarks(keys: ReadonlyArray<string>): number {
+/**
+ * Phase IV adaptive layout: `keys` = the buttons (by their action) made easier to choose for this visit (rank = their place in the
+ * list, drives ring and order); `scales` = how much bigger each looked-at button is now (button action -> scale, grows live).
+ * A shortcut chip (data-shortcut) is never marked. Returns how many buttons are marked.
+ */
+export function setAdaptMarks(
+  keys: ReadonlyArray<string>,
+  scales: ReadonlyMap<string, number> = new Map(),
+): number {
   let n = 0;
   for (const { el, event } of registry.values()) {
-    const rank = keys.indexOf(JSON.stringify(event));
+    if (el.dataset.shortcut) continue;
+    const key = JSON.stringify(event);
+    const rank = keys.indexOf(key);
+    const scale = scales.get(key) ?? (rank >= 0 ? 1.06 : null);
     if (rank >= 0) {
       if (el.dataset.adapt !== String(rank + 1)) el.dataset.adapt = String(rank + 1);
-      n++;
     } else if (el.dataset.adapt) delete el.dataset.adapt;
+    if (scale !== null) {
+      if (el.dataset.grow !== 'true') el.dataset.grow = 'true';
+      const v = String(scale);
+      if (el.style.getPropertyValue('--adapt-scale') !== v)
+        el.style.setProperty('--adapt-scale', v);
+      n++;
+    } else if (el.dataset.grow) {
+      delete el.dataset.grow;
+      el.style.removeProperty('--adapt-scale');
+    }
   }
   return n;
 }

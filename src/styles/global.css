@@ -101,11 +101,38 @@ h3 {
 /* Phase IV, adaptive layout ("Adapt layout", from earlier visits): the buttons the eyes rested on most are bigger and stronger,
    so they are easier to point at (a bigger target is quicker to hit). transform does not move anything around it; only lists
    marked data-adapt-list (places, picture cards: sets without an order) also put them first. */
-[data-dwell][data-adapt] {
-  transform: scale(1.06);
+[data-dwell][data-adapt],
+[data-dwell][data-grow] {
+  transform: scale(var(--adapt-scale, 1.06));
   box-shadow: 0 0 0 3px var(--teal);
   position: relative;
   z-index: 1;
+  transition:
+    transform 0.5s ease,
+    box-shadow 0.5s ease;
+}
+/* the shortcut that appears on an empty place the eyes rested on (GazeShortcut) */
+@keyframes shortcut-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes shortcut-ring {
+  0% {
+    box-shadow:
+      0 8px 28px rgba(15, 23, 42, 0.22),
+      0 0 0 0 rgba(13, 148, 136, 0.55);
+  }
+  100% {
+    box-shadow:
+      0 8px 28px rgba(15, 23, 42, 0.22),
+      0 0 0 22px rgba(13, 148, 136, 0);
+  }
 }
 [data-adapt-list] > [data-adapt='1'] {
   order: -2;
@@ -114,6 +141,13 @@ h3 {
   order: -1;
 }
 @media (prefers-reduced-motion: reduce) {
+  [data-dwell][data-adapt],
+  [data-dwell][data-grow] {
+    transition: none;
+  }
+  [data-shortcut] {
+    animation: none !important;
+  }
   [data-dwell][data-gaze-focus='true'] {
     animation: none;
   }
