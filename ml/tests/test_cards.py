@@ -217,3 +217,38 @@ def test_val_report_table():
     assert f"| {CLASSES[1]} | 30 | 0.800 | 0.600 | 0.700 | 0.500 | WEAK |" in md
     assert m["weak"][0] == CLASSES[1] and CLASSES[2] in m["weak"]  # no val boxes counted as weak
     assert m["kind"] == "validation photos, not live"
+
+
+def test_prepare_from_one_roboflow_style_export(tmp_path):
+    exp = tmp_path / "export"
+    alphabetical = sorted(CLASSES)
+    (exp).mkdir()
+    (exp / "data.yaml").write_text("train: ../train/images\nnc: %d\nnames: [%s]\n" % (len(CLASSES), ", ".join(f"'{n}'" for n in alphabetical)))
+    k = 0
+    for split in ("train", "valid", "test"):
+        (exp / split / "images").mkdir(parents=True)
+        (exp / split / "labels").mkdir(parents=True)
+    for s in range(1, 5):
+        for name in CLASSES:
+            split = ("train", "valid", "test")[k % 3]  # the tool's own split is ignored
+            k += 1
+            stem = f"s0{s}_IMG_{k:04d}_jpg.rf.abc{k}"
+            (exp / split / "images" / f"{stem}.jpg").write_bytes(b"x")
+            (exp / split / "labels" / f"{stem}.txt").write_text(f"{alphabetical.index(name)} 0.5 0.5 0.2 0.2\n")
+    notes = tmp_path / "notes.txt"
+    notes.write_text("s01: kitchen, lamp, 1 m\ns02: lab, window\n")
+    out = tmp_path / "ds"
+    r = run("prepare_dataset.py", "--export", str(exp), "--notes", str(notes), "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    split = json.loads((out / "split.json").read_text())
+    assert sorted(split["train_sessions"] + split["val_sessions"]) == ["s01", "s02", "s03", "s04"]
+    assert "kitchen, lamp, 1 m" in (out / "DATASET.md").read_text()
+    for f in (out / "labels").rglob("*.txt"):
+        cid = int(f.read_text().split()[0])
+        assert 0 <= cid < len(CLASSES)
+    assert split["boxes"]["train"][CLASSES[0]] + split["boxes"]["val"][CLASSES[0]] == 4
+    # a picture without the session prefix is refused, never guessed
+    (exp / "train" / "images" / "IMG_9999.jpg").write_bytes(b"x")
+    (exp / "train" / "labels" / "IMG_9999.txt").write_text("")
+    r = run("prepare_dataset.py", "--export", str(exp), "--out", str(tmp_path / "ds2"))
+    assert r.returncode == 1 and "must start with its session" in r.stderr

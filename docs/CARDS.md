@@ -39,6 +39,9 @@ The photos, labels, runs and weights never go into git (`.gitignore` and the pre
    (room, light, distance, who held the cards: a code, not a name). Photos with faces stay on the team drive only.
 3. **Label** with YOLO boxes (Roboflow: one project, classes named exactly like the list above; export each session as
    "YOLOv8"/"YOLO11" format, which includes `data.yaml`; or Lab 8's flow). A picture with no card gets an empty `.txt`.
+   With **one** Roboflow project for all sessions, start every photo's file name with its session (`s01_IMG_0001.jpg`)
+   before uploading, and use `--export <the unzipped export> --notes session-notes.txt` in step 4 instead of `--sessions`
+   (Roboflow's own train/valid/test split is ignored; turn off its augmentations and resizing when you generate the version).
 4. **Build the training folder:** `python ml/cards/prepare_dataset.py --sessions cards-photos --out cards-dataset`
    (`--val s03-...,s07-...` to choose the validation sessions yourself). It maps the labelling tool's class ids onto the
    contexts.json order **by name** (the classic silent bug), checks every label, splits **by session** and writes
@@ -55,7 +58,9 @@ The photos, labels, runs and weights never go into git (`.gitignore` and the pre
    allowed in git by `.gitignore`, but the model was trained on photos of people's hands (and maybe faces): the team
    decides (overview, "Data that must never be committed": a model built on people's data). If not committed, host it on
    the team drive and add a download step to `npm run models`.
-10. **Live check (C-6) and tracking check (C-7)** with the tables below; tune `CARD` / `SORT_DEFAULTS` only with a failing
+10. **Hand the run to Person C's assistant:** put the run folder (everything the notebook saved except `best.pt`) in
+    `cards-run/run-<date>/` inside the repository folder: it is git-ignored and refused by the pre-commit hook.
+11. **Live check (C-6) and tracking check (C-7)** with the tables below; tune `CARD` / `SORT_DEFAULTS` only with a failing
     test first and note every change here.
 
 ### C-6: live detection sheet (real camera, real room)

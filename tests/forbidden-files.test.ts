@@ -34,8 +34,9 @@ describe('picture-card data (Phase IV, Person C)', () => {
         'ml/cards/runs/detect/train/weights/best.pt',
         'runs/detect/train/results.csv',
         'yolov8n.pt',
+        'cards-run/run-20261220/VALIDATION.md',
       ]),
-    ).toHaveLength(7);
+    ).toHaveLength(8);
   });
   it('lets the card code, the docs and the exported ONNX through', () => {
     expect(

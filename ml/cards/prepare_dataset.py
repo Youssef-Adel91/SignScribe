@@ -12,6 +12,13 @@ One session = one sitting: one room, one light, one person holding the cards, on
     python ml/cards/prepare_dataset.py --sessions cards-photos --out cards-dataset
     python ml/cards/prepare_dataset.py --sessions cards-photos --out cards-dataset --val s03-kitchen-night,s07-office
 
+Or ONE export of a labelling tool (e.g. a Roboflow "YOLOv8"/"YOLO11" export with train/ valid/ test/ and data.yaml)
+where every picture's file name STARTS with its session: s01_IMG_0001.jpg, s02_IMG_0456.jpg ... The tool's own split is
+ignored; the session comes from the name (s + digits at the start). Optional notes, one line per session ("s01: kitchen,
+lamp, 1 m") in a text file:
+
+    python ml/cards/prepare_dataset.py --export roboflow-export --notes session-notes.txt --out cards-dataset
+
 What it does, in order (it stops on any error, it never guesses):
 1. Reads every session. If a session has a data.yaml (Roboflow writes one), its class NAMES are mapped onto the order of
    src/data/contexts.json: labelling tools number classes their own way (often alphabetically), and a silent mismatch is
@@ -99,55 +106,102 @@ def session_files(folder: Path) -> list:
     return out
 
 
+def build_remap(tool_names, names, where: str, assume_ids: bool, problems: list):
+    """tool id -> contexts.json id, from the tool's class names; None when the ids are taken as they are."""
+    if tool_names is None:
+        if not assume_ids:
+            problems.append(
+                f"{where}: no data.yaml, so the class ids cannot be checked against contexts.json. "
+                "Export with its data.yaml, or pass --assume-contexts-ids if you labelled with the contexts.json ids"
+            )
+        return None
+    want = {norm(n): i for i, n in enumerate(names)}
+    remap = {}
+    for i, n in enumerate(tool_names):
+        if norm(n) not in want:
+            problems.append(f"{where}: class '{n}' in data.yaml is not one of the {len(names)} card classes ({', '.join(names)})")
+        else:
+            remap[i] = want[norm(n)]
+    return remap
+
+
+def parse_label(lab: Path, remap, names: list, where: str, problems: list) -> list:
+    boxes = []
+    for n, line in enumerate(lab.read_text(encoding="utf-8").splitlines(), 1):
+        parts = line.split()
+        if not parts:
+            continue
+        try:
+            cid = int(parts[0])
+            vals = [float(v) for v in parts[1:]]
+        except ValueError:
+            problems.append(f"{where}/{lab.name} line {n}: not '<class> <cx> <cy> <w> <h>'")
+            continue
+        if len(vals) != 4 or not all(0 <= v <= 1 for v in vals):
+            problems.append(f"{where}/{lab.name} line {n}: four numbers between 0 and 1 are needed (polygons are not supported)")
+            continue
+        if remap is not None:
+            if cid not in remap:
+                problems.append(f"{where}/{lab.name} line {n}: class {cid} is not in data.yaml")
+                continue
+            cid = remap[cid]
+        elif not 0 <= cid < len(names):
+            problems.append(f"{where}/{lab.name} line {n}: class {cid} does not exist (0..{len(names) - 1})")
+            continue
+        boxes.append((cid, *vals))
+    return boxes
+
+
 def read_session(folder: Path, names: list, assume_ids: bool):
     """Returns (items, problems, info). items = [(picture, [(class id, cx, cy, w, h), ...])] with contexts.json ids."""
     problems = []
-    tool_names = read_names(folder / "data.yaml")
-    remap = None
-    if tool_names is not None:
-        want = {norm(n): i for i, n in enumerate(names)}
-        remap = {}
-        for i, n in enumerate(tool_names):
-            if norm(n) not in want:
-                problems.append(f"{folder.name}: class '{n}' in data.yaml is not one of the {len(names)} card classes ({', '.join(names)})")
-            else:
-                remap[i] = want[norm(n)]
-    elif not assume_ids:
-        problems.append(
-            f"{folder.name}: no data.yaml, so the class ids cannot be checked against contexts.json. "
-            "Export the session with its data.yaml, or pass --assume-contexts-ids if you labelled with the contexts.json ids"
-        )
+    remap = build_remap(read_names(folder / "data.yaml"), names, folder.name, assume_ids, problems)
     items = []
     for pic, lab in session_files(folder):
         if not lab.is_file():
             problems.append(f"{folder.name}: no label file for {pic.name} (an empty .txt means 'no card in this picture')")
             continue
-        boxes = []
-        for n, line in enumerate(lab.read_text(encoding="utf-8").splitlines(), 1):
-            parts = line.split()
-            if not parts:
-                continue
-            try:
-                cid = int(parts[0])
-                vals = [float(v) for v in parts[1:]]
-            except ValueError:
-                problems.append(f"{folder.name}/{lab.name} line {n}: not '<class> <cx> <cy> <w> <h>'")
-                continue
-            if len(vals) != 4 or not all(0 <= v <= 1 for v in vals):
-                problems.append(f"{folder.name}/{lab.name} line {n}: four numbers between 0 and 1 are needed (polygons are not supported)")
-                continue
-            if remap is not None:
-                if cid not in remap:
-                    problems.append(f"{folder.name}/{lab.name} line {n}: class {cid} is not in this session's data.yaml")
-                    continue
-                cid = remap[cid]
-            elif not 0 <= cid < len(names):
-                problems.append(f"{folder.name}/{lab.name} line {n}: class {cid} does not exist (0..{len(names) - 1})")
-                continue
-            boxes.append((cid, *vals))
-        items.append((pic, boxes))
+        items.append((pic, parse_label(lab, remap, names, folder.name, problems)))
     notes = (folder / "notes.txt").read_text(encoding="utf-8").strip().splitlines()[0] if (folder / "notes.txt").is_file() else ""
     return items, problems, {"remapped": remap is not None, "notes": notes}
+
+
+SESSION_PREFIX = re.compile(r"^(s\d+)(?=[_\-. ])", re.I)
+
+
+def read_notes(path) -> dict:
+    out = {}
+    if path and Path(path).is_file():
+        for line in Path(path).read_text(encoding="utf-8").splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                out[k.strip().lower()] = v.strip()
+    return out
+
+
+def read_export(root: Path, names: list, assume_ids: bool, notes: dict):
+    """One labelling-tool export: pictures anywhere below root (images/ next to labels/, or flat), session from the name."""
+    problems = []
+    yaml_path = next(iter(sorted(root.glob("data.yaml"))), None) or next(iter(sorted(root.rglob("data.yaml"))), None)
+    remap = build_remap(read_names(yaml_path) if yaml_path else None, names, root.name, assume_ids, problems)
+    sessions: dict = {}
+    pics = sorted(p for p in root.rglob("*") if p.suffix.lower() in IMG and p.is_file())
+    for pic in pics:
+        m = SESSION_PREFIX.match(pic.name)
+        if not m:
+            problems.append(f"{pic.relative_to(root)}: the file name must start with its session, e.g. s01_{pic.name}")
+            continue
+        sid = m.group(1).lower()
+        lab = pic.parent.parent / "labels" / (pic.stem + ".txt") if pic.parent.name == "images" else pic.with_suffix(".txt")
+        if not lab.is_file():
+            problems.append(f"{pic.relative_to(root)}: no label file (an empty .txt means 'no card in this picture')")
+            continue
+        boxes = parse_label(lab, remap, names, sid, problems)
+        sessions.setdefault(sid, {"items": [], "info": {"remapped": remap is not None, "notes": notes.get(sid, "")}})
+        sessions[sid]["items"].append((pic, boxes))
+    if not pics:
+        problems.append(f"no pictures below {root}")
+    return sessions, problems
 
 
 def count(items, names) -> Counter:
@@ -264,7 +318,10 @@ def report(sessions: dict, info: dict, names: list, min_per_class: int) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--sessions", required=True, type=Path, help="folder with one sub-folder per photo session")
+    src = ap.add_mutually_exclusive_group(required=True)
+    src.add_argument("--sessions", type=Path, help="folder with one sub-folder per photo session")
+    src.add_argument("--export", type=Path, help="one labelling-tool export; file names start with the session (s01_...)")
+    ap.add_argument("--notes", type=Path, help="with --export: a text file with lines 's01: room, light, distance'")
     ap.add_argument("--out", required=True, type=Path, help="where the YOLO folder is written (must be empty or new)")
     ap.add_argument("--val", default="", help="comma-separated session folder names for validation (default: chosen automatically)")
     ap.add_argument("--val-share", type=float, default=0.2, help="share of pictures for validation when chosen automatically")
@@ -272,21 +329,25 @@ def main(argv=None) -> int:
     ap.add_argument("--assume-contexts-ids", action="store_true", help="sessions without data.yaml use the contexts.json ids")
     a = ap.parse_args(argv)
     names = classes()
-    if not a.sessions.is_dir():
-        print(f"error: {a.sessions} is not a folder", file=sys.stderr)
+    source = a.sessions or a.export
+    if not source.is_dir():
+        print(f"error: {source} is not a folder", file=sys.stderr)
         return 2
     if a.out.exists() and any(a.out.iterdir()):
         print(f"error: {a.out} is not empty; choose a new folder (nothing is overwritten)", file=sys.stderr)
         return 2
-    folders = sorted(p for p in a.sessions.iterdir() if p.is_dir() and not p.name.startswith("."))
-    if not folders:
-        print(f"error: no session folders in {a.sessions}", file=sys.stderr)
-        return 2
     sessions, problems = {}, []
-    for f in folders:
-        items, prob, info = read_session(f, names, a.assume_contexts_ids)
-        problems += prob
-        sessions[f.name] = {"items": items, "info": info}
+    if a.export:
+        sessions, problems = read_export(a.export, names, a.assume_contexts_ids, read_notes(a.notes))
+    else:
+        folders = sorted(p for p in a.sessions.iterdir() if p.is_dir() and not p.name.startswith("."))
+        if not folders:
+            print(f"error: no session folders in {a.sessions}", file=sys.stderr)
+            return 2
+        for f in folders:
+            items, prob, info = read_session(f, names, a.assume_contexts_ids)
+            problems += prob
+            sessions[f.name] = {"items": items, "info": info}
     if problems:
         print("\n".join(f"error: {p}" for p in problems[:40]), file=sys.stderr)
         if len(problems) > 40:

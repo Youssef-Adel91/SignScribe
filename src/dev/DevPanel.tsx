@@ -76,6 +76,8 @@ export function DevPanel({ goTo }: { goTo: (screen: number) => void }) {
         {b('Text extra large', { type: 'CHOOSE_TEXT_SIZE', textSize: 'xlarge' })}
         {b('Contrast standard', { type: 'CHOOSE_CONTRAST', contrast: 'standard' })}
         {b('Contrast high', { type: 'CHOOSE_CONTRAST', contrast: 'high' })}
+        {b('Camera sharing on (screen 14)', { type: 'CHOOSE_FRAME_SHARING', on: true })}
+        {b('Camera sharing off', { type: 'CHOOSE_FRAME_SHARING', on: false })}
         {b('Hold auto', { type: 'CHOOSE_DWELL', dwell: 'auto' })}
         {b('Hold slow', { type: 'CHOOSE_DWELL', dwell: 'slow' })}
         {b('Hold fast', { type: 'CHOOSE_DWELL', dwell: 'fast' })}
