@@ -401,3 +401,8 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 
 - **verified here** — generated frames and socket tests in `tests/frame-bridge.test.ts`, `tests/frame-settings.test.ts` and `tools/common/test_frame_source.py` cover subscription, validation, privacy boundaries, opt-in, reset and reading JPEGs in Python.
 - **needs my camera** — verify hand tracking and Python consumers together on the demo laptop.
+
+## Phase IV person D
+
+- **verified here** — `tests/face-protocol.test.ts` checks strict face and expression messages, TCP to WebSocket delivery to one tab, separation from Bluetooth and absence of logged labels using synthetic inputs.
+- **needs my camera** — real identification, expressions and user interaction during spelling.

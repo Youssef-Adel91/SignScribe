@@ -81,3 +81,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
 ## Shared camera for Python tools
 
 Choose **Camera tools** in comfort settings to opt into [local frame sharing](docs/FRAME_BRIDGE.md). The browser keeps the webcam. Local Python tools can use `from tools.common.frame_source import frames` without opening it again. Sharing starts off and is disabled during studies and collection.
+
+## Phase IV face results
+
+The [local server](server/README.md#private-face-results-phase-iv-person-d) accepts session-scoped face ID suggestions and expression estimates over TCP. The Bluetooth scanner continues to supply place and device context independently.

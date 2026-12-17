@@ -183,7 +183,8 @@ export async function start(
           void handleMessage(line, service, limiter, Date.now(), {
             presence,
             letters,
-            subscribe: loopback ? () => bridge.subscribe(socket) : undefined,
+            subscribe: loopback ? (face) => bridge.subscribe(socket, face) : undefined,
+            face: loopback ? (msg) => bridge.reply(msg) : undefined,
           }).then((out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'));
       }
     });

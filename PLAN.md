@@ -141,3 +141,7 @@ Screen 03 gets a third question, "Your profile": male = blue and green pages, fe
 ## Phase IV shared camera
 
 Use one opt-in browser stream for Python subscribers. The local socket and `tools/common/frame_source.py` are documented in [FRAME_BRIDGE.md](docs/FRAME_BRIDGE.md). Check throughput with the actual camera and all consumers before the demo.
+
+## Phase IV face identification and adaptive spelling (D)
+
+Keep face ID suggestions separate from Bluetooth context. Route short validated results only to the consenting tab, then connect local enrollment, opt-in monitoring and reversible spelling assistance. Keep face templates out of Git.

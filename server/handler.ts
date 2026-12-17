@@ -1,4 +1,4 @@
-import { parseRequest, type ServerMessage } from '../src/nlp/protocol.ts';
+import { parseRequest, type FaceRequest, type ServerMessage } from '../src/nlp/protocol.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
@@ -44,7 +44,12 @@ export async function handleMessage(
   service: SentenceService,
   limiter: Limiter,
   now = Date.now(),
-  extras: { presence?: PresenceStore; letters?: LetterRelay; subscribe?: () => void } = {},
+  extras: {
+    presence?: PresenceStore;
+    letters?: LetterRelay;
+    subscribe?: (face: boolean) => void;
+    face?: (msg: FaceRequest) => boolean;
+  } = {},
 ): Promise<ServerMessage> {
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
@@ -64,7 +69,7 @@ export async function handleMessage(
   if (msg.type === 'subscribe') {
     if (!extras.subscribe)
       return { id, ok: false, error: 'bad_request', message: 'local TCP subscription required' };
-    extras.subscribe();
+    extras.subscribe(msg.consumer === 'face');
     return { id, ok: true, type: 'subscribe' };
   }
   if (msg.type === 'ping') return { id: msg.id, ok: true, type: 'pong' };
@@ -79,6 +84,15 @@ export async function handleMessage(
         message: 'too many letters, slow down',
       };
     return { id: msg.id, ok: true, type: 'letter' };
+  }
+  if (
+    msg.type === 'emotion' ||
+    msg.type === 'faceStatus' ||
+    (msg.type === 'presence' && msg.source === 'face')
+  ) {
+    if (!extras.face?.(msg))
+      return { id, ok: false, error: 'bad_request', message: 'face session unavailable' };
+    return { id, ok: true, type: msg.type };
   }
   if (msg.type === 'presence') {
     if (!extras.presence)
