@@ -153,3 +153,42 @@ def test_nothing_is_written_to_disk(tiny_video, tmp_path):
     before = set(os.listdir(tmp_path))
     list(frames(tiny_video))
     assert set(os.listdir(tmp_path)) == before
+
+
+# ---- card_track.py (the file the card-tracks dev panel saves, for Person E)
+from card_track import check_card_track, load_card_track, to_dollar_points  # noqa: E402
+
+TRACK = {
+    "format": "signscribe-card-track",
+    "version": 1,
+    "trackId": 3,
+    "classId": 0,
+    "word": "Doctor",
+    "recordedAt": "2026-12-17T10:00:00.000Z",
+    "label": "swipe",
+    "gaps": 0,
+    "points": [{"t": 0, "x": 0.2, "y": 0.5, "w": 0.2, "h": 0.3}, {"t": 100, "x": 0.3, "y": 0.4, "w": 0.2, "h": 0.3}],
+}
+
+
+def test_card_track_loads_and_gives_dollar_points(tmp_path):
+    p = tmp_path / "t.json"
+    p.write_text(json.dumps(TRACK))
+    tr = load_card_track(p)
+    assert to_dollar_points(tr) == [(0.2, 0.5, 1), (0.3, 0.4, 1)]
+    assert to_dollar_points(tr, flip_y=True)[0] == (0.2, 0.5, 1)
+    assert to_dollar_points(tr, flip_y=True)[1][1] == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize(
+    "over",
+    [{"format": "x"}, {"points": []}, {"points": [{"t": 0, "x": 2, "y": 0, "w": 0, "h": 0}]},
+     {"points": [{"t": 5, "x": 0, "y": 0, "w": 0, "h": 0}, {"t": 1, "x": 0, "y": 0, "w": 0, "h": 0}]}],
+)
+def test_card_track_refuses_bad_files(over, tmp_path):
+    bad = {**TRACK, **over}
+    assert check_card_track(bad)
+    p = tmp_path / "b.json"
+    p.write_text(json.dumps(bad))
+    with pytest.raises(ValueError):
+        load_card_track(p)

@@ -4,6 +4,7 @@ import { MachineProvider, useSend } from '../state/MachineProvider';
 import { PATH_TO_SCREEN } from '../state/paths';
 import { DevPanel } from '../dev/DevPanel';
 import { VisionDebug } from '../dev/VisionDebug';
+import { CardTracksDebug } from '../dev/CardTracksDebug';
 import { ContextBridge } from '../nlp/ContextBridge';
 import { RemoteLetterCard } from '../nlp/RemoteLetterCard';
 import { SentenceBridge } from '../nlp/SentenceBridge';
@@ -90,6 +91,7 @@ function Body() {
         <CardNotice />
         {DEV && <DevPanel goTo={(screen) => setBoot((b) => ({ key: b.key + 1, screen }))} />}
         {DEV && <VisionDebug />}
+        {DEV && <CardTracksDebug />}
         {LETTER_DEBUG && <LetterDebug />}
       </MachineProvider>
     </>
