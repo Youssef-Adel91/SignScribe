@@ -44,7 +44,7 @@ export async function handleMessage(
   service: SentenceService,
   limiter: Limiter,
   now = Date.now(),
-  extras: { presence?: PresenceStore; letters?: LetterRelay } = {},
+  extras: { presence?: PresenceStore; letters?: LetterRelay; subscribe?: () => void } = {},
 ): Promise<ServerMessage> {
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
@@ -61,6 +61,12 @@ export async function handleMessage(
     };
   }
   const msg = parsed.msg;
+  if (msg.type === 'subscribe') {
+    if (!extras.subscribe)
+      return { id, ok: false, error: 'bad_request', message: 'local TCP subscription required' };
+    extras.subscribe();
+    return { id, ok: true, type: 'subscribe' };
+  }
   if (msg.type === 'ping') return { id: msg.id, ok: true, type: 'pong' };
   if (msg.type === 'letter') {
     if (!extras.letters)

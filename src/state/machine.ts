@@ -69,7 +69,13 @@ export interface Detected {
 export const detectedKey = (d: Pick<Detected, 'userId' | 'place'>): string =>
   `${d.userId ?? '-'}|${d.place ?? '-'}`;
 
+export type ShareStatus = 'connecting' | 'live' | 'offline' | 'waiting' | 'noCamera';
+
 export interface Ctx extends Settings {
+  /** Local session only, never persisted in settings or a person's profile. */
+  cameraPanel: boolean;
+  sharing: boolean;
+  shareStatus: ShareStatus;
   place: Place;
   method: Method;
   /** letters of the word being spelt */
@@ -101,6 +107,10 @@ export interface Ctx extends Settings {
 }
 
 export type Ev =
+  | { type: 'CAMERA_PANEL' }
+  | { type: 'START_SHARING' }
+  | { type: 'STOP_SHARING' }
+  | { type: 'SHARE_STATUS'; status: ShareStatus }
   | { type: 'WAKE' }
   | { type: 'CHECKS_PASSED' }
   | { type: 'CHOOSE_HAND'; hand: Hand }
@@ -235,6 +245,14 @@ export const signScribeMachine = setup({
     oneWordLeft: ({ context }) => context.words.length <= 1,
   },
   actions: {
+    toggleCameraPanel: assign({ cameraPanel: ({ context }) => !context.cameraPanel }),
+    startSharing: assign(({ context }) =>
+      context.cameraPanel ? { sharing: true, shareStatus: 'connecting' as const } : {},
+    ),
+    stopSharing: assign({ sharing: false, shareStatus: 'connecting' as const }),
+    reportSharing: assign(({ context, event }) =>
+      context.sharing && event.type === 'SHARE_STATUS' ? { shareStatus: event.status } : {},
+    ),
     setHand: assign(({ event }) => (event.type === 'CHOOSE_HAND' ? { hand: event.hand } : {})),
     setAlphabet: assign(({ event }) =>
       event.type === 'CHOOSE_ALPHABET' ? { alphabet: event.alphabet } : {},
@@ -393,6 +411,9 @@ export const signScribeMachine = setup({
       sentenceSource: 'offline' as const,
     }),
     resetSession: assign({
+      cameraPanel: false,
+      sharing: false,
+      shareStatus: 'connecting' as const,
       word: '',
       words: [],
       candidate: null,
@@ -451,6 +472,9 @@ export const signScribeMachine = setup({
   context: ({ input }): Ctx => ({
     ...DEFAULT_SETTINGS,
     ...input,
+    cameraPanel: false,
+    sharing: false,
+    shareStatus: 'connecting',
     place: 'Clinic',
     method: 'spell',
     word: '',
@@ -474,6 +498,8 @@ export const signScribeMachine = setup({
   // Overlay events that work from every state. Child states guard on `idle`, so when an overlay is
   // open their handlers do not fire and the event bubbles up to these.
   on: {
+    STOP_SHARING: { actions: 'stopSharing' },
+    SHARE_STATUS: { actions: 'reportSharing' },
     HELP_TOGGLE: { actions: 'toggleHelp' },
     STUDY_RESTART: { target: '.context', actions: ['resetSession', 'resetChoices'] },
     // Bluetooth context: remembered on every screen; applied only before the message starts (the states that spread `detect`)
@@ -510,13 +536,27 @@ export const signScribeMachine = setup({
     /* 14 (no Figma frame): comfort settings, shown right after 03 */ comfort: {
       on: {
         ...detect,
+        CAMERA_PANEL: { guard: 'idle', actions: 'toggleCameraPanel' },
+        START_SHARING: { guard: 'idle', actions: 'startSharing' },
         CHOOSE_TEXT_SIZE: { guard: 'idle', actions: 'setTextSize' },
         CHOOSE_CONTRAST: { guard: 'idle', actions: 'setContrast' },
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },
         CHOOSE_VOICE: { guard: 'idle', actions: 'setVoice' },
         CHOOSE_OUTPUT: { guard: 'idle', actions: 'setOutput' },
-        YES: { guard: 'idle', target: 'context' },
-        NO: { guard: 'idle', target: 'preferences' },
+        YES: [
+          {
+            guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,
+            actions: 'toggleCameraPanel',
+          },
+          { guard: 'idle', target: 'context' },
+        ],
+        NO: [
+          {
+            guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,
+            actions: 'toggleCameraPanel',
+          },
+          { guard: 'idle', target: 'preferences' },
+        ],
       },
     },
     /* 04 */ context: {

@@ -33,6 +33,11 @@ export interface SuggestRequest {
   /** sentences already shown, so the server can give a different wording */
   avoid?: string[];
 }
+export interface SubscribeRequest {
+  type: 'subscribe';
+  id: string;
+  topic: 'frame';
+}
 export interface PingRequest {
   id: string;
   type: 'ping';
@@ -84,7 +89,8 @@ export interface LetterRequest {
   /** true when the input is simulated (tools/dollarpy/classify_live.py --simulate): the app says so */
   demo: boolean;
 }
-export type ClientMessage = SuggestRequest | PingRequest | PresenceRequest | LetterRequest;
+export type ClientMessage =
+  SuggestRequest | PingRequest | SubscribeRequest | PresenceRequest | LetterRequest;
 
 export type Source = 'llm' | 'offline';
 
@@ -118,7 +124,13 @@ export interface Failure {
   error: 'bad_request' | 'too_large' | 'rate_limited' | 'server_error';
   message: string;
 }
-export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | Failure;
+export type ServerMessage =
+  | { id: string; ok: true; type: 'subscribe' }
+  | SuggestOk
+  | PongOk
+  | PresenceOk
+  | LetterOk
+  | Failure;
 
 /** pushed by the server to every connected app (no id: nobody asked for it) when the Bluetooth presence changes */
 export interface ContextPush {
@@ -202,11 +214,20 @@ export function parseRequest(text: string): Parsed {
   const o = raw as Record<string, unknown>;
   const id = typeof o.id === 'string' && o.id.length <= 64 ? o.id : '';
   if (!id) return { ok: false, id: '', message: "'id' must be a string of at most 64 characters" };
+  if (o.type === 'subscribe') {
+    if (o.topic !== 'frame' || Object.keys(o).length !== 3)
+      return { ok: false, id, message: 'invalid frame subscription' };
+    return { ok: true, msg: { type: 'subscribe', id, topic: 'frame' } };
+  }
   if (o.type === 'ping') return { ok: true, msg: { id, type: 'ping' } };
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
   if (o.type !== 'suggest')
-    return { ok: false, id, message: "'type' must be 'suggest', 'presence', 'letter' or 'ping'" };
+    return {
+      ok: false,
+      id,
+      message: "'type' must be 'suggest', 'presence', 'letter', 'subscribe' or 'ping'",
+    };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
     return { ok: false, id, message: `'words' must be 1 to ${LIMITS.maxWords} words` };

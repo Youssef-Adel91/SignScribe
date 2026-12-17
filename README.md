@@ -77,3 +77,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     tests/         unit tests (machine, gestures, controller, dwell, pointer, contrast, dictionary ...)
     tools/         models download, screenshot compare, e2e and layout checks; tools/bluetooth (BLE presence scanner), tools/dollarpy (moving letters), tools/common (socket client)
     docs/          DONE.md (evidence), KNOWN_ISSUES.md, PHASE3.md, STUDY.md, PHASE4.md, DATASET.md, MODEL_FORMAT.md, MODEL_HANDOFF.md, MODEL_RESULTS.md (only numbers written by ml/evaluate.py), CARDS.md, PERF.md, WHATS_LEFT.md, A11Y.md, PHASE2.md (how the gesture layer works), PHASE2_CHECKLIST.md (what to measure on your camera)
+
+## Shared camera for Python tools
+
+Choose **Camera tools** in comfort settings to opt into [local frame sharing](docs/FRAME_BRIDGE.md). The browser keeps the webcam. Local Python tools can use `from tools.common.frame_source import frames` without opening it again. Sharing starts off and is disabled during studies and collection.

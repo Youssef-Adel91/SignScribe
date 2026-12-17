@@ -137,3 +137,7 @@ The course Phase II sheet scores Bluetooth (UserID + discovery), socket programm
 ## Profile colours (branch feat/profile-theme, Phase II criterion added by the team)
 Screen 03 gets a third question, "Your profile": male = blue and green pages, female = pink pages, not set = the standard teal. It is a setting like the others (saved, and part of a Bluetooth person's profile), the device list can give it for a person seen for the first time (`"gender"` in `devices.json`), and high contrast always wins. Contrast of every theme is tested. Figma: drawn in a separate file because the team file is view-only for the account that made it (docs/DONE.md, last section).
 
+
+## Phase IV shared camera
+
+Use one opt-in browser stream for Python subscribers. The local socket and `tools/common/frame_source.py` are documented in [FRAME_BRIDGE.md](docs/FRAME_BRIDGE.md). Check throughput with the actual camera and all consumers before the demo.

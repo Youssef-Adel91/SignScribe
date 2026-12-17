@@ -396,3 +396,8 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 `tools/dollarpy/export_web_model.py` turns the DollarPy templates into `public/models/motion-dollar.json` (scaled to a 1280x720 picture). The committed file holds one J and one Z from two videos of another signer: it proves the format and the loading, it is NOT an evaluation and needs my camera. Replace it with templates recorded by the team.
 
 `classify_live.py --debug` also prints the picture size and brightness, and `--save-frame x.png` writes one camera picture after 2 s: look at it to see whether the camera gives black, the wrong camera, or a good picture. Needs my camera.
+
+## Phase IV shared camera bridge
+
+- **verified here** — generated frames and socket tests in `tests/frame-bridge.test.ts`, `tests/frame-settings.test.ts` and `tools/common/test_frame_source.py` cover subscription, validation, privacy boundaries, opt-in, reset and reading JPEGs in Python.
+- **needs my camera** — verify hand tracking and Python consumers together on the demo laptop.
