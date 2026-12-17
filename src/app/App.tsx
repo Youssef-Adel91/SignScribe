@@ -23,6 +23,8 @@ import { LetterDebug } from '../dev/LetterDebug';
 import { WozPanel } from '../dev/WozPanel';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
+import { ContentBridge } from '../content/ContentBridge';
+import { ContentEditor } from '../content/ContentEditor';
 
 const params = new URLSearchParams(window.location.search);
 /** Developer simulator. Without ?dev=1 there is no mouse or keyboard navigation at all. */
@@ -37,6 +39,8 @@ export const WOZ = params.get('woz') === '1';
 export const CARD_SHEET = params.get('cards') === 'print';
 /** Performance recording panel (measures fps, model time and stalls on the real camera). */
 export const PERF = params.get('perf') === '1';
+/** Facilitator editor for the words of every place and user (keyboard and mouse). */
+export const CONTENT_EDITOR = params.get('content') === '1';
 /**
  * Sentence server (Phase 6). Off unless an address is given: the build's VITE_SENTENCE_URL, or `?server=ws://localhost:8787`
  * for development. The comparison study always uses the offline rules so both methods get the same sentences.
@@ -78,6 +82,8 @@ function Body() {
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <RemoteLetterCard />}
         {CARD_SHEET && <CardSheet />}
+        {!STUDY && <ContentBridge url={SENTENCE_URL} />}
+        {CONTENT_EDITOR && <ContentEditor />}
         <ScreenHost />
         <VisionProvider />
         <PointerOverlay />

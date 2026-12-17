@@ -59,6 +59,14 @@ Trust: whoever can reach the TCP door can claim any presence. Keep the server on
 
 Errors: `bad_request`, `too_large` (over 4096 bytes), `rate_limited` (default 20 messages per 10 s per connection, bad messages count too), `server_error`.
 
+### Users' words (content by context, docs/CONTENT.md)
+    {"id":"c1","type":"content_put","userId":"sara","place":"Clinic","item":{"id":"u1","word":"Nurse","icon":"heart"}}
+    {"id":"c2","type":"content_put","userId":"sara","place":"Clinic","hide":{"word":"Doctor","hidden":true}}
+    {"id":"c3","type":"content_delete","userId":"sara","place":"Clinic","itemId":"u1"}
+    {"id":"c4","type":"content_list","userId":"sara"}
+    {"id":"c4","ok":true,"type":"content","userId":"sara","content":{"Clinic":{"added":[],"hidden":["doctor"],"order":[]},...}}
+Every answer carries the user's whole content after the change. Stored as one JSON file per user in `CONTENT_DIR` (default `server/data/content`, git-ignored; empty = off). Same rate limits as the other messages; unknown fields are refused.
+
 ## The safety rule (`src/nlp/validate.ts`, checked on the server AND again in the browser and in the state machine)
 
 1. every chosen word is in the sentence (endings like -s, -ed, -ing are fine);

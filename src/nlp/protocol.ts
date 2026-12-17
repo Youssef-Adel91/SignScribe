@@ -206,7 +206,11 @@ export function parseRequest(text: string): Parsed {
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
   if (o.type !== 'suggest')
-    return { ok: false, id, message: "'type' must be 'suggest', 'presence', 'letter' or 'ping'" };
+    return {
+      ok: false,
+      id,
+      message: "'type' must be 'suggest', 'presence', 'letter', 'ping', 'content_list', 'content_put' or 'content_delete'",
+    };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
     return { ok: false, id, message: `'words' must be 1 to ${LIMITS.maxWords} words` };

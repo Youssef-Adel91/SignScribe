@@ -29,7 +29,8 @@
     "demo": "node tools/demo-all.mjs",
     "axe": "node tools/e2e/axe.mjs",
     "bench": "vitest bench --run",
-    "verify": "node tools/verify-all.mjs"
+    "verify": "node tools/verify-all.mjs",
+    "e2e:content": "node tools/e2e/content.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",

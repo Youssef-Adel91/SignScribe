@@ -61,3 +61,6 @@ tools/bluetooth/devices.*.json
 !tools/bluetooth/devices.example.json
 # DOLLARPY: recorded movement templates are a person's data too (tools/dollarpy/README.md)
 tools/dollarpy/templates*.json
+
+# users' own words (content by context): personal data, never committed (docs/CONTENT.md)
+server/data/
