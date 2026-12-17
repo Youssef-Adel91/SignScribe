@@ -159,6 +159,15 @@ After the smart choosing Youssef said the accuracy was "much better" (an impress
   left. The panel shows how many rows were kept and dropped. This is the browser calibration only: the Python tools read the CSV
   as it is, so `calibrate.py` on a saved CSV will not drop rows.
 
+### Ask when unsure: numbers, then big choices, picked by looking (2026-12-17)
+Why: even with smart choosing, two or three small buttons that sit close together cannot be told apart by a webcam guess that is off by 150 to 350 px. Youssef's idea: do not guess, number the candidates and show them big, then pick by looking. Eyes only, no hand gesture needed.
+- `TileChooser.snapshot()` says when somebody has real evidence (at least 0.5) but no button leads clearly (the same 1.5x rule that stops the chooser from firing), and which buttons are still in the running (within 0.45 of the best, at most 3).
+- `EyeSelector` (`src/gaze/ask.ts`) wraps the chooser. After that "unsure" state has lasted 1 s: the candidates get dashed outlines with the numbers 1, 2, 3 (left to right, as they sit on the screen) for 0.7 s, then the same choices come up big side by side in the middle of the screen (`zoomLayout`: 6% side margins, 4% gaps, half the screen high; about 600 px wide for two, 360 for three on a 1366 px screen, far wider than the guess error).
+- Picking: the big choices use the same evidence rule as the real buttons, so looking at one for about a second picks it, and it runs the real button's action. The first 0.6 s after they appear nothing gathers evidence (the eyes are still travelling from the old place).
+- Closing with nothing chosen: nobody picks within 8 s, or the eyes stay more than 120 px from every big choice for 3 s, or the real buttons disappear (screen changed), or the hand starts pointing, or the tick box is turned off. After any close it does not ask again for 2.5 s.
+- Panel: tick box "ask when unsure" (on by default, needs the eye pointer) and a line that counts how many times it asked and how each ask ended (picked, timed out, looked away, cancelled). These counts are for the report; no number is recorded in the docs.
+- All the numbers above are heuristics, not measured. Needs my camera: how often it asks when it should not and does not ask when it should; whether big choices are picked right the first time; whether 1 s of unsure time feels too short or too long; whether 120 px / 3 s for "looking away" is too strict with a real error of 150 px or more. Not met: nothing measured on a real face yet.
+
 ## The adaptive parts (rubric: "Adaptive interface")
 **1. Live highlight, "Where I look".** While the app is open, after `150` estimates on the open screen (about 10 s) the point where the
 estimates are densest (`hottest()`, the peak of the same blurred density as the heatmap) gets a soft orange spot with "You look here
@@ -283,7 +292,7 @@ Verified here: heatmap maths and the Lab 7 reproduction (`tools/gaze/test_gaze.p
 faces and the TypeScript/Python agreement for features, the ridge fit and the distance correction (`tests/gaze-core.test.ts`,
 golden file); the calibration walk and the 9-dot 3 s test (`tests/gaze-calib.test.ts`, `tests/gaze-session.test.ts`); the rules
 (outline reach, still there, highlight, move guard: `tests/gaze-rules.test.ts`, `tests/gaze-attention.test.ts`); the adaptive-layout
-store (`tests/gaze-attention.test.ts`); the settings and `GAZE_ADAPT_OFF` (`tests/gaze-settings.test.ts`); the `gaze` and `action`
+store (`tests/gaze-attention.test.ts`); "ask when unsure" with made-up tracks (`tests/gaze-ask.test.ts`); the settings and `GAZE_ADAPT_OFF` (`tests/gaze-settings.test.ts`); the `gaze` and `action`
 messages and server relays (`tests/gaze-message.test.ts`, `tests/action-relay.test.ts`); `run_gaze.py`, `accuracy_table.py` and the
 Python features (`tools/gaze/test_gaze.py`); the moving-sign cutter in both languages (`tests/motion-segment.test.ts`,
 `tools/dollarpy/test_dollarpy.py`, golden file); and in a browser (`npm run e2e:gaze`, synthetic hands, no face model): the five

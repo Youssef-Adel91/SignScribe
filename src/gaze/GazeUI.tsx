@@ -133,6 +133,113 @@ function EscToStop() {
   return null;
 }
 
+/**
+ * "Ask when unsure": numbers on the real buttons first, then the same choices BIG side by side. The big ones are not dwell
+ * targets: they are chosen by the eyes inside EyeSelector (ask.ts), and the one chosen runs the real button's action.
+ */
+export function AskZoom() {
+  const v = useGaze((s) => s.zoom);
+  if (!v) return null;
+  if (v.phase === 'numbering') {
+    return (
+      <div data-testid="gaze-ask-numbers" aria-hidden="true">
+        {v.items.map((it) => (
+          <div
+            key={it.id}
+            style={{
+              position: 'fixed',
+              left: it.orig.x - 4,
+              top: it.orig.y - 4,
+              width: it.orig.w + 8,
+              height: it.orig.h + 8,
+              border: '4px dashed var(--teal, #0d9488)',
+              borderRadius: 14,
+              pointerEvents: 'none',
+              zIndex: 880,
+            }}
+          >
+            <span
+              style={{
+                position: 'absolute',
+                left: -4,
+                top: -4,
+                minWidth: 34,
+                height: 34,
+                borderRadius: 17,
+                background: 'var(--teal, #0d9488)',
+                color: '#fff',
+                font: '700 20px/34px system-ui, sans-serif',
+                textAlign: 'center',
+              }}
+            >
+              {it.n}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div
+      role="dialog"
+      aria-label="Which one do you mean? Look at it."
+      data-testid="gaze-ask-zoom"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 880,
+        background: 'rgba(15, 23, 42, 0.86)',
+        pointerEvents: 'none',
+      }}
+    >
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          top: '12vh',
+          textAlign: 'center',
+          color: '#fff',
+          font: '600 40px/1.2 system-ui, sans-serif',
+        }}
+      >
+        Which one do you mean? Look at it.
+      </div>
+      {v.items.map((it) => (
+        <div
+          key={it.id}
+          data-testid={`gaze-ask-tile-${it.n}`}
+          data-heat={it.heat.toFixed(1)}
+          style={{
+            position: 'absolute',
+            left: it.big.x,
+            top: it.big.y,
+            width: it.big.w,
+            height: it.big.h,
+            boxSizing: 'border-box',
+            borderRadius: 28,
+            border: `6px solid ${it.heat >= 0.6 ? '#f59e0b' : 'var(--teal, #0d9488)'}`,
+            background: `color-mix(in srgb, var(--teal, #0d9488) ${Math.round(it.heat * 45)}%, #ffffff)`,
+            color: '#111',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 16,
+            textAlign: 'center',
+            padding: 16,
+          }}
+        >
+          <span style={{ font: '800 96px/1 system-ui, sans-serif' }}>{it.n}</span>
+          <span style={{ font: '600 40px/1.2 system-ui, sans-serif', overflowWrap: 'anywhere' }}>
+            {it.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Rule 2's note. Calm wording, no alarm, goes by itself. */
 export function AwayNote() {
   const on = useGaze((s) => s.awayNote);
@@ -623,6 +730,19 @@ function EyeToggles() {
       <div data-testid="gaze-drift">
         offset learned from the hand: {s.drift.dx} px across, {s.drift.dy} px down ({s.drift.n} hand
         moments)
+      </div>
+      <label style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
+        <input
+          type="checkbox"
+          data-testid="gaze-ask"
+          checked={s.ask}
+          onChange={(e) => gazeStore.set({ ask: e.target.checked, zoom: null })}
+        />{' '}
+        ask when unsure (big choices; needs the eye pointer)
+      </label>
+      <div data-testid="gaze-ask-stats">
+        asked {s.askStats.opened} times: picked {s.askStats.picked}, timed out {s.askStats.timeout},
+        looked away {s.askStats.away}, cancelled {s.askStats.cancel}
       </div>
       <label style={{ marginRight: 8, whiteSpace: 'nowrap' }}>
         <input

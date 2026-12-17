@@ -464,6 +464,121 @@ try {
   await eyes.evaluate(() => clearInterval(window.__eyeFeed));
   await eyes.close();
 
+  // ask when unsure: the eyes cannot tell two neighbouring tiles apart -> numbers, then big choices, then a pick by looking
+  const ask = await ctx.newPage();
+  ask.on('pageerror', (e) => errors.push(String(e)));
+  await ask.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await ask.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem(
+      'signscribe.settings.v2',
+      JSON.stringify({ ...s, gazePointer: true, gazeCursor: true, gazeAdapt: false }),
+    );
+    localStorage.removeItem('signscribe.gaze-attention.v1');
+  });
+  await ask.reload();
+  await ask.waitForSelector('[data-screen="4"]');
+  check(
+    'the panel has the "ask when unsure" tick box, on by default',
+    await ask.evaluate(() => document.querySelector('[data-testid="gaze-ask"]')?.checked === true),
+  );
+  const pair = await ask.evaluate(() => {
+    const lis = [...document.querySelectorAll('[aria-label="Places"] > li')].map((l) => {
+      const r = l.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom };
+    });
+    const [a, b] = lis.filter((q) => Math.abs(q.t - lis[0].t) < 4).sort((p, q) => p.l - q.l);
+    return {
+      x: (a.r + b.l) / 2 / innerWidth,
+      y: (a.t + a.b) / 2 / innerHeight,
+      gap: b.l - a.r,
+    };
+  });
+  const feed = (p) =>
+    ask.evaluate((q) => {
+      clearInterval(window.__askFeed);
+      window.__askFeed = setInterval(
+        () => (window.__gaze.remote = { x: q.x, y: q.y, at: performance.now(), demo: true }),
+        40,
+      );
+    }, p);
+  const selectedBefore = await ask.evaluate(() =>
+    [...document.querySelectorAll('[aria-label="Places"] > li')]
+      .filter((l) => /selected/.test(l.textContent))
+      .map((l) => l.textContent.slice(0, 12))
+      .join('|'),
+  );
+  await feed(pair);
+  const numbers = await ask
+    .waitForSelector('[data-testid="gaze-ask-numbers"]', { timeout: 6000, state: 'attached' })
+    .then(() => true)
+    .catch(() => false);
+  check(
+    'looking between two neighbouring tiles puts numbers on them instead of guessing',
+    numbers,
+    `gap ${Math.round(pair.gap)} px`,
+  );
+  const zoomed = await ask
+    .waitForSelector('[data-testid="gaze-ask-zoom"]', { timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  check('then the same choices come up big, side by side', zoomed);
+  const second = await ask.evaluate(() => {
+    const it = window.__gaze.state.zoom?.items?.[1];
+    if (!it) return null;
+    return {
+      x: (it.big.x + it.big.w / 2) / innerWidth,
+      y: (it.big.y + it.big.h / 2) / innerHeight,
+      ox: it.orig.x,
+      oy: it.orig.y,
+      n: window.__gaze.state.zoom.items.length,
+      big: it.big.w,
+    };
+  });
+  check(
+    'there are two numbered big choices, each far wider than the guess is off',
+    second !== null && second.n === 2 && second.big > 300,
+    JSON.stringify(second),
+  );
+  const selectedNow = await ask.evaluate(() =>
+    [...document.querySelectorAll('[aria-label="Places"] > li')]
+      .filter((l) => /selected/.test(l.textContent))
+      .map((l) => l.textContent.slice(0, 12))
+      .join('|'),
+  );
+  check(
+    'nothing was chosen by guessing while it was unsure',
+    selectedNow === selectedBefore,
+    `${selectedBefore} -> ${selectedNow}`,
+  );
+  if (second) {
+    await feed(second);
+    const picked = await ask
+      .waitForFunction(
+        (o) => {
+          const li = [...document.querySelectorAll('[aria-label="Places"] > li')].find(
+            (l) =>
+              Math.abs(l.getBoundingClientRect().left - o.ox) < 3 &&
+              Math.abs(l.getBoundingClientRect().top - o.oy) < 3,
+          );
+          return !!li && /selected/.test(li.textContent);
+        },
+        second,
+        { timeout: 6000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check('looking at the second big choice chooses the second tile', picked);
+    const closed = await ask.evaluate(
+      () =>
+        document.querySelector('[data-testid="gaze-ask-zoom"]') === null &&
+        window.__gaze.state.askStats.picked === 1,
+    );
+    check('the big choices close after the pick and the panel counts it', closed);
+  }
+  await ask.evaluate(() => clearInterval(window.__askFeed));
+  await ask.close();
+
   // adaptive layout: what the eyes rested on in an EARLIER visit changes the next visit; the note is the way back
   const adapt = await ctx.newPage();
   adapt.on('pageerror', (e) => errors.push(String(e)));

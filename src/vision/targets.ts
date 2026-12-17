@@ -65,6 +65,14 @@ export function setGazeHeat(heat: Readonly<Record<string, number>>): void {
   }
 }
 
+/** the words on a registered element (its aria-label, else its text), for the big "which one do you mean?" choices */
+export function targetLabel(id: string): string {
+  const el = registry.get(id)?.el;
+  if (!el) return '';
+  const raw = el.getAttribute('aria-label') || el.innerText || el.textContent || '';
+  return raw.replace(/\s+/g, ' ').trim().slice(0, 40);
+}
+
 /** Phase IV live highlight: the button the eyes rested on most lights up for a moment */
 export function setGazeFocus(id: string | null): void {
   for (const [key, { el }] of registry) {

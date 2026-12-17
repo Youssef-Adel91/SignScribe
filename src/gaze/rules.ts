@@ -461,6 +461,29 @@ export class TileChooser {
     return { id: this.current, progress, fire: null, heat };
   }
 
+  /**
+   * Who is still in the running right now, for "ask when unsure" (ask.ts). `unsure` = somebody has gathered real evidence
+   * (`minBest`) but no button leads clearly, so the chooser will not fire by itself. `ids` = the buttons within `keep` of
+   * the best one (at least `floor`), best first, at most `max`.
+   */
+  snapshot(
+    minBest: number,
+    keep: number,
+    floor: number,
+    max: number,
+  ): { unsure: boolean; ids: string[] } {
+    const all = [...this.score.entries()].sort((a, b) => b[1] - a[1]);
+    const best = all[0]?.[1] ?? 0;
+    if (best <= 0) return { unsure: false, ids: [] };
+    const second = all[1]?.[1] ?? 0;
+    const clear = second === 0 || best >= this.cfg.margin * second;
+    const ids = all
+      .filter(([, v]) => v >= Math.max(floor, keep * best))
+      .slice(0, max)
+      .map(([id]) => id);
+    return { unsure: best >= minBest && !clear && ids.length >= 2, ids };
+  }
+
   reset(): void {
     this.score.clear();
     this.current = null;

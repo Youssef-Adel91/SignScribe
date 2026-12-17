@@ -2,7 +2,14 @@ import { useEffect } from 'react';
 import { Machine, onMachineEvent } from '../state/MachineProvider';
 import { screenOf } from '../state/machine';
 import { OneEuro } from '../vision/pointer';
-import { getTargets, setGazeFocus, setGazeHeat, setGazeHint, setGazeHold } from '../vision/targets';
+import {
+  getTargets,
+  setGazeFocus,
+  setGazeHeat,
+  setGazeHint,
+  setGazeHold,
+  targetLabel,
+} from '../vision/targets';
 import { visionStore } from '../vision/store';
 import {
   compensate,
@@ -25,8 +32,8 @@ import {
   hintSlop,
   MoveGuard,
   nearestTarget,
-  TileChooser,
 } from './rules';
+import { EyeSelector, type AskView } from './ask';
 import { advance } from './session';
 import { gazeStore } from './store';
 
@@ -56,7 +63,7 @@ export function GazeProvider() {
     const guard = new MoveGuard(MOVE_LOW, MOVE_HIGH, 1000, 0.03);
     const light = new HighlightRule();
     const eyes = new EyeDwell();
-    const chooser = new TileChooser();
+    const chooser = new EyeSelector();
     const drift = new DriftLearner();
     let lastModel: unknown = null;
     let lastTickT: number | null = null;
@@ -209,20 +216,28 @@ export function GazeProvider() {
       const wantPointer = snap.context.gazePointer;
       let hintId: string | null = null;
       let eyeHold = 0;
+      let askView: AskView | null = null;
 
       if (st.smart) {
         // ---- evidence chooser: one object drives the outline (setting gazeHints) and the eye pointer (setting gazePointer)
         hint.reset();
         eyes.reset();
         const canFire = wantPointer && !handPointing;
-        const on = point && !calibrating && (wantHints || canFire);
-        if (on && point) {
-          const r = chooser.step(t, { x: point.x * W, y: point.y * H }, rects, reach, canFire);
-          setGazeHeat(r.fire ? {} : r.heat);
-          if (wantHints && r.progress >= 0.6 && !r.fire) hintId = r.id;
+        const on = !calibrating && (wantHints || canFire) && (point !== null || chooser.active);
+        if (on) {
+          const r = chooser.step(
+            t,
+            point ? { x: point.x * W, y: point.y * H } : null,
+            rects,
+            reach,
+            { ask: st.ask, allowFire: canFire, W, H, labelOf: targetLabel },
+          );
+          askView = r.view;
+          setGazeHeat(r.fire || r.view ? {} : r.heat);
+          if (wantHints && r.progress >= 0.6 && !r.fire && !r.view) hintId = r.id;
           if (canFire) {
-            setGazeHold(r.fire || r.progress < 0.5 ? null : r.id);
-            eyeHold = r.fire ? 0 : r.progress;
+            setGazeHold(r.fire || r.progress < 0.5 || r.view ? null : r.id);
+            eyeHold = r.fire || r.view ? 0 : r.progress;
             if (r.fire) {
               const chosen = targets.find((g) => g.id === r.fire);
               if (chosen) actor.send(chosen.event);
@@ -334,6 +349,17 @@ export function GazeProvider() {
       if (s.drift.dx !== dr.dx || s.drift.dy !== dr.dy || s.drift.n !== dr.n) patch.drift = dr;
       if (s.faceSeen !== faceSeen) patch.faceSeen = faceSeen;
       if (s.hintId !== hintId) patch.hintId = hintId;
+      if (s.zoom !== askView) patch.zoom = askView;
+      const k = chooser.stats;
+      const ks = s.askStats;
+      if (
+        ks.opened !== k.opened ||
+        ks.picked !== k.picked ||
+        ks.timeout !== k.timeout ||
+        ks.away !== k.away ||
+        ks.cancel !== k.cancel
+      )
+        patch.askStats = { ...k };
       if (s.awayNote !== awayNote) patch.awayNote = awayNote;
       if (s.spot !== spot) patch.spot = spot;
       const shownHold = Math.round(eyeHold * 20) / 20;

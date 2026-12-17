@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { GazeModel } from './core';
 import { GazeLog } from './heat';
 import { loadProfile, type AttentionProfile } from './attention';
+import type { AskStats, AskView } from './ask';
 
 /** Gaze mode (Phase IV): off unless the page is opened as /?gaze=1. The camera picture never leaves the browser. */
 export const GAZE = new URLSearchParams(window.location.search).get('gaze') === '1';
@@ -71,6 +72,12 @@ export interface GazeState {
   learn: boolean;
   /** the offset learned so far (px) and how many hand moments it came from */
   drift: { dx: number; dy: number; n: number };
+  /** "ask when unsure": when the eyes cannot tell close buttons apart, number them and show them big (needs the eye pointer) */
+  ask: boolean;
+  /** the numbers / big choices on screen now, null when nothing is being asked */
+  zoom: AskView | null;
+  /** how many times it asked and how each ask ended */
+  askStats: AskStats;
 }
 
 const initial: GazeState = {
@@ -100,6 +107,9 @@ const initial: GazeState = {
   smart: true,
   learn: true,
   drift: { dx: 0, dy: 0, n: 0 },
+  ask: true,
+  zoom: null,
+  askStats: { opened: 0, picked: 0, timeout: 0, away: 0, cancel: 0 },
 };
 
 type Listener = () => void;
