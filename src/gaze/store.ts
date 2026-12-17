@@ -135,6 +135,18 @@ class GazeStore {
     ? loadProfile()
     : { v: 1, screens: {}, sessions: 0, cells: {} };
   attentionAtStart: AttentionProfile = structuredClone(this.attention);
+  /** the screen `attentionAtStart` was frozen for (null = frozen when the app opened) */
+  frozenFor: number | null = null;
+  /**
+   * Freeze what the eyes did so far when a screen is ENTERED, so that what changes on it (order, ring, shortcut) is decided once
+   * and does not move while the screen is used, and so that coming back to a screen later shows what happened on it before.
+   * Called again for the same screen it does nothing.
+   */
+  freezeFor(screen: number): void {
+    if (this.frozenFor === screen) return;
+    this.frozenFor = screen;
+    this.attentionAtStart = structuredClone(this.attention);
+  }
   private listeners = new Set<Listener>();
   set(patch: Partial<GazeState>): void {
     this.state = { ...this.state, ...patch };

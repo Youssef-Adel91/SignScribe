@@ -108,6 +108,24 @@ describe('empty places', () => {
   });
 });
 
+describe('freezeFor (what a screen changes into is decided when it is entered)', () => {
+  it('freezes once per entry of a screen, and coming back shows what happened since', async () => {
+    const { gazeStore } = await import('../src/gaze/store');
+    gazeStore.attention = emptyProfile();
+    gazeStore.attentionAtStart = emptyProfile();
+    gazeStore.frozenFor = null;
+    addEmpty(gazeStore.attention, 4, 0.9, 0.9, 6000);
+    gazeStore.freezeFor(4);
+    expect(emptyHotspot(gazeStore.attentionAtStart, 4)).not.toBeNull();
+    addEmpty(gazeStore.attention, 4, 0.1, 0.1, 40000);
+    gazeStore.freezeFor(4); // same entry: nothing moves while the screen is used
+    expect(emptyHotspot(gazeStore.attentionAtStart, 4)!.x).toBeGreaterThan(0.8);
+    gazeStore.freezeFor(5); // another screen, then back to 4: the new looking is in
+    gazeStore.freezeFor(4);
+    expect(emptyHotspot(gazeStore.attentionAtStart, 4)!.x).toBeLessThan(0.2);
+  });
+});
+
 describe('placeChip', () => {
   const view = { w: 1366, h: 768 };
   const size = { w: 280, h: 104 };

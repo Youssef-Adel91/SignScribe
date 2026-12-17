@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Ev } from '../state/machine';
 import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
-import {
-  getTargets,
-  setAdaptMarks,
-  targetTitle,
-  useDwellTarget,
-} from '../vision/targets';
+import { getTargets, setAdaptMarks, targetTitle, useDwellTarget } from '../vision/targets';
 import {
   emptyProfile,
   emptyHotspot,
@@ -548,6 +543,7 @@ export function GazeAdapt() {
       gazeStore.attentionAtStart = emptyProfile();
     }
     was.current = gazeAdapt;
+    if (gazeAdapt) gazeStore.freezeFor(screen);
     if (!gazeAdapt) {
       setAdaptMarks([]);
       if (gazeStore.state.adapted) gazeStore.set({ adapted: 0 });
@@ -592,6 +588,7 @@ export function GazeShortcut() {
   useEffect(() => {
     setChip(null);
     if (!gazeAdapt) return;
+    gazeStore.freezeFor(screen);
     let done = false;
     const find = () => {
       if (done) return;
@@ -772,6 +769,7 @@ export function forgetAttention(): void {
   forgetProfile();
   gazeStore.attention = emptyProfile();
   gazeStore.attentionAtStart = emptyProfile();
+  gazeStore.frozenFor = null;
   setAdaptMarks([]);
   gazeStore.set({ adapted: 0, shortcut: null });
 }

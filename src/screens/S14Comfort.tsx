@@ -237,7 +237,7 @@ export default function S14Comfort() {
                 size="xs"
                 selected={gazeAdapt}
                 title="Adapt layout"
-                sub={gazeAdapt ? 'On: next visit' : 'Off: forgets it'}
+                sub={gazeAdapt ? 'On: when you come back' : 'Off: forgets it'}
                 className={styles.opt}
                 dwell={{ type: 'CHOOSE_GAZE', gazeAdapt: !gazeAdapt }}
               />

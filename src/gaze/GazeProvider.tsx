@@ -291,7 +291,7 @@ export function GazeProvider() {
           addDwell(gazeStore.attention, screen, targetKey(hit.event), dt);
           dirty = true;
         } else if (point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1) {
-          // resting with no button near: counted per place of the screen (a shortcut can go there next visit)
+          // resting with no button near: counted per place of the screen (a shortcut can go there when the screen is entered again)
           if (!countedVisit) {
             gazeStore.attention.sessions++;
             countedVisit = true;
