@@ -343,13 +343,19 @@ export const CALIB_DOTS: ReadonlyArray<readonly [number, number]> = [
   [0.5, 0.9],
   [0.9, 0.9],
 ];
-/** how many calibration dots can be chosen: more dots = more data and a better fit, but a longer calibration (2.3 s a dot) */
-export const CALIB_SIZES = [9, 16, 25] as const;
+/** how many calibration dots can be chosen: more dots = more data and a better fit, but a longer calibration (2.3 s a dot: about 21, 37, 58 and 83 s) */
+export const CALIB_SIZES = [9, 16, 25, 36] as const;
 export type CalibSize = (typeof CALIB_SIZES)[number];
-/** a square grid of `n` dots (3x3, 4x4 or 5x5) from 10% to 90% of the screen: the same corners and edges as the nine dots */
+/**
+ * the positions along one side of the 6x6 grid. An even, evenly spaced six (0.10, 0.26, ... 0.90) would put four calibration
+ * dots almost on top of the accuracy test's corner dots (0.25 and 0.75) and make the test look better than it is, so the six are
+ * 0.10, 0.30, 0.42, 0.58, 0.70, 0.90: each at least 0.05 from 0.25 and 0.75, and none on the test's centre dot either.
+ */
+const SIDE_36 = [0.1, 0.3, 0.42, 0.58, 0.7, 0.9] as const;
+/** a square grid of `n` dots (3x3, 4x4, 5x5 or 6x6) from 10% to 90% of the screen: the same corners and edges as the nine dots */
 export function calibGrid(n: CalibSize): ReadonlyArray<readonly [number, number]> {
   const k = Math.round(Math.sqrt(n));
-  const at = (i: number) => 0.1 + (0.8 * i) / (k - 1);
+  const at = (i: number) => (n === 36 ? SIDE_36[i]! : 0.1 + (0.8 * i) / (k - 1));
   const out: Array<readonly [number, number]> = [];
   for (let r = 0; r < k; r++) for (let c = 0; c < k; c++) out.push([at(c), at(r)] as const);
   return out;

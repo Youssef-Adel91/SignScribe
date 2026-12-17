@@ -324,7 +324,7 @@ export function GazePanel() {
                 data-testid="gaze-dots"
                 value={s.calibDots}
                 onChange={(e) =>
-                  gazeStore.set({ calibDots: Number(e.target.value) as 9 | 16 | 25 })
+                  gazeStore.set({ calibDots: Number(e.target.value) as 9 | 16 | 25 | 36 })
                 }
               >
                 {CALIB_SIZES.map((n) => (

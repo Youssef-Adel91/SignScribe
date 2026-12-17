@@ -149,7 +149,7 @@ panel switches back to the first version so the two can be compared on the same 
 ### More calibration dots and cleaner rows (2026-12-16)
 After the smart choosing Youssef said the accuracy was "much better" (an impression, not a measurement) and asked how to get more.
 - **9, 16 or 25 calibration dots** (panel: "dots", `calibGrid`: 3x3, 4x4, 5x5 from 10% to 90% of the screen; 9 is the same nine as
-  before). More dots = more data and a better fit, but a longer calibration: 2.3 s a dot, about 21, 37 and 58 s. The default stays 9.
+  before). More dots = more data and a better fit, but a longer calibration: 2.3 s a dot, about 21, 37, 58 and 83 s (the 36-dot grid is 6x6, asked for on 2026-12-17: its six positions per side are 0.10, 0.30, 0.42, 0.58, 0.70, 0.90 so that no calibration dot sits on a corner dot of the accuracy test). The default stays 9.
   The accuracy test keeps its fixed nine dots, so tests are comparable between calibrations; the centre test dot is also a calibration
   dot in every size (as it was with nine), the other eight are at least 0.04 of the screen away from all calibration dots. The test line
   in the panel says how many dots the calibration had. Needs my camera: the same person, the same seat, 9 vs 16 vs 25 dots, one

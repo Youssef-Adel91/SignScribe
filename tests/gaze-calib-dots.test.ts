@@ -18,6 +18,14 @@ describe('calibGrid', () => {
       expect(new Set(g.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`)).size).toBe(n);
     }
   });
+  it('36 dots are a 6x6 grid from 0.10 to 0.90 with no dot closer than 0.1 to its neighbour', () => {
+    const g = calibGrid(36);
+    expect(g).toHaveLength(36);
+    const xs = [...new Set(g.map(([x]) => +x.toFixed(4)))].sort((a, b) => a - b);
+    expect(xs).toEqual([0.1, 0.3, 0.42, 0.58, 0.7, 0.9]);
+    for (let i = 1; i < xs.length; i++)
+      expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(0.1 - 1e-9);
+  });
   it('nine dots are the same nine as before', () => {
     expect(calibGrid(9).map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)])).toEqual(
       CALIB_DOTS.map(([x, y]) => [x, y]),

@@ -185,9 +185,9 @@ try {
   );
   await page.evaluate(() => window.__gaze.set({ awayNote: false }));
 
-  // calibration size: 9, 16 or 25 dots, the button says which, the model line says what the last calibration used
+  // calibration size: 9, 16, 25 or 36 dots, the button says which, the model line says what the last calibration used
   const sizes = await page.$$eval('[data-testid="gaze-dots"] option', (o) => o.map((x) => x.value));
-  check('the panel offers 9, 16 and 25 calibration dots', sizes.join(',') === '9,16,25');
+  check('the panel offers 9, 16, 25 and 36 calibration dots', sizes.join(',') === '9,16,25,36');
   await page.selectOption('[data-testid="gaze-dots"]', '25');
   check(
     'the Calibrate button says how many dots',

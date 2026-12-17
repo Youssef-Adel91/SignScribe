@@ -65,7 +65,7 @@ export interface GazeState {
   /** show the mark of the most looked-at place all the time (updated twice a second), also on an empty part of the page */
   marks: boolean;
   /** how many dots the next calibration shows (9, 16 or 25) */
-  calibDots: 9 | 16 | 25;
+  calibDots: 9 | 16 | 25 | 36;
   /** the calibration the model came from: dots, camera rows kept and thrown away as outliers; null without a calibration */
   modelInfo: { dots: number; kept: number; dropped: number } | null;
   /** learn the offset of the estimate from where the hand rests (DriftLearner) */
