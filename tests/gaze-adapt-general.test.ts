@@ -61,10 +61,10 @@ describe('empty places', () => {
   });
   it('too little time, or a small share of the screen time, gives no place', () => {
     const few = emptyProfile();
-    addEmpty(few, 4, 0.5, 0.5, 2000);
+    addEmpty(few, 4, 0.5, 0.5, 1500);
     expect(emptyHotspot(few, 4)).toBeNull();
     const small = emptyProfile();
-    addEmpty(small, 4, 0.5, 0.5, 6000);
+    addEmpty(small, 4, 0.5, 0.5, 3000);
     addDwell(small, 4, A, 30000); // the buttons took most of the looking
     expect(emptyHotspot(small, 4)).toBeNull();
   });

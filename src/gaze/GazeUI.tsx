@@ -712,6 +712,85 @@ function ShortcutChip({ x, y, label, event }: { x: number; y: number; label: str
   );
 }
 
+/**
+ * A small "looked at often" badge on every button the eyes keep resting on (the ones that grow or got the ring). It sits inside the
+ * button's top-right corner on its own fixed layer, so it moves nothing and takes no click. Appears live, like the growth.
+ */
+export function OftenMarks() {
+  const { gazeAdapt } = useCtx();
+  const [marks, setMarks] = useState<Array<{ id: string; x: number; y: number }>>([]);
+  useEffect(() => {
+    if (!gazeAdapt) {
+      setMarks([]);
+      return;
+    }
+    const tick = () => {
+      const next: Array<{ id: string; x: number; y: number }> = [];
+      document
+        .querySelectorAll<HTMLElement>('[data-dwell][data-grow], [data-dwell][data-adapt]')
+        .forEach((el, i) => {
+          if (el.dataset.shortcut) return;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) return;
+          // the unscaled box: a grown button keeps the badge on its own corner
+          const w = el.offsetWidth || r.width;
+          const cx = r.left + r.width / 2;
+          next.push({ id: `${i}`, x: Math.round(cx + w / 2 - 8), y: Math.round(r.top + 8) });
+        });
+      setMarks((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    };
+    tick();
+    const id = window.setInterval(tick, 400);
+    return () => window.clearInterval(id);
+  }, [gazeAdapt]);
+  if (!gazeAdapt || marks.length === 0) return null;
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="gaze-often"
+      style={{ position: 'fixed', inset: 0, zIndex: 860, pointerEvents: 'none' }}
+    >
+      {marks.map((m) => (
+        <span
+          key={m.id}
+          data-testid="gaze-often-mark"
+          style={{
+            position: 'absolute',
+            left: m.x,
+            top: m.y,
+            transform: 'translateX(-100%)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            background: 'var(--teal, #0d9488)',
+            color: '#fff',
+            borderRadius: 999,
+            padding: '3px 9px 3px 7px',
+            font: '700 12px/1.2 system-ui, sans-serif',
+            letterSpacing: 0.3,
+            boxShadow: '0 1px 4px rgba(0,0,0,.25)',
+          }}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          often
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Says that the screen was changed for this person, and is itself the way back (point and hold = switch it off). */
 export function AdaptNote() {
   const n = useGaze((s) => s.adapted);

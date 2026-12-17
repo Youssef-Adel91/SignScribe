@@ -34,6 +34,7 @@ import {
   GazeCursor,
   GazePanel,
   GazeShortcut,
+  OftenMarks,
   GazeSpot,
   HeatLayer,
 } from '../gaze/GazeUI';
@@ -104,6 +105,7 @@ function Body() {
         {GAZE && <GazeCursor />}
         {GAZE && <GazeAdapt />}
         {GAZE && <GazeShortcut />}
+        {GAZE && <OftenMarks />}
         {GAZE && <AdaptNote />}
         {GAZE && <CalibrationDots />}
         {GAZE && <GazePanel />}

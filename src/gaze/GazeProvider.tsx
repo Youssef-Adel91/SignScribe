@@ -189,7 +189,8 @@ export function GazeProvider() {
         st.cvError,
         W,
       );
-      const targets = getTargets();
+      // the note that undoes "adapt layout" is for the hand only: the eyes drifting up to it must never switch the feature off
+      const targets = getTargets().filter((g) => g.event.type !== 'GAZE_ADAPT_OFF');
       const rects = targets.map((g) => ({ id: g.id, rect: g.rect }));
 
       // ---- drift correction: the offset learned from where the hand rests (it is on a button, so the eyes are too)

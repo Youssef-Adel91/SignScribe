@@ -101,9 +101,9 @@ export const EMPTY = {
   cols: 16,
   rows: 9,
   /** the 3x3 cells around the best cell must hold at least this much time (ms) ... */
-  minMs: 3000,
+  minMs: 2000,
   /** ... and at least this share of all the time looked at on that screen (buttons and empty places together) */
-  minShare: 0.2,
+  minShare: 0.12,
   /** a place counts as empty when no button is nearer than this (px): the guess is off by more, so "no button within the whole
    *  error" would leave no empty place on a busy screen */
   near: 80,

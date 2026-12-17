@@ -891,6 +891,52 @@ try {
   await live.evaluate(() => clearInterval(window.__liveFeed));
   await live.close();
 
+  // the undo note is for the hand: eyes resting on it (or near it) must never switch "adapt layout" off, and the often badge shows
+  const keep = await ctx.newPage();
+  keep.on('pageerror', (e) => errors.push(String(e)));
+  await keep.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await keep.evaluate(() => {
+    const k = (place) => JSON.stringify({ type: 'CHOOSE_CONTEXT', place });
+    localStorage.setItem(
+      'signscribe.gaze-attention.v1',
+      JSON.stringify({ v: 1, sessions: 1, screens: { 4: { [k('Home')]: 6000 } }, cells: {} }),
+    );
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem(
+      'signscribe.settings.v2',
+      JSON.stringify({ ...s, gazeAdapt: true, gazePointer: true, gazeCursor: true }),
+    );
+  });
+  await keep.reload();
+  await keep.waitForSelector('[data-testid="gaze-adapt-note"]', { timeout: 6000 });
+  await keep
+    .waitForSelector('[data-testid="gaze-often-mark"]', { timeout: 3000 })
+    .catch(() => null);
+  const badges = await keep.$$eval('[data-testid="gaze-often-mark"]', (n) => n.length);
+  check('a button looked at often carries the "often" badge', badges >= 1, `badges ${badges}`);
+  const note = await keep.evaluate(() => {
+    const r = document.querySelector('[data-testid="gaze-adapt-note"]').getBoundingClientRect();
+    return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+  });
+  await keep.evaluate((q) => {
+    window.__noteFeed = setInterval(
+      () => (window.__gaze.remote = { x: q.x, y: q.y, at: performance.now(), demo: true }),
+      40,
+    );
+  }, note);
+  await keep.waitForTimeout(8000);
+  const stillOn = await keep.evaluate(() => ({
+    note: !!document.querySelector('[data-testid="gaze-adapt-note"]'),
+    on: JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}').gazeAdapt,
+  }));
+  check(
+    'eyes resting on the note do not switch adapt layout off',
+    stillOn.note && stillOn.on !== false,
+    JSON.stringify(stillOn),
+  );
+  await keep.evaluate(() => clearInterval(window.__noteFeed));
+  await keep.close();
+
   // without ?gaze=1 nothing of this exists
   const plain = await ctx.newPage();
   await plain.goto(`${base}?dev=1&vision=mock#14`);
