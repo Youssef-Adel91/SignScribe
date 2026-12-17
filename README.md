@@ -55,6 +55,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     npm run e2e:cards  # needs `npm run models` and a build: card path incl. ONNX Runtime Web with a test-only model
     npm run e2e:collect # needs a build: collection mode and Wizard of Oz with synthetic hands
     npm run ml:test    # Python: dataset, trainers, $P vs dollarpy (needs ml/requirements.txt)
+    python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md   # repeated-measures ANOVA on the five study sessions (docs/STUDY.md)
     npm run e2e:study  # needs a build: a whole study session in the browser, then the CSV is checked
     npm run compare    # needs a build: each screen next to its Figma export (tools/compare/out/)
     npm run demo         # everything for the Phase II demo in FAKE mode (--real for hardware, --check to test it): tools/demo-all.md

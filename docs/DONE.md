@@ -396,3 +396,7 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 `tools/dollarpy/export_web_model.py` turns the DollarPy templates into `public/models/motion-dollar.json` (scaled to a 1280x720 picture). The committed file holds one J and one Z from two videos of another signer: it proves the format and the loading, it is NOT an evaluation and needs my camera. Replace it with templates recorded by the team.
 
 `classify_live.py --debug` also prints the picture size and brightness, and `--save-frame x.png` writes one camera picture after 2 s: look at it to see whether the camera gives black, the wrong camera, or a good picture. Needs my camera.
+
+## Phase IV, Person E: ANOVA on the study exports (branch phase4/E-anova)
+- `ml/analysis/anova_report.py`: one-way repeated-measures ANOVA per measure and mixed ANOVA (technique x order), report + SVG figures. **verified here**: `ml/tests/test_anova_report.py` reproduces the published numbers of two worked examples (Bissonnette: SS 154.08 / 263.82 / 185.92, F(2,14) = 5.80; Wendorf: F(1,3) = 10.667, p = .047, partial eta squared = .780), matches scipy's F distribution and statsmodels `AnovaRM`, and checks that F = t squared for 2 levels.
+- Results on real participants: **not met** yet (the five sessions have not been run). `docs/RESULTS.md` will be generated from them.
