@@ -34,6 +34,8 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?perf=1`              | record 30 s of fps / model time / stalls on the real camera (`docs/PERF.md`) |
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
+| `/?bridge=1&server=ws://localhost:8787` | shows the **camera sharing** choice on screen 14 (frame bridge to the Python services; off until chosen, red-dot notice while on). See `docs/FRAME_BRIDGE.md` |
+| `/?dev=1#10`            | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |
 
 ## Checks
@@ -54,7 +56,8 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     npm run e2e:server # needs a build: the app with a real sentence server, a dead one and a hostile one
     npm run e2e:cards  # needs `npm run models` and a build: card path incl. ONNX Runtime Web with a test-only model
     npm run e2e:collect # needs a build: collection mode and Wizard of Oz with synthetic hands
-    npm run ml:test    # Python: dataset, trainers, $P vs dollarpy (needs ml/requirements.txt)
+    npm run ml:test    # Python: dataset, trainers, $P vs dollarpy, card dataset/validation tools (needs ml/requirements.txt)
+    python -m pytest tools/common   # frame bridge (frame_source.py on a generated video and a fake server), card track loader
     npm run e2e:study  # needs a build: a whole study session in the browser, then the CSV is checked
     npm run compare    # needs a build: each screen next to its Figma export (tools/compare/out/)
     npm run demo         # everything for the Phase II demo in FAKE mode (--real for hardware, --check to test it): tools/demo-all.md
@@ -75,5 +78,5 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     src/perf/      performance recording (?perf=1)
     src/dev/       developer panels, mounted only with ?dev=1
     tests/         unit tests (machine, gestures, controller, dwell, pointer, contrast, dictionary ...)
-    tools/         models download, screenshot compare, e2e and layout checks; tools/bluetooth (BLE presence scanner), tools/dollarpy (moving letters), tools/common (socket client)
+    tools/         models download, screenshot compare, e2e and layout checks; tools/bluetooth (BLE presence scanner), tools/dollarpy (moving letters), tools/common (socket client, frame bridge `frame_source.py` / `frame_demo.py`, card track loader)
     docs/          DONE.md (evidence), KNOWN_ISSUES.md, PHASE3.md, STUDY.md, PHASE4.md, DATASET.md, MODEL_FORMAT.md, MODEL_HANDOFF.md, MODEL_RESULTS.md (only numbers written by ml/evaluate.py), CARDS.md, PERF.md, WHATS_LEFT.md, A11Y.md, PHASE2.md (how the gesture layer works), PHASE2_CHECKLIST.md (what to measure on your camera)

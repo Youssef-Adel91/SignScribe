@@ -396,3 +396,25 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 `tools/dollarpy/export_web_model.py` turns the DollarPy templates into `public/models/motion-dollar.json` (scaled to a 1280x720 picture). The committed file holds one J and one Z from two videos of another signer: it proves the format and the loading, it is NOT an evaluation and needs my camera. Replace it with templates recorded by the team.
 
 `classify_live.py --debug` also prints the picture size and brightness, and `--save-frame x.png` writes one camera picture after 2 s: look at it to see whether the camera gives black, the wrong camera, or a good picture. Needs my camera.
+
+## Phase 4 course part C: frame bridge, YOLO picture cards, tracking (Person C)
+Details: docs/FRAME_BRIDGE.md, docs/CARDS.md. Status words: **verified here** (a test with generated data or a fake device proves the logic), **needs my camera** (real webcam, real cards, real laptop), **not met**.
+
+| Item | Check | Status | Evidence |
+| --- | --- | --- | --- |
+| 12 card classes (Water, Bag, Email, Food removed); fixture model regenerated; study words BAG, WATER, FOOD spell-only | C-9 | **verified here** | `src/data/contexts.json`, `tests/cards.test.ts`, `tests/study.test.ts`, `docs/STUDY.md` note for Person E |
+| Frame bridge messages `frame` / `subscribe`: size, base64, JPEG start, sizes, time, extra fields; long non-frames still refused | C-1 | **verified here** | `tests/frame-bridge.test.ts` |
+| Server relay: only subscribers get frames, close/`on:false` removes, rate limit, slow subscriber skipped, frames do not use the ordinary limit | C-1 | **verified here** | `tests/frame-bridge.test.ts` (real TCP + WebSocket) |
+| Nothing stored or logged but counts; sharing off at start, only switched on on screen 14 (`?bridge=1`), indicator while on, never in study/collect mode | C-3 | **verified here** | `tests/frame-bridge.test.ts`, `tests/frame-bridge-browser.test.ts`, `docs/FRAME_BRIDGE.md` |
+| Browser sender (2 a second, 320 wide, skips busy socket / no picture / too large, reconnects) | C-1 | **verified here** (fake socket and encoder) | `tests/frame-bridge-browser.test.ts` |
+| `frame_source.py` (`bridge`, video file, camera index) and `frame_demo.py` | C-1 | **verified here** (generated video, fake server) | `tools/common/test_frame_source.py` |
+| Real rate on the demo laptop, closing the tab stops frames, no new image files | C-2 | **needs my camera** | `python tools/common/frame_demo.py --seconds 30`, result in docs/FRAME_BRIDGE.md |
+| Dataset tool: ids remapped by name from the labelling tool, labels checked, split by session, DATASET.md | C-5 prep | **verified here** (made-up folders) | `ml/tests/test_cards.py` |
+| Card photos taken and labelled (>= 100 per class, several sessions) | C-5 | **not met** | needs the team: docs/CARDS.md steps 1-4 |
+| Detector trained; per-class precision, recall, mAP50 on held-out sessions | C-5 | **not met** | `notebooks/cards/train_cards_colab.ipynb`, `ml/cards/val_report.py` |
+| ONNX equals PyTorch | C-4 | **not met** (logic verified here; needs the trained weights) | `ml/cards/check_onnx.py --weights`, `ml/tests/test_cards.py` |
+| Live detection, 10 tries per card | C-6 | **needs my camera** | sheet in docs/CARDS.md |
+| Tracker at the app's timing: 20 s movement, hand passing over, removal after maxMissed, crossing cards | C-3 | **verified here** (generated boxes) | `tests/card-tracks.test.ts` |
+| Dev panel with boxes, id, class, score and an id counter | C-7 | **verified here** (builds, typechecks); **needs my camera** for the 20 s run | `src/dev/CardTracksDebug.tsx` (`?dev=1`, screen 10) |
+| Track feed and recorded track file for Person E (`subscribeCardTracks`, `signscribe-card-track` JSON, Python loader) | C-8 | **verified here** | `tests/card-tracks.test.ts`, `tools/common/card_track.py` |
+| Card photos, datasets, runs, `*.pt`, card tracks refused by the pre-commit hook | rules | **verified here** | `tests/forbidden-files.test.ts` |

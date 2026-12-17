@@ -22,19 +22,88 @@ A person holds a printed card in front of the camera; holding it still for 1 s a
 ## Printing the cards
 Open `/?cards=print`, print landscape (one place per page), cut along the dashed lines. Photograph **these** cards: a detector only knows what it was shown.
 
-## How to train and install (team)
-1. Print the cards. Photograph them in many conditions: held in a hand and in two hands, near and far, tilted, different rooms, light and backgrounds, with and without other cards in view, and some pictures with **no card** (an empty label file). Several people.
-2. Label every picture (YOLO format, one `.txt` per picture; any labelling tool that exports YOLO). Class ids = positions in `src/data/contexts.json`.
-3. Split **by session**, not by picture: `images/train` and `images/val` from different rooms or days.
-4. `python ml/cards/make_data_yaml.py --root <folder>` checks the labels and writes `cards.yaml`.
-5. Train (GPU recommended): `yolo detect train data=<folder>/cards.yaml model=yolov8n.pt imgsz=640 epochs=<choose>`; read the validation numbers it prints and **keep them**.
-6. `python ml/cards/export_onnx.py --weights .../best.pt --dataset <folder> --out public/models/cards.onnx [--metrics metrics.json]` writes `cards.onnx` and `cards.json`.
-7. `python ml/cards/check_onnx.py public/models/cards.onnx` must say OK.
-8. Commit both files (a model marked synthetic is rejected by `tests/models-guard.test.ts`). Open `/`, choose picture cards: the grey notice disappears when the model loads.
-9. Tune `CARD` in `src/cards/controller.ts` with a failing test per problem; note it in `docs/KNOWN_ISSUES.md`.
+## Classes (Phase IV decision, 2026-12-17)
+**12 classes**, in this order (the order is the class id): Doctor, Pain, Medicine, Help, Thank you, Price, Size, Pay,
+Meeting, Break, Question, Family. Water, Bag, Email and Food were removed from the detector and from the place packs
+(Clinic 5 cards, Shop 5, Work 5, Home 4). In the study they stay task words but are spelled only (`docs/STUDY.md`).
 
-If a card or place is added or renamed: edit `src/data/contexts.json`, reprint, retake photos of the new card, retrain. The app refuses a model whose classes differ.
+## How to train and install (Person C, Phase IV)
+The photos, labels, runs and weights never go into git (`.gitignore` and the pre-commit hook refuse `cards-photos/`,
+`cards-dataset/`, `card-tracks/`, `runs/detect/` and `*.pt`).
+
+1. **Print** the cards: `/?cards=print`, landscape, cut along the dashed lines. Photograph **these** printed cards.
+2. **Photograph in sessions.** One session = one sitting (one room, one light, one person, one day). Put each in its own
+   folder: `cards-photos/s01-<room>-<light>/`. In every session: each card held in one hand and in two hands, near and far,
+   tilted, partly covered by fingers, with other cards in view, plus some pictures with **no card**. At least 100 boxes per
+   class in total over at least 5 sessions (more people and rooms is better). Write one line in `notes.txt` per session
+   (room, light, distance, who held the cards: a code, not a name). Photos with faces stay on the team drive only.
+3. **Label** with YOLO boxes (Roboflow: one project, classes named exactly like the list above; export each session as
+   "YOLOv8"/"YOLO11" format, which includes `data.yaml`; or Lab 8's flow). A picture with no card gets an empty `.txt`.
+4. **Build the training folder:** `python ml/cards/prepare_dataset.py --sessions cards-photos --out cards-dataset`
+   (`--val s03-...,s07-...` to choose the validation sessions yourself). It maps the labelling tool's class ids onto the
+   contexts.json order **by name** (the classic silent bug), checks every label, splits **by session** and writes
+   `cards.yaml`, `split.json` and `DATASET.md` (the dataset description for the report).
+5. **Train** on a free GPU: `notebooks/cards/train_cards_colab.ipynb` (Colab; upload `cards-dataset.zip` to Drive). Same
+   command on any machine: `yolo detect train data=cards-dataset/cards.yaml model=yolo11n.pt imgsz=640 epochs=100 patience=20 seed=0`
+   (YOLO11 as in Lab 8; `yolov8n.pt` works too: the output layout is the same). Keep the command, `results.csv` and the split.
+6. **Per-class validation (C-5):** `python ml/cards/val_report.py --weights .../best.pt --data cards-dataset/cards.yaml --out <run folder>`
+   writes `VALIDATION.md` ("validation photos, not live", precision, recall, mAP50, weak classes named) and `metrics.json`.
+7. **Export:** `python ml/cards/export_onnx.py --weights .../best.pt --dataset cards-dataset --out public/models/cards.onnx --metrics <run>/metrics.json`.
+8. **ONNX equals PyTorch (C-4):** `python ml/cards/check_onnx.py public/models/cards.onnx --weights .../best.pt --images cards-dataset/images/val --n 20`
+   prints PASS/FAIL with the tolerance (default: class scores within 0.01, boxes within 1 px of the 640 input, same top class).
+9. **Commit or host the model:** a nano model is about 10 MB as ONNX. `public/models/cards.onnx` and `cards.json` are
+   allowed in git by `.gitignore`, but the model was trained on photos of people's hands (and maybe faces): the team
+   decides (overview, "Data that must never be committed": a model built on people's data). If not committed, host it on
+   the team drive and add a download step to `npm run models`.
+10. **Live check (C-6) and tracking check (C-7)** with the tables below; tune `CARD` / `SORT_DEFAULTS` only with a failing
+    test first and note every change here.
+
+### C-6: live detection sheet (real camera, real room)
+Open `/?dev=1#10` with the model installed. Each card held in front of the camera 10 times (take it out of view between
+tries). A hit = the right word is shown within about 2 s.
+
+| Card | Hits / 10 | Light (lamp, window, evening...) | Distance | Notes (wrong word shown, never found...) |
+| --- | --- | --- | --- | --- |
+| Doctor | | | | |
+| Pain | | | | |
+| Medicine | | | | |
+| Help | | | | |
+| Thank you | | | | |
+| Price | | | | |
+| Size | | | | |
+| Pay | | | | |
+| Meeting | | | | |
+| Break | | | | |
+| Question | | | | |
+| Family | | | | |
+
+Report it as "hits out of 10 in this room and light"; no percentage beyond that.
+
+### C-7: tracking sheet
+`/?dev=1#10`, the **Card tracks** panel (top right) shows every box with `#id`, word and score, and counts the different
+ids since "Reset count". Record the screen. Move one card around for 20 s, pass the other hand over it twice.
+
+| Run | Card | Ids counted (should be 1) | Id switches seen on the recording | Hand passes | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 1 | | | | | |
+| 2 | | | | | |
+| 3 | | | | | |
+
+The tracker's timing limits on generated boxes (`tests/card-tracks.test.ts`): a gap of up to `maxMissed` = 5 detector
+runs (about 0.5 s at one run every 100 ms) keeps the id; a longer one starts a new id; a box moving 0.05 of the picture per
+run (half the picture a second) keeps its id. Whether real detections behave like that is what C-7 measures.
+
+## Card tracks (for Person E's object actions, C-8)
+- **Live:** `subscribeCardTracks((tracks, t) => ...)` in `src/cards/trackFeed.ts` gets every tracker update (about 10 a
+  second while screen 10 runs the detector): `{id, classId, word, box, score, share, speed}` per confirmed track.
+  `latestCardTracks()` gives the last one. Numbers only, no picture.
+- **Recorded:** the Card tracks dev panel's **Record track (5 s)** follows the largest card and **Save JSON** downloads
+  `signscribe-card-track-<label>-<time>.json`:
+  `{format:"signscribe-card-track", version:1, trackId, classId, word, recordedAt, label, gaps, points:[{t, x, y, w, h}]}`;
+  `t` = ms since the start, `x, y` = box centre, `w, h` = box size, all 0..1 of the un-mirrored camera picture (y down).
+  Checked by `parseCardTrack` (TypeScript) and `tools/common/card_track.py` (`load_card_track`, `to_dollar_points` for
+  dollarpy `Point(x, y, 1)`). Track files are a person's movement: keep them on the team drive (`card-tracks/` is ignored).
 
 ## Verified and not verified
-Verified here: decode / letterbox / NMS maths, SORT (identity kept, gaps, class vote, speed), Hungarian, hold-to-add rules (hold, no repeat while in view, passing card ignored, another place's card, largest card), the label tooling (`npm run ml:test`), and the whole path in Chromium: onnxruntime-web loading and running a **test-only ONNX file** that always answers "Doctor", through decoding, tracking and the state machine (`npm run e2e:cards`).
-Not verified: **everything about real cards and a real detector**: whether a trained model finds the printed cards, its accuracy, its speed in the browser, whether the hold feels right. No such number exists.
+Verified here: decode / letterbox / NMS maths, SORT (identity kept, gaps, class vote, speed; Phase IV: 20 s of movement, a hand passing over, the removal after maxMissed, two crossing cards, at the app's timing), Hungarian, hold-to-add rules (hold, no repeat while in view, passing card ignored, another place's card, largest card), the label tooling (`npm run ml:test`; Phase IV: `prepare_dataset.py` remaps ids by name and splits by session, `check_onnx.py` parity logic, `val_report.py` table), the track feed, recorder and file checks (`tests/card-tracks.test.ts`, `tools/common`), and the whole path in Chromium: onnxruntime-web loading and running a **test-only ONNX file** that always answers "Doctor", through decoding, tracking and the state machine (`npm run e2e:cards`).
+Not verified: **everything about real cards and a real detector** (no photos taken, no model trained on 2026-12-17): whether a trained model finds the printed cards, its accuracy, its speed in the browser, whether the hold feels right. No such number exists.
