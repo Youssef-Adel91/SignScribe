@@ -54,6 +54,28 @@ function runDwell(next: () => { x: number; y: number }, seconds: number) {
   return { id: null, at: null };
 }
 
+describe('TileChooser (a steady guess that is off by about the reach)', () => {
+  const alone = [tile('a', 300, 200), tile('z', 1000, 600)];
+  const run = (dx: number, sigma: number) => {
+    const ch = new TileChooser();
+    for (let t = 0; t <= 6000; t += 66) {
+      const r = ch.step(t, { x: 300 - dx, y: 290 }, alone, sigma);
+      if (r.fire) return { id: r.fire, at: t };
+    }
+    return { id: null, at: null };
+  };
+  it('chooses the nearest button although the guess is 100-150 px away from it (it used to only grow)', () => {
+    for (const dx of [60, 100, 150]) {
+      const r = run(dx, 150);
+      expect(r.id, `dx ${dx}`).toBe('a');
+      expect(r.at ?? 99999, `dx ${dx}`).toBeLessThan(5000);
+    }
+  });
+  it('still does nothing when the guess is far from every button', () => {
+    expect(run(560, 150).id).toBeNull();
+  });
+});
+
 describe('TileChooser', () => {
   it('chooses the tile the eyes are on although the estimate is noisy and sometimes jumps away', () => {
     let right = 0;

@@ -1,4 +1,4 @@
-import { TileChooser, type ChooserStep, type HintTarget, type Rect } from './rules';
+import { CHOOSER, TileChooser, type ChooserStep, type HintTarget, type Rect } from './rules';
 
 /**
  * "Ask when unsure" (Phase IV, eyes only). A webcam guess is off by a few hundred pixels, so two or three small buttons that
@@ -95,7 +95,8 @@ export interface SelectStep extends ChooserStep {
  */
 export class EyeSelector {
   readonly stats: AskStats = { opened: 0, picked: 0, timeout: 0, away: 0, cancel: 0 };
-  private readonly zoom = new TileChooser();
+  // the big choices need the eyes ON them (evidence not relative to the nearest one): a guess that is merely near one must not pick it
+  private readonly zoom = new TileChooser({ ...CHOOSER, minBest: 1 });
   private view: AskView | null = null;
   private since: number | null = null;
   private openedAt = 0;

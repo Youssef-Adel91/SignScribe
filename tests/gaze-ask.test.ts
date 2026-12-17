@@ -218,10 +218,12 @@ describe('EyeSelector (ask when unsure)', () => {
     const sel = new EyeSelector();
     const d1 = drive(sel, 0, 3500, () => mid(A, B));
     const t0 = d1.first((s) => s.view !== null)!;
-    const dClose = drive(sel, t0 + 66, t0 + ASK.numberMs + ASK.zoomMs + 500, () => null);
+    // the face is lost until it times out (the clock keeps going forward)
+    const dClose = drive(sel, 3566, t0 + ASK.numberMs + ASK.zoomMs + 500, () => null);
     const tc = dClose.first((s) => s.closed !== null)!;
+    const tEnd = t0 + ASK.numberMs + ASK.zoomMs + 500;
     // looking between the two again right away: quiet during the cooldown
-    const d3 = drive(sel, tc + 66, tc + ASK.cooldownMs - 200, () => mid(A, B));
+    const d3 = drive(sel, tEnd + 66, tc + ASK.cooldownMs - 200, () => mid(A, B));
     expect(d3.steps.some((s) => s.view !== null)).toBe(false);
     const d4 = drive(sel, tc + ASK.cooldownMs, tc + ASK.cooldownMs + 5000, () => mid(A, B));
     expect(d4.steps.some((s) => s.view !== null)).toBe(true);

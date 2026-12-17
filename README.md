@@ -58,7 +58,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     npm run e2e:study  # needs a build: a whole study session in the browser, then the CSV is checked
     npm run compare    # needs a build: each screen next to its Figma export (tools/compare/out/)
     npm run demo         # everything for the Phase II demo in FAKE mode (--real for hardware, --check to test it): tools/demo-all.md
-    npm run e2e:gaze     # needs a build; /?gaze=1 panel, the five eye-helper tiles, ask-when-unsure big choices, heatmap layer, highlight spot, adaptive layout on a second visit, a body action opens help, run_gaze.py --simulate reaching the app (synthetic, no face model)
+    npm run e2e:gaze     # needs a build; /?gaze=1 panel, the five eye-helper tiles, ask-when-unsure big choices, heatmap layer, highlight spot, adaptive layout (growth limit, shortcut live and on a second visit), a body action opens help, run_gaze.py --simulate reaching the app (synthetic, no face model)
     python tools/gaze/run_gaze.py --simulate --send            # Python gaze estimate (also --video / --camera with a calibration model): docs/GAZE.md
     python tools/gaze/accuracy_table.py gaze-trials-P1.csv ... # accuracy table, one row per participant code
     python tools/dollarpy/segment_video.py --video J.mp4 --plot cut.png   # which frames of a video are the moving sign

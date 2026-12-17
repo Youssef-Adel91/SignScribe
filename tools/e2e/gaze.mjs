@@ -712,13 +712,53 @@ try {
   check('a button the eyes have not rested on yet is not bigger', early === null);
   check(
     'after the eyes rest on it the button grows (no waiting for the next visit)',
-    s1 >= 1.06 && s1 < 1.18,
+    s1 > 1 && s1 <= 1.18,
     `scale ${s1}`,
   );
   check(
-    'and keeps growing the longer they rest, never past the top size, only that button',
-    s2.scale > s1 && s2.scale <= 1.18 && s2.transform !== 'none' && s2.others === 0,
+    'and never past the top size, never shrinks while they rest, only that button',
+    s2.scale >= s1 && s2.scale <= 1.18 && s2.transform !== 'none' && s2.others === 0,
     JSON.stringify(s2),
+  );
+  // the growth limit: a grown button never sticks to the next one and never leaves the window
+  const gaps = await grow.evaluate(() => {
+    const lis = [...document.querySelectorAll('[aria-label="Places"] > li')];
+    const li = lis.find((l) => l.textContent.includes('Shop'));
+    const me = li.getBoundingClientRect();
+    const sc = +li.style.getPropertyValue('--adapt-scale') || 1;
+    const w = li.offsetWidth;
+    const h = li.offsetHeight;
+    const cx = me.left + me.width / 2;
+    const cy = me.top + me.height / 2;
+    const base = { l: cx - w / 2, r: cx + w / 2, t: cy - h / 2, b: cy + h / 2 };
+    const out = [];
+    for (const o of lis) {
+      if (o === li) continue;
+      const r = o.getBoundingClientRect();
+      const ox = r.left < me.right && r.right > me.left;
+      const oy = r.top < me.bottom && r.bottom > me.top;
+      if (oy && !ox) {
+        const before = r.left >= base.r ? r.left - base.r : base.l - r.right;
+        const now = r.left >= me.right ? r.left - me.right : me.left - r.right;
+        out.push({ before, now });
+      } else if (ox && !oy) {
+        const before = r.top >= base.b ? r.top - base.b : base.t - r.bottom;
+        const now = r.top >= me.bottom ? r.top - me.bottom : me.top - r.bottom;
+        out.push({ before, now });
+      }
+    }
+    return {
+      out,
+      sc,
+      inside: me.left >= 0 && me.top >= 0 && me.right <= innerWidth && me.bottom <= innerHeight,
+    };
+  });
+  check(
+    'a grown button keeps a gap to its neighbours (at least 8 px, or the gap it had) and stays inside the window',
+    gaps.inside &&
+      gaps.out.every((g) => g.now >= Math.min(g.before, 8) - 1) &&
+      gaps.out.every((g) => g.now <= g.before + 1),
+    JSON.stringify(gaps),
   );
   check(
     'the panel says how many buttons are bigger now',
@@ -813,6 +853,43 @@ try {
     .catch(() => false);
   check('pointing and holding on the shortcut does what the button does (chooses Home)', chose);
   await sc.close();
+
+  // the shortcut also appears live: resting the eyes ~10 s on an empty place of a screen that has a looked-at button is enough
+  const live = await ctx.newPage();
+  live.on('pageerror', (e) => errors.push(String(e)));
+  await live.goto(`${base}?dev=1&vision=mock&gaze=1#4`);
+  await live.evaluate(() => {
+    const k = (place) => JSON.stringify({ type: 'CHOOSE_CONTEXT', place });
+    localStorage.setItem(
+      'signscribe.gaze-attention.v1',
+      JSON.stringify({ v: 1, sessions: 1, screens: { 4: { [k('Home')]: 3000 } }, cells: {} }),
+    );
+    const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
+    localStorage.setItem(
+      'signscribe.settings.v2',
+      JSON.stringify({ ...s, gazeAdapt: true, gazePointer: false }),
+    );
+  });
+  await live.reload();
+  await live.waitForSelector('[data-screen="4"]');
+  const before = await live.$('[data-testid="gaze-shortcut"]');
+  await live.evaluate(() => {
+    window.__liveFeed = setInterval(
+      () => (window.__gaze.remote = { x: 0.93, y: 0.93, at: performance.now(), demo: true }),
+      40,
+    );
+  });
+  const liveChip = await live
+    .waitForSelector('[data-testid="gaze-shortcut"]', { timeout: 20000 })
+    .then(() => true)
+    .catch(() => false);
+  check('no shortcut before the eyes rested on an empty place', before === null);
+  check(
+    'a shortcut appears live after resting on an empty place (no need to leave the screen)',
+    liveChip,
+  );
+  await live.evaluate(() => clearInterval(window.__liveFeed));
+  await live.close();
 
   // without ?gaze=1 nothing of this exists
   const plain = await ctx.newPage();

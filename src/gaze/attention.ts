@@ -44,6 +44,10 @@ export const GROW = {
   base: 1.06,
   max: 1.18,
   maxCount: 4,
+  /** a grown button adds at most this many px on each side and never reaches past the window edge (limitScale), so the design holds */
+  maxPx: 20,
+  /** at least this many px stay free between a grown button and the next one (the free gap is shared, so two growing neighbours never touch) */
+  minGap: 8,
 } as const;
 
 /** a stable name for a button: the action it sends (the element ids change every visit) */
@@ -97,9 +101,12 @@ export const EMPTY = {
   cols: 16,
   rows: 9,
   /** the 3x3 cells around the best cell must hold at least this much time (ms) ... */
-  minMs: 5000,
+  minMs: 3000,
   /** ... and at least this share of all the time looked at on that screen (buttons and empty places together) */
-  minShare: 0.25,
+  minShare: 0.2,
+  /** a place counts as empty when no button is nearer than this (px): the guess is off by more, so "no button within the whole
+   *  error" would leave no empty place on a busy screen */
+  near: 80,
 } as const;
 
 const cellOf = (x: number, y: number): [number, number] => [
@@ -124,8 +131,8 @@ export function addEmpty(
   s[k] = Math.min(ADAPT.capMs, (s[k] ?? 0) + ms);
 }
 
-/** the empty place the eyes rested on most on this screen (parts of the screen), or null when no place is big enough */
-export function emptyHotspot(
+/** the empty place the eyes rested on most so far on this screen, however little (for the panel), or null when there is none */
+export function emptyBest(
   p: AttentionProfile,
   screen: number,
 ): { x: number; y: number; ms: number; share: number } | null {
@@ -154,8 +161,16 @@ export function emptyHotspot(
         best = { x: sx / sum / EMPTY.cols, y: sy / sum / EMPTY.rows, ms: sum };
     }
   }
-  if (!best || best.ms < EMPTY.minMs || best.ms / total < EMPTY.minShare) return null;
-  return { ...best, share: best.ms / total };
+  return best ? { ...best, share: best.ms / total } : null;
+}
+
+/** the empty place the eyes rested on most on this screen (parts of the screen), or null when no place is big enough */
+export function emptyHotspot(
+  p: AttentionProfile,
+  screen: number,
+): { x: number; y: number; ms: number; share: number } | null {
+  const b = emptyBest(p, screen);
+  return b && b.ms >= EMPTY.minMs && b.share >= EMPTY.minShare ? b : null;
 }
 
 export interface Box {

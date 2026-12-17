@@ -3,9 +3,12 @@ import type { Ev } from '../state/machine';
 import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
 import { getTargets, setAdaptMarks, targetTitle, useDwellTarget } from '../vision/targets';
 import {
+  EMPTY,
+  emptyBest,
   emptyProfile,
   emptyHotspot,
   forgetProfile,
+  GROW,
   growScales,
   placeChip,
   targetKey,
@@ -557,6 +560,8 @@ export function GazeAdapt() {
       const n = setAdaptMarks(
         topTargets(gazeStore.attentionAtStart, screen),
         growScales(gazeStore.attention, screen),
+        GROW.maxPx,
+        GROW.minGap,
       );
       if (gazeStore.state.adapted !== n) gazeStore.set({ adapted: n });
     };
@@ -566,6 +571,28 @@ export function GazeAdapt() {
   }, [gazeAdapt, screen]);
   useEffect(() => () => void setAdaptMarks([]), []);
   return null;
+}
+
+/** how close the resting on an empty place is to the shortcut (needs EMPTY.minMs and EMPTY.minShare): so a person can see it fill */
+function EmptyProgress() {
+  const screen = useScreenNumber();
+  const { gazeAdapt } = useCtx();
+  const [txt, setTxt] = useState('');
+  useEffect(() => {
+    const tick = () => {
+      if (!gazeAdapt) return setTxt('adapt layout is off (comfort screen)');
+      const b = emptyBest(gazeStore.attention, screen);
+      setTxt(
+        b
+          ? `empty place: ${(b.ms / 1000).toFixed(1)} s of ${(EMPTY.minMs / 1000).toFixed(0)} s, ${Math.round(b.share * 100)}% of ${Math.round(EMPTY.minShare * 100)}% needed, at ${Math.round(b.x * 100)}% / ${Math.round(b.y * 100)}%`
+          : 'empty place: nothing yet (look at a part of the screen with no button)',
+      );
+    };
+    tick();
+    const id = window.setInterval(tick, 700);
+    return () => window.clearInterval(id);
+  }, [screen, gazeAdapt]);
+  return <>{txt}</>;
 }
 
 const CHIP_W = 280;
@@ -588,13 +615,12 @@ export function GazeShortcut() {
   useEffect(() => {
     setChip(null);
     if (!gazeAdapt) return;
-    gazeStore.freezeFor(screen);
     let done = false;
     const find = () => {
       if (done) return;
-      const hot = emptyHotspot(gazeStore.attentionAtStart, screen);
+      const hot = emptyHotspot(gazeStore.attention, screen);
       if (!hot) return;
-      const looked = gazeStore.attentionAtStart.screens[String(screen)] ?? {};
+      const looked = gazeStore.attention.screens[String(screen)] ?? {};
       const targets = getTargets().filter(
         (g) => g.event.type !== 'GAZE_ADAPT_OFF' && (looked[targetKey(g.event)] ?? 0) > 0,
       );
@@ -878,6 +904,9 @@ function EyeToggles() {
         />{' '}
         ask when unsure (big choices; needs the eye pointer)
       </label>
+      <div data-testid="gaze-empty-info">
+        <EmptyProgress />
+      </div>
       <div data-testid="gaze-adapt-info">
         adapt layout: {s.adapted} buttons bigger now
         {s.shortcut

@@ -56,6 +56,20 @@ export function nearestTarget(
   return best?.id ?? null;
 }
 
+/** how far (px) the gaze is from the nearest button, Infinity when there are no buttons */
+export function nearestDistance(
+  g: { x: number; y: number },
+  targets: ReadonlyArray<HintTarget>,
+): number {
+  let best = Infinity;
+  for (const { rect: r } of targets) {
+    const dx = Math.max(r.x - g.x, 0, g.x - (r.x + r.w));
+    const dy = Math.max(r.y - g.y, 0, g.y - (r.y + r.h));
+    best = Math.min(best, Math.hypot(dx, dy));
+  }
+  return best;
+}
+
 export class HintRule {
   private on: string | null = null;
   private since = 0;
@@ -350,6 +364,12 @@ export const CHOOSER = {
   maxSigma: 200,
   /** evidence falls off with this fraction of sigma: the guess is trusted most near the middle, not over the whole error range */
   sharp: 0.6,
+  /**
+   * each estimate gives its evidence relative to the NEAREST button, but never less than this share of a full "right on it":
+   * a guess that is a bit off every button (the usual case: off by 150-350 px) still counts fully for the button it is nearest
+   * to, as long as that button is clearly nearer than the others (the margin rule); a guess far from all of them still counts little
+   */
+  minBest: 0.2,
   /** after a choice the same button needs the eyes to leave it for this long before it can be chosen again */
   rearmMs: 800,
   /** evidence below this is not shown */
@@ -381,7 +401,7 @@ export class TileChooser {
   private locked: string | null = null;
   private leftAt = -Infinity;
 
-  constructor(private readonly cfg: typeof CHOOSER = CHOOSER) {}
+  constructor(private readonly cfg: { readonly [K in keyof typeof CHOOSER]: number } = CHOOSER) {}
 
   step(
     t: number,
@@ -409,8 +429,11 @@ export class TileChooser {
         w.set(id, v);
         sum += v;
       }
-      const norm = 1; // each button gets its own share; the clear-lead rule (margin) keeps neighbours from winning
       void sum;
+      // relative to the nearest button (see CHOOSER.minBest); the clear-lead rule (margin) keeps neighbours from winning
+      let m = 0;
+      for (const v of w.values()) if (v > m) m = v;
+      const norm = Math.max(m, c.minBest);
       if (this.locked) {
         const share = (w.get(this.locked) ?? 0) / norm;
         if (share < 0.3) {

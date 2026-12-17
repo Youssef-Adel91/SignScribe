@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { limitByNeighbours, limitScale } from '../src/vision/targets';
 import {
   addDwell,
   addEmpty,
@@ -60,7 +61,7 @@ describe('empty places', () => {
   });
   it('too little time, or a small share of the screen time, gives no place', () => {
     const few = emptyProfile();
-    addEmpty(few, 4, 0.5, 0.5, 3000);
+    addEmpty(few, 4, 0.5, 0.5, 2000);
     expect(emptyHotspot(few, 4)).toBeNull();
     const small = emptyProfile();
     addEmpty(small, 4, 0.5, 0.5, 6000);
@@ -123,6 +124,57 @@ describe('freezeFor (what a screen changes into is decided when it is entered)',
     gazeStore.freezeFor(5); // another screen, then back to 4: the new looking is in
     gazeStore.freezeFor(4);
     expect(emptyHotspot(gazeStore.attentionAtStart, 4)!.x).toBeLessThan(0.2);
+  });
+});
+
+describe('limitScale (a grown button never spoils the design)', () => {
+  const view = { w: 1366, h: 768 };
+  it('a big tile gets only a few px per side, a small button may use the whole top size', () => {
+    const tile = limitScale(1.18, { w: 400, h: 200, cx: 600, cy: 400 }, view, 20);
+    expect(tile).toBeCloseTo(1.1, 2); // 20 px a side on a 400 px tile
+    expect(((tile - 1) * 400) / 2).toBeLessThanOrEqual(20.01);
+    expect(limitScale(1.18, { w: 100, h: 80, cx: 600, cy: 400 }, view, 20)).toBeCloseTo(1.18, 3);
+  });
+  it('never reaches past the window edge, and never shrinks', () => {
+    const atEdge = limitScale(1.18, { w: 200, h: 100, cx: 100, cy: 400 }, view, 400);
+    expect((atEdge * 200) / 2).toBeLessThanOrEqual(100 + 1e-6);
+    expect(
+      limitScale(1.18, { w: 200, h: 100, cx: 100, cy: 400 }, view, 400),
+    ).toBeGreaterThanOrEqual(1);
+    expect(limitScale(1.06, { w: 200, h: 100, cx: 0, cy: 0 }, view, 20)).toBe(1);
+  });
+});
+
+describe('limitByNeighbours (a grown button never sticks to the next one)', () => {
+  const me = { l: 100, t: 100, r: 300, b: 180 }; // 200 x 80
+  it('keeps at least minGap free: only half of the free gap is used, so two growing neighbours never meet', () => {
+    // neighbour 40 px to the right -> free after the gap 26 px -> the button may add 26/200 = 13 %
+    const s = limitByNeighbours(1.18, me, [{ l: 340, t: 100, r: 500, b: 180 }], 14);
+    expect(s).toBeCloseTo(1.13, 3);
+    // the grown box (scale about its centre) stays 14 px away from the neighbour even when that one grows by the same rule
+    const edge = 300 + ((s - 1) * 200) / 2;
+    expect(340 - edge).toBeGreaterThanOrEqual(14 + 13 - 1e-6);
+  });
+  it('does not grow at all when the gap is already smaller than minGap, and looks above/below too', () => {
+    expect(limitByNeighbours(1.18, me, [{ l: 308, t: 100, r: 500, b: 180 }], 14)).toBe(1);
+    expect(limitByNeighbours(1.18, me, [{ l: 100, t: 190, r: 300, b: 250 }], 14)).toBe(1);
+    expect(limitByNeighbours(1.18, me, [{ l: 100, t: 200, r: 300, b: 250 }], 14)).toBeCloseTo(
+      1 + 6 / 80,
+      3,
+    );
+  });
+  it('ignores far or diagonal buttons', () => {
+    expect(
+      limitByNeighbours(
+        1.18,
+        me,
+        [
+          { l: 340, t: 400, r: 500, b: 480 },
+          { l: 320, t: 200, r: 420, b: 260 },
+        ],
+        14,
+      ),
+    ).toBe(1.18);
   });
 });
 

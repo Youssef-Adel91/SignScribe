@@ -21,7 +21,7 @@ import {
   predict,
 } from './core';
 import { createFaceTracker, FaceModelMissingError, type FaceTracker } from './faceTracker';
-import { addDwell, addEmpty, saveProfile, targetKey } from './attention';
+import { addDwell, addEmpty, EMPTY, saveProfile, targetKey } from './attention';
 import { hottest, liveHot } from './heat';
 import {
   AwayRule,
@@ -31,6 +31,7 @@ import {
   HintRule,
   hintSlop,
   MoveGuard,
+  nearestDistance,
   nearestTarget,
 } from './rules';
 import { EyeSelector, type AskView } from './ask';
@@ -290,8 +291,17 @@ export function GazeProvider() {
           }
           addDwell(gazeStore.attention, screen, targetKey(hit.event), dt);
           dirty = true;
-        } else if (point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1) {
-          // resting with no button near: counted per place of the screen (a shortcut can go there when the screen is entered again)
+        }
+        // resting with no button right there: counted per place of the screen too (a shortcut can go there). A guess between
+        // EMPTY.near and the reach counts for the button AND the place: the button is probably what the eyes were on, but the
+        // place is real too.
+        if (
+          point.x >= 0 &&
+          point.x <= 1 &&
+          point.y >= 0 &&
+          point.y <= 1 &&
+          nearestDistance({ x: point.x * W, y: point.y * H }, rects) > EMPTY.near
+        ) {
           if (!countedVisit) {
             gazeStore.attention.sessions++;
             countedVisit = true;
