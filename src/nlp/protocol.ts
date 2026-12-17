@@ -84,7 +84,59 @@ export interface LetterRequest {
   /** true when the input is simulated (tools/dollarpy/classify_live.py --simulate): the app says so */
   demo: boolean;
 }
-export type ClientMessage = SuggestRequest | PingRequest | PresenceRequest | LetterRequest;
+/**
+ * Frame bridge (docs/FRAME_BRIDGE.md): the browser owns the webcam and sends small JPEG pictures through the
+ * server to Python services that subscribed over TCP. Off by default; frames are never stored or logged.
+ */
+export const FRAME = {
+  /** a frame message may be this long (characters); every other message keeps LIMITS.maxMessage */
+  maxMessage: 120_000,
+  /** base64 characters of the JPEG (about 75 KB of picture); a 320x240 JPEG at quality 0.6 is far below */
+  maxBase64: 100_000,
+  minSide: 16,
+  maxWidth: 640,
+  maxHeight: 480,
+  /** frames accepted from everyone together per second; more are refused, never queued */
+  maxFps: 5,
+  /** the only fields a frame may carry */
+  fields: ['id', 'type', 'jpegBase64', 'w', 'h', 't'],
+  /** the topics a service can subscribe to */
+  topics: ['frame'],
+} as const;
+/** base64 of a JPEG always starts with these characters (the bytes FF D8 FF) */
+const JPEG_BASE64_START = '/9j/';
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export interface FrameRequest {
+  id: string;
+  type: 'frame';
+  /** the JPEG picture, base64 without a data: prefix */
+  jpegBase64: string;
+  /** picture size in pixels */
+  w: number;
+  h: number;
+  /** milliseconds on the sender's clock (performance.now() or Date.now()); only for rate and latency */
+  t: number;
+}
+export type FrameTopic = (typeof FRAME.topics)[number];
+export interface SubscribeRequest {
+  id: string;
+  type: 'subscribe';
+  topic: FrameTopic;
+  /** false = stop receiving; left out = start */
+  on: boolean;
+}
+/** what a subscribed service receives, one JSON line per frame (no id: nobody asked for this one) */
+export interface FramePush {
+  type: 'frame';
+  jpegBase64: string;
+  w: number;
+  h: number;
+  t: number;
+}
+
+export type ClientMessage =
+  SuggestRequest | PingRequest | PresenceRequest | LetterRequest | FrameRequest | SubscribeRequest;
 
 export type Source = 'llm' | 'offline';
 
@@ -118,7 +170,20 @@ export interface Failure {
   error: 'bad_request' | 'too_large' | 'rate_limited' | 'server_error';
   message: string;
 }
-export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | Failure;
+export interface FrameOk {
+  id: string;
+  ok: true;
+  type: 'frame';
+}
+export interface SubscribeOk {
+  id: string;
+  ok: true;
+  type: 'subscribe';
+  topic: FrameTopic;
+  on: boolean;
+}
+export type ServerMessage =
+  SuggestOk | PongOk | PresenceOk | LetterOk | FrameOk | SubscribeOk | Failure;
 
 /** pushed by the server to every connected app (no id: nobody asked for it) when the Bluetooth presence changes */
 export interface ContextPush {
@@ -190,23 +255,33 @@ export type Parsed = { ok: true; msg: ClientMessage } | { ok: false; id: string;
 
 /** strict parsing of untrusted input: anything that does not fit is refused with a plain reason */
 export function parseRequest(text: string): Parsed {
-  if (text.length > LIMITS.maxMessage) return { ok: false, id: '', message: 'message too large' };
+  // only a frame may be longer than an ordinary message, and even a frame has a ceiling
+  const tooLarge: Parsed = { ok: false, id: '', message: 'message too large' };
+  if (text.length > FRAME.maxMessage) return tooLarge;
+  const long = text.length > LIMITS.maxMessage;
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { ok: false, id: '', message: 'not valid JSON' };
+    return long ? tooLarge : { ok: false, id: '', message: 'not valid JSON' };
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-    return { ok: false, id: '', message: 'expected a JSON object' };
+    return long ? tooLarge : { ok: false, id: '', message: 'expected a JSON object' };
   const o = raw as Record<string, unknown>;
+  if (long && o.type !== 'frame') return tooLarge;
   const id = typeof o.id === 'string' && o.id.length <= 64 ? o.id : '';
   if (!id) return { ok: false, id: '', message: "'id' must be a string of at most 64 characters" };
   if (o.type === 'ping') return { ok: true, msg: { id, type: 'ping' } };
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
+  if (o.type === 'frame') return parseFrame(o, id);
+  if (o.type === 'subscribe') return parseSubscribe(o, id);
   if (o.type !== 'suggest')
-    return { ok: false, id, message: "'type' must be 'suggest', 'presence', 'letter' or 'ping'" };
+    return {
+      ok: false,
+      id,
+      message: "'type' must be 'suggest', 'presence', 'letter', 'frame', 'subscribe' or 'ping'",
+    };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
     return { ok: false, id, message: `'words' must be 1 to ${LIMITS.maxWords} words` };
@@ -326,4 +401,42 @@ function parseLetter(o: Record<string, unknown>, id: string): Parsed {
   if (o.demo !== undefined && typeof o.demo !== 'boolean')
     return bad("'demo' must be true or false");
   return { ok: true, msg: { id, type: 'letter', letter, score, source, demo: o.demo === true } };
+}
+
+function parseFrame(o: Record<string, unknown>, id: string): Parsed {
+  const bad = (message: string): Parsed => ({ ok: false, id, message });
+  const extra = Object.keys(o).find((k) => !(FRAME.fields as readonly string[]).includes(k));
+  if (extra !== undefined) return bad(`unknown field '${extra.slice(0, 20)}'`);
+  const b64 = o.jpegBase64;
+  if (typeof b64 !== 'string' || b64.length < 8 || b64.length > FRAME.maxBase64)
+    return bad(`'jpegBase64' must be a base64 string of at most ${FRAME.maxBase64} characters`);
+  if (b64.length % 4 !== 0 || !BASE64.test(b64))
+    return bad("'jpegBase64' must be plain base64 (no data: prefix, no spaces)");
+  if (!b64.startsWith(JPEG_BASE64_START)) return bad("'jpegBase64' must hold a JPEG picture");
+  const side = (v: unknown, max: number) =>
+    Number.isInteger(v) && (v as number) >= FRAME.minSide && (v as number) <= max;
+  if (!side(o.w, FRAME.maxWidth) || !side(o.h, FRAME.maxHeight))
+    return bad(
+      `'w' and 'h' must be whole numbers from ${FRAME.minSide} to ${FRAME.maxWidth} x ${FRAME.maxHeight}`,
+    );
+  const t = o.t;
+  if (typeof t !== 'number' || !Number.isFinite(t) || t < 0)
+    return bad("'t' must be a time in milliseconds (0 or more)");
+  return {
+    ok: true,
+    msg: { id, type: 'frame', jpegBase64: b64, w: o.w as number, h: o.h as number, t },
+  };
+}
+
+function parseSubscribe(o: Record<string, unknown>, id: string): Parsed {
+  const bad = (message: string): Parsed => ({ ok: false, id, message });
+  const extra = Object.keys(o).find((k) => !['id', 'type', 'topic', 'on'].includes(k));
+  if (extra !== undefined) return bad(`unknown field '${extra.slice(0, 20)}'`);
+  if (!(FRAME.topics as readonly unknown[]).includes(o.topic))
+    return bad(`'topic' must be one of ${FRAME.topics.join(', ')}`);
+  if (o.on !== undefined && typeof o.on !== 'boolean') return bad("'on' must be true or false");
+  return {
+    ok: true,
+    msg: { id, type: 'subscribe', topic: o.topic as FrameTopic, on: o.on !== false },
+  };
 }

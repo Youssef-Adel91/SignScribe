@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import { createServer as createTcp } from 'node:net';
 import { WebSocketServer } from 'ws';
-import { LIMITS, type ContextPush } from '../src/nlp/protocol.ts';
+import { FRAME, LIMITS, type ContextPush } from '../src/nlp/protocol.ts';
 import { loadConfig, type Config } from './config.ts';
+import { FrameRelay, type FrameSubscriber } from './frames.ts';
 import { RateLimiter, both, handleMessage } from './handler.ts';
 import { AnthropicProvider, FakeProvider, type SentenceProvider } from './llm.ts';
 import { LetterRelay } from './letters.ts';
@@ -50,6 +51,7 @@ export async function start(
 
   const presence = new PresenceStore(config.presenceTtlMs, config.presenceRateLimit, log);
   const letters = new LetterRelay(config.letterRateLimit, config.letterHoldMs, log);
+  const frames = new FrameRelay(config.frameMaxFps, log);
 
   // ---- WebSocket (+ /health)
   const http = createServer((req, res) => {
@@ -63,6 +65,8 @@ export async function start(
           // counts only: lets a test or a launcher wait until the app's WebSocket is really connected
           webSocketClients: wss.clients.size,
           lettersRelayed: letters.relayed,
+          // frame bridge: counts only, never a picture
+          ...frames.stats(),
         }),
       );
     } else {
@@ -75,7 +79,8 @@ export async function start(
   const open = () => wss.clients.size + sockets.size;
   const wss = new WebSocketServer({
     server: http,
-    maxPayload: LIMITS.maxMessage,
+    // a frame from the app may be longer than an ordinary message; parseRequest still refuses long non-frames
+    maxPayload: FRAME.maxMessage,
     verifyClient: ({ origin }: { origin?: string }) =>
       config.origins.includes('*') || (!!origin && config.origins.includes(origin)),
   });
@@ -115,9 +120,12 @@ export async function start(
     if (late) socket.send(JSON.stringify(late));
     const limiter = both(new RateLimiter(config.rateLimit), globalLimiter);
     socket.on('message', (data) => {
-      void handleMessage(data.toString(), service, limiter, Date.now(), { presence, letters }).then(
-        (out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)),
-      );
+      void handleMessage(data.toString(), service, limiter, Date.now(), {
+        presence,
+        letters,
+        frames,
+        channel: 'ws',
+      }).then((out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)));
     });
     socket.on('error', () => {});
   });
@@ -138,6 +146,14 @@ export async function start(
     sockets.add(socket);
     socket.setEncoding('utf8');
     const limiter = both(new RateLimiter(config.rateLimit), globalLimiter);
+    // a subscriber whose socket still holds more than this is skipped for a frame (dropped, not queued)
+    const subscriber: FrameSubscriber = {
+      send: (line) => {
+        if (socket.destroyed || socket.writableLength > FRAME.maxMessage * 2) return false;
+        socket.write(line);
+        return true;
+      },
+    };
     let buf = '';
     socket.on('data', (chunk: string) => {
       buf += chunk;
@@ -153,12 +169,19 @@ export async function start(
         const line = buf.slice(0, nl).trim();
         buf = buf.slice(nl + 1);
         if (line)
-          void handleMessage(line, service, limiter, Date.now(), { presence, letters }).then(
-            (out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'),
-          );
+          void handleMessage(line, service, limiter, Date.now(), {
+            presence,
+            letters,
+            frames,
+            subscriber,
+            channel: 'tcp',
+          }).then((out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'));
       }
     });
-    socket.on('close', () => sockets.delete(socket));
+    socket.on('close', () => {
+      sockets.delete(socket);
+      frames.unsubscribe(subscriber);
+    });
     socket.on('error', () => {});
   });
 

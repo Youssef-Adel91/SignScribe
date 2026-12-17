@@ -1,4 +1,5 @@
 import { parseRequest, type ServerMessage } from '../src/nlp/protocol.ts';
+import type { FrameRelay, FrameSubscriber } from './frames.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
@@ -44,11 +45,38 @@ export async function handleMessage(
   service: SentenceService,
   limiter: Limiter,
   now = Date.now(),
-  extras: { presence?: PresenceStore; letters?: LetterRelay } = {},
+  extras: {
+    presence?: PresenceStore;
+    letters?: LetterRelay;
+    /** the frame bridge; frames are accepted only from a WebSocket client (the app) */
+    frames?: FrameRelay;
+    /** set for a TCP client: what a 'subscribe' adds to (or removes from) the frame relay */
+    subscriber?: FrameSubscriber;
+    channel?: 'ws' | 'tcp';
+  } = {},
 ): Promise<ServerMessage> {
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
-  // every message counts, also the bad ones: garbage must not be a free way to keep the server busy
+  // a well-formed frame is counted by the frame relay's own limit (2 a second would use up the ordinary one)
+  if (parsed.ok && parsed.msg.type === 'frame') {
+    const msg = parsed.msg;
+    if (!extras.frames || extras.channel !== 'ws')
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'bad_request',
+        message: 'frames are accepted only from the app over the WebSocket',
+      };
+    if (!extras.frames.accept(msg, now))
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'rate_limited',
+        message: 'too many frames, slow down',
+      };
+    return { id: msg.id, ok: true, type: 'frame' };
+  }
+  // every other message counts, also the bad ones: garbage must not be a free way to keep the server busy
   if (!limiter.allow(now))
     return { id, ok: false, error: 'rate_limited', message: 'too many requests, slow down' };
   if (!parsed.ok) {
@@ -62,6 +90,18 @@ export async function handleMessage(
   }
   const msg = parsed.msg;
   if (msg.type === 'ping') return { id: msg.id, ok: true, type: 'pong' };
+  if (msg.type === 'subscribe') {
+    if (!extras.frames || !extras.subscriber || extras.channel !== 'tcp')
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'bad_request',
+        message: 'subscribe is possible only over the TCP socket',
+      };
+    if (msg.on) extras.frames.subscribe(extras.subscriber);
+    else extras.frames.unsubscribe(extras.subscriber);
+    return { id: msg.id, ok: true, type: 'subscribe', topic: msg.topic, on: msg.on };
+  }
   if (msg.type === 'letter') {
     if (!extras.letters)
       return { id: msg.id, ok: false, error: 'bad_request', message: 'letters are not enabled' };
@@ -86,6 +126,8 @@ export async function handleMessage(
       };
     return { id: msg.id, ok: true, type: 'presence' };
   }
+  if (msg.type !== 'suggest')
+    return { id: msg.id, ok: false, error: 'bad_request', message: 'unexpected message' }; // frames are handled above
   try {
     return await service.suggest(msg);
   } catch {

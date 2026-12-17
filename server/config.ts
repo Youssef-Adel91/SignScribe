@@ -19,6 +19,8 @@ export interface Config {
   letterRateLimit: number;
   /** a letter that reached no app is kept this long for the next app that connects (0 = never) */
   letterHoldMs: number;
+  /** frame bridge: frames per second accepted from the app (more are refused, never queued) */
+  frameMaxFps: number;
   /** a presence that is not refreshed for this long is forgotten (the scanner sends a heartbeat) */
   presenceTtlMs: number;
   /** 'anthropic' (needs a key), 'offline' (rules only) or 'fake' (deterministic, for tests) */
@@ -57,6 +59,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     presenceTtlMs: num(env.PRESENCE_TTL_MS, 15000),
     letterRateLimit: num(env.LETTER_RATE_LIMIT, 10),
     letterHoldMs: num(env.LETTER_HOLD_MS, 5000),
+    frameMaxFps: Math.min(num(env.FRAME_MAX_FPS, 5), 10),
     provider,
   };
 }
