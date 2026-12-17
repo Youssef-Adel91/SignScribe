@@ -40,6 +40,10 @@
 .group:nth-child(even) {
   grid-column: span 5;
 }
+.group.full {
+  /* the camera sharing choice (only with ?bridge=1) takes the whole width under the four cards */
+  grid-column: 1 / -1;
+}
 .group {
   display: flex;
   flex-direction: column;

@@ -23,6 +23,33 @@ const knn = (over: { synthetic?: unknown; vectors?: number } = {}) =>
     meta: 'synthetic' in over ? { synthetic: over.synthetic } : { synthetic: true },
   });
 
+describe('picture-card data (Phase IV, Person C)', () => {
+  it('refuses card photos, labels, YOLO runs, card tracks and PyTorch weights', () => {
+    expect(
+      names([
+        'cards-photos/s01/IMG_0001.jpg',
+        'cards-dataset/images/train/a.jpg',
+        'cards-dataset/labels/val/a.txt',
+        'card-tracks/swipe-1.json',
+        'ml/cards/runs/detect/train/weights/best.pt',
+        'runs/detect/train/results.csv',
+        'yolov8n.pt',
+      ]),
+    ).toHaveLength(7);
+  });
+  it('lets the card code, the docs and the exported ONNX through', () => {
+    expect(
+      names([
+        'ml/cards/check_dataset.py',
+        'docs/CARDS.md',
+        'public/models/cards.onnx',
+        'public/models/cards.json',
+        'src/cards/sort.ts',
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe('the one k-NN file that may be committed: a small synthetic fixture under tests/fixtures/', () => {
   const fixture = 'tests/fixtures/arsl/letters-arsl-knn.json';
   it('is allowed when it says synthetic: true and has at most 200 vectors', () => {

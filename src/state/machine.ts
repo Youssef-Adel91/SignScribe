@@ -98,6 +98,11 @@ export interface Ctx extends Settings {
   placeChosen: boolean;
   /** place and settings as they were before a detection changed them, so "ignore" can put them back */
   beforeDetect: { place: Place; settings: Settings } | null;
+  /**
+   * frame bridge (docs/FRAME_BRIDGE.md): small camera pictures are sent to helper programs through the server.
+   * Off at every start, never saved with the settings, switched on and off on screen 14 (with ?bridge=1).
+   */
+  frameSharing: boolean;
 }
 
 export type Ev =
@@ -111,6 +116,8 @@ export type Ev =
   | { type: 'CHOOSE_DWELL'; dwell: DwellSetting }
   | { type: 'CHOOSE_VOICE'; voice: boolean }
   | { type: 'CHOOSE_OUTPUT'; voice: boolean; feedback: boolean }
+  /** frame bridge on or off (screen 14) */
+  | { type: 'CHOOSE_FRAME_SHARING'; on: boolean }
   | { type: 'CHOOSE_CONTEXT'; place: Place }
   | { type: 'CHOOSE_METHOD'; method: Method }
   | { type: 'LETTER_CANDIDATE'; candidate: Candidate }
@@ -252,6 +259,9 @@ export const signScribeMachine = setup({
     setVoice: assign(({ event }) => (event.type === 'CHOOSE_VOICE' ? { voice: event.voice } : {})),
     setOutput: assign(({ event }) =>
       event.type === 'CHOOSE_OUTPUT' ? { voice: event.voice, feedback: event.feedback } : {},
+    ),
+    setFrameSharing: assign(({ event }) =>
+      event.type === 'CHOOSE_FRAME_SHARING' ? { frameSharing: event.on } : {},
     ),
     setPlace: assign(({ event }) =>
       event.type === 'CHOOSE_CONTEXT' ? { place: event.place, placeChosen: true } : {},
@@ -469,6 +479,7 @@ export const signScribeMachine = setup({
     detectedIgnored: null,
     placeChosen: false,
     beforeDetect: null,
+    frameSharing: false,
   }),
   initial: 'welcome',
   // Overlay events that work from every state. Child states guard on `idle`, so when an overlay is
@@ -480,6 +491,11 @@ export const signScribeMachine = setup({
     CONTEXT_DETECTED: { actions: 'noteDetected' },
     CONTEXT_CLEARED: { actions: 'clearDetected' },
     CONTEXT_IGNORE: { actions: 'ignoreDetected' },
+    // the frame bridge can be switched OFF from anywhere (the dev panel, a test); it is switched on only on screen 14
+    CHOOSE_FRAME_SHARING: {
+      guard: ({ event }) => event.type === 'CHOOSE_FRAME_SHARING' && !event.on,
+      actions: 'setFrameSharing',
+    },
     NO: { guard: 'helpOpen', actions: 'toggleHelp' },
     HAND_BACK: [
       { guard: 'handLostOpen', actions: 'handBack' },
@@ -515,6 +531,7 @@ export const signScribeMachine = setup({
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },
         CHOOSE_VOICE: { guard: 'idle', actions: 'setVoice' },
         CHOOSE_OUTPUT: { guard: 'idle', actions: 'setOutput' },
+        CHOOSE_FRAME_SHARING: { guard: 'idle', actions: 'setFrameSharing' },
         YES: { guard: 'idle', target: 'context' },
         NO: { guard: 'idle', target: 'preferences' },
       },

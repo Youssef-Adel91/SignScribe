@@ -11,6 +11,7 @@ import { useHasArabicVoice } from '../output/speech';
 import { useStrings } from '../output/strings';
 import { HandChip } from '../vision/bits';
 import { useVision } from '../vision/store';
+import { BRIDGE_UI } from '../vision/FrameBridgeHost';
 import common from './common.module.css';
 import styles from './S14Comfort.module.css';
 
@@ -54,7 +55,7 @@ function Group({ id, title, children }: { id: string; title: string; children: R
  * the same layout, hints and gestures, so it works like the screens before it.
  */
 export default function S14Comfort() {
-  const { textSize, contrast, dwell, voice, feedback, alphabet } = useCtx();
+  const { textSize, contrast, dwell, voice, feedback, alphabet, frameSharing } = useCtx();
   const send = useSend();
   const strings = useStrings();
   const hasArVoice = useHasArabicVoice();
@@ -165,6 +166,36 @@ export default function S14Comfort() {
               );
             })}
           </Group>
+
+          {BRIDGE_UI && (
+            <section
+              className={`${styles.group} ${styles.full}`}
+              aria-labelledby="q-bridge"
+              data-testid="bridge-setting"
+            >
+              <h2 className={styles.groupTitle} id="q-bridge">
+                Share camera pictures with helper programs (face, eyes, cards)
+              </h2>
+              <ul className={styles.options} aria-labelledby="q-bridge">
+                <Tile
+                  size="xs"
+                  selected={!frameSharing}
+                  title="Off"
+                  sub="Nothing leaves this page"
+                  className={styles.opt}
+                  dwell={{ type: 'CHOOSE_FRAME_SHARING', on: false }}
+                />
+                <Tile
+                  size="xs"
+                  selected={frameSharing}
+                  title="On"
+                  sub="2 small pictures a second, not saved"
+                  className={styles.opt}
+                  dwell={{ type: 'CHOOSE_FRAME_SHARING', on: true }}
+                />
+              </ul>
+            </section>
+          )}
         </div>
         {alphabet === 'arabic' && noArabicVoice && (
           <p className={styles.note} data-testid="read-aloud-note">

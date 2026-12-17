@@ -41,6 +41,16 @@ const RULES = [
     test: (p) => p.startsWith('datasets/'),
     why: 'datasets/ holds the datasets themselves: never committed',
   },
+  {
+    // picture cards (docs/CARDS.md): the photos may show hands, faces and rooms; labels and YOLO runs go with them
+    test: (p) =>
+      /^(cards-photos|cards-dataset|card-tracks)\//.test(p) || /(^|\/)runs\/detect\//.test(p),
+    why: 'card photos, labels, YOLO training runs and recorded card tracks stay on the team drive, never in git',
+  },
+  {
+    test: (p) => /\.pt$/.test(p),
+    why: 'PyTorch weights (*.pt) are large and may be trained on photos of people; commit only the exported ONNX if the team agrees',
+  },
 ];
 
 /**

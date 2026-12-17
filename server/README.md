@@ -59,6 +59,8 @@ Trust: whoever can reach the TCP door can claim any presence. Keep the server on
 
 Errors: `bad_request`, `too_large` (over 4096 bytes), `rate_limited` (default 20 messages per 10 s per connection, bad messages count too), `server_error`.
 
+**Frame bridge** (Phase IV, `docs/FRAME_BRIDGE.md`): the app sends `{"id","type":"frame","jpegBase64","w","h","t"}` over the WebSocket (only a frame may be longer than 4096 characters, up to 120 000); a Python service sends `{"id","type":"subscribe","topic":"frame"}` (or `"on":false`) over TCP and then receives one `{"type":"frame",...}` line per frame. Frames go only to subscribers, are never stored or logged, and have their own limit `FRAME_MAX_FPS` (5 per second for everyone, at most 10). `/health` adds `framesReceived`, `framesForwarded`, `framesDropped`, `framesRefused`, `frameSubscribers` (counts only).
+
 ## The safety rule (`src/nlp/validate.ts`, checked on the server AND again in the browser and in the state machine)
 
 1. every chosen word is in the sentence (endings like -s, -ed, -ing are fine);

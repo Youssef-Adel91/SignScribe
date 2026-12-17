@@ -21,6 +21,7 @@ import { getTargets, setHot } from './targets';
 import { LETTER_DEBUG, VISION_MODE as MODE, visionStore } from './store';
 import { getMockCards } from './mock';
 import type { HandFrame } from './types';
+import { setCurrentVideo } from './videoSource';
 
 /**
  * Owns the whole camera -> gestures -> machine pipeline. Renders nothing.
@@ -331,6 +332,7 @@ export function VisionProvider() {
 
         let lastVideoTime = -1;
         video = cam.video;
+        setCurrentVideo(cam.video); // read-only, for the frame bridge
         const vid = cam.video;
         cardTimer = window.setInterval(() => cardTick(performance.now(), null), CARD_EVERY_MS);
         const loop = () => {
@@ -356,6 +358,7 @@ export function VisionProvider() {
 
     return () => {
       disposed = true;
+      setCurrentVideo(null);
       alphabetSub.unsubscribe();
       tuningSub();
       cancelAnimationFrame(raf);

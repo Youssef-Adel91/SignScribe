@@ -16,6 +16,7 @@ import { ContextNotice } from '../vision/ContextNotice';
 import { PointerOverlay } from '../vision/PointerOverlay';
 import { StatusBanner } from '../vision/StatusBanner';
 import { VisionProvider } from '../vision/VisionProvider';
+import { FrameBridgeHost } from '../vision/FrameBridgeHost';
 import { LETTER_DEBUG } from '../vision/store';
 import { ScreenHost } from './ScreenHost';
 import { CollectPanel } from '../collect/CollectPanel';
@@ -80,6 +81,8 @@ function Body() {
         {CARD_SHEET && <CardSheet />}
         <ScreenHost />
         <VisionProvider />
+        {/* frame bridge: never in the study or collection mode; off until switched on on screen 14 */}
+        {!STUDY && !COLLECT && <FrameBridgeHost url={SENTENCE_URL} />}
         <PointerOverlay />
         <StatusBanner />
         <ContextNotice />

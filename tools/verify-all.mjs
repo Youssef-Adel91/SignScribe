@@ -9,6 +9,7 @@ import { resolvePython } from './lib/python.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const python = resolvePython(root);
+const hasCv2 = spawnSync(python, ['-c', 'import cv2, numpy'], { stdio: 'ignore' }).status === 0;
 const hasPytest = spawnSync(python, ['-c', 'import pytest'], { stdio: 'ignore' }).status === 0;
 const hasDollarpy = spawnSync(python, ['-c', 'import dollarpy'], { stdio: 'ignore' }).status === 0;
 const hasModels =
@@ -49,6 +50,14 @@ const steps = [
       hasPytest && hasDollarpy
         ? null
         : 'needs pytest and dollarpy: pip install -r tools/dollarpy/requirements.txt',
+  },
+  {
+    name: 'Python tools (tools/common, frame bridge)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/common']],
+    skip:
+      hasPytest && hasCv2
+        ? null
+        : 'needs pytest and opencv-python: pip install -r tools/dollarpy/requirements.txt',
   },
   {
     name: 'Python tools (tools/bluetooth)',
