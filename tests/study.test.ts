@@ -56,16 +56,22 @@ describe('counterbalancing', () => {
 
 describe('tasks', () => {
   it('both sets have 3 tasks, with words both techniques can produce', () => {
+    // Phase IV (2026-12-17): the card detector has 12 classes, so BAG, WATER and FOOD are spelled only (no card).
+    // Every word must still be in the word list (both techniques can write it) and every task keeps at least one card.
+    const SPELL_ONLY = ['BAG', 'WATER', 'FOOD'];
     for (const set of Object.values(TASK_SETS)) {
       expect(set).toHaveLength(3);
       for (const t of set) {
+        const cards = CARD_PACKS[t.place].map((c) => c.word.toUpperCase());
         for (const w of t.words) {
           expect(WORDS[t.place], `${t.id} ${w} in word list`).toContain(w);
-          expect(
-            CARD_PACKS[t.place].map((c) => c.word.toUpperCase()),
-            `${t.id} ${w} on a card`,
-          ).toContain(w);
+          if (!SPELL_ONLY.includes(w)) expect(cards, `${t.id} ${w} on a card`).toContain(w);
+          else expect(cards, `${t.id} ${w} is spell-only`).not.toContain(w);
         }
+        expect(
+          t.words.some((w) => cards.includes(w)),
+          `${t.id} has a card word`,
+        ).toBe(true);
       }
     }
   });
