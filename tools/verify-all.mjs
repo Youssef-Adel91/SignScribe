@@ -57,6 +57,11 @@ const steps = [
     skip: hasPytest && hasCv ? null : 'needs pytest, numpy and OpenCV',
   },
   {
+    name: 'Local face logic (generated data, tools/face)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/face']],
+    skip: hasPytest && hasCv ? null : 'needs pytest, numpy and OpenCV',
+  },
+  {
     name: 'Python tools (tools/bluetooth)',
     cmd: [python, ['-m', 'pytest', '-q', 'tools/bluetooth']],
     skip: hasPytest ? null : 'pytest not found: pip install -r tools/bluetooth/requirements.txt',

@@ -145,3 +145,5 @@ Use one opt-in browser stream for Python subscribers. The local socket and `tool
 ## Phase IV face identification and adaptive spelling (D)
 
 Keep face ID suggestions separate from Bluetooth context. Route short validated results only to the consenting tab, then connect local enrollment, opt-in monitoring and reversible spelling assistance. Keep face templates out of Git.
+
+The face worker reads only opted-in frames. It compares normalized FaceNet vectors, smooths optional expression guesses and sends results through the stream-specific channel. Calibrate with separate known and unknown examples before a live evaluation.

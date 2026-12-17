@@ -6,8 +6,7 @@ from threading import Thread
 import cv2
 import numpy as np
 import pytest
-
-from frame_source import decode_frame, frames
+from frame_source import decode_frame, frames, packets
 
 
 def packet(w=320):
@@ -31,7 +30,8 @@ def test_dimensions_and_jpeg():
         next(frames(0))
 
 
-def test_subscription_and_partial_reads():
+@pytest.mark.parametrize("face", [False, True])
+def test_subscription_and_partial_reads(face):
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
@@ -39,7 +39,9 @@ def test_subscription_and_partial_reads():
         def send():
             client, _ = server.accept()
             with client, client.makefile("rb") as stream:
-                assert json.loads(stream.readline())["topic"] == "frame"
+                request = json.loads(stream.readline())
+                assert request["topic"] == "frame"
+                assert request.get("consumer") == ("face" if face else None)
                 client.sendall(b'{"type":"subscribe","ok":true,"id":"camera"}\n')
                 line = json.dumps(packet()).encode() + b"\n"
                 client.sendall(line[:15])
@@ -47,9 +49,11 @@ def test_subscription_and_partial_reads():
 
         worker = Thread(target=send, daemon=True)
         worker.start()
-        source = frames(port=server.getsockname()[1])
+        source = packets(port=server.getsockname()[1], face=face)
         try:
-            assert next(source).mean() == 47
+            image, metadata = next(source)
+            assert image.mean() == 47
+            assert "jpegBase64" not in metadata
         finally:
             source.close()
         worker.join(timeout=2)

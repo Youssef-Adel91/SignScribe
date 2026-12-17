@@ -85,3 +85,7 @@ Choose **Camera tools** in comfort settings to opt into [local frame sharing](do
 ## Phase IV face results
 
 The [local server](server/README.md#private-face-results-phase-iv-person-d) accepts session-scoped face ID suggestions and expression estimates over TCP. The Bluetooth scanner continues to supply place and device context independently.
+
+### Local face tools
+
+See [Face identification and expression guesses](docs/FACE.md) for the separate Python 3.11 environment, model preparation, consent and deletion. Keep the gallery and all calibration photos off GitHub.

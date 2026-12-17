@@ -406,3 +406,6 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 
 - **verified here** — `tests/face-protocol.test.ts` checks strict face and expression messages, TCP to WebSocket delivery to one tab, separation from Bluetooth and absence of logged labels using synthetic inputs.
 - **needs my camera** — real identification, expressions and user interaction during spelling.
+
+- **verified here** — Python tests with generated pixels and vectors cover matching, enrollment consistency, deletion, vote smoothing, separate permissions and evaluation counts. The staged-file check refuses gallery files and face data folders.
+- **needs my camera** — Choose the distance cutoff on consented calibration data and collect independent identification and acted-expression counts.

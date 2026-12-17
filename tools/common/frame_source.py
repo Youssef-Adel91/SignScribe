@@ -40,32 +40,32 @@ def decode_frame(message):
     return image
 
 
-def packets(port=8788):
+def packets(port=8788, *, face=False):
     """Yield (BGR image, metadata) from local TCP, reconnecting after a restart."""
     while True:
         try:
-            with socket.create_connection(("127.0.0.1", port), timeout=4) as sock:
-                with sock.makefile("rb") as stream:
-                    sock.sendall(
-                        b'{"type":"subscribe","topic":"frame","id":"camera"}\n'
+            with (
+                socket.create_connection(("127.0.0.1", port), timeout=4) as sock,
+                sock.makefile("rb") as stream,
+            ):
+                request = {"type": "subscribe", "topic": "frame", "id": "camera"}
+                if face:
+                    request["consumer"] = "face"
+                sock.sendall(json.dumps(request).encode() + b"\n")
+                answer = json.loads(stream.readline(4096))
+                if answer.get("ok") is not True or answer.get("type") != "subscribe":
+                    raise RuntimeError(
+                        "Frame subscription refused. Check the local server."
                     )
-                    answer = json.loads(stream.readline(4096))
-                    if (
-                        answer.get("ok") is not True
-                        or answer.get("type") != "subscribe"
-                    ):
-                        raise RuntimeError(
-                            "Frame subscription refused. Check the local server."
-                        )
-                    sock.settimeout(None)
-                    while line := stream.readline(MAX_LINE):
-                        if not line.endswith(b"\n"):
-                            break
-                        event = json.loads(line)
-                        image = decode_frame(event)
-                        if image is not None:
-                            event.pop("jpegBase64")
-                            yield image, event
+                sock.settimeout(None)
+                while line := stream.readline(MAX_LINE):
+                    if not line.endswith(b"\n"):
+                        break
+                    event = json.loads(line)
+                    image = decode_frame(event)
+                    if image is not None:
+                        event.pop("jpegBase64")
+                        yield image, event
         except (OSError, ValueError):
             pass
         time.sleep(1)
