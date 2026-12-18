@@ -32,8 +32,9 @@ are printed in the Console when you press Play). A camera that is busy gives "Th
 
 ## Setup
 
-1. Unity Hub > **Add project from disk** > choose `unity/SignScribeAR`. Unity **2021.3 LTS** (the lab uses 2021.3.5f1);
-   2022 LTS and Unity 6 should also work, but only 2021.3 is what the lab tested. The first open takes a few minutes
+1. Unity Hub > **Add project from disk** > choose `unity/SignScribeAR`. Unity **2021.3.45f2** (2021.3 LTS with Unity's
+   security fix; the lab's 2021.3.5f1 is flagged by Unity Hub as having a security risk, so it is not used). The scripts
+   use only APIs that exist across 2021.3; 2022 LTS and Unity 6 should also work. The first open takes a few minutes
    (Unity creates `Library/`, which is git-ignored).
 2. Start the server in the repository: `npm run server`. Leave `WORD_INFO` unset to get pictures and explanations
    (needs internet), or `WORD_INFO=off` in `.env` for the 3D word only.
