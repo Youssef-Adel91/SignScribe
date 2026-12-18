@@ -85,7 +85,7 @@ tries). A hit = the right word is shown within about 2 s.
 Report it as "hits out of 10 in this room and light"; no percentage beyond that.
 
 ### C-7: tracking sheet
-`/?dev=1#10`, the **Card tracks** panel (top right) shows every box with `#id`, word and score, and counts the different
+`/?dev=1&tracks=1#10`, the **Card tracks** panel (top right) shows every box with `#id`, word and score, and counts the different
 ids since "Reset count". Record the screen. Move one card around for 20 s, pass the other hand over it twice.
 
 | Run | Card | Ids counted (should be 1) | Id switches seen on the recording | Hand passes | Notes |

@@ -9,6 +9,10 @@ import {
 import { useVision } from '../vision/store';
 import styles from './CardTracksDebug.module.css';
 
+/** ?tracks=1 (with ?dev=1) shows the panel. Opt-in, so the automated checks (which all use ?dev=1) never pay for its
+ * second video and its redraws. */
+export const TRACKS_PANEL = new URLSearchParams(window.location.search).get('tracks') === '1';
+
 /** checks C-7 and C-8 (PERSON_C): how many different track ids appeared since "Reset count" */
 export function countIds(seen: Set<number>, tracks: readonly CardTrackView[]): Set<number> {
   let next = seen;
@@ -31,7 +35,7 @@ function download(file: CardTrackFile): void {
 }
 
 /**
- * Developer panel for the card tracker (only with ?dev=1, on screen 10): the camera picture with every confirmed
+ * Developer panel for the card tracker (only with ?dev=1&tracks=1, on screen 10): the camera picture with every confirmed
  * track's box, id, class and score; a count of the different ids seen (check C-7: a card moved for 20 s with a hand
  * passing over it should keep ONE id); and the card-track recorder for Person E (check C-8): the box centres and
  * times of one card, saved as a JSON file. No picture is saved.

@@ -35,7 +35,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
 | `/?bridge=1&server=ws://localhost:8787` | shows the **camera sharing** choice on screen 14 (frame bridge to the Python services; off until chosen, red-dot notice while on). See `docs/FRAME_BRIDGE.md` |
-| `/?dev=1#10`            | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
+| `/?dev=1&tracks=1#10`   | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |
 
 ## Checks

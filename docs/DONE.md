@@ -415,6 +415,8 @@ Details: docs/FRAME_BRIDGE.md, docs/CARDS.md. Status words: **verified here** (a
 | ONNX equals PyTorch | C-4 | **not met** (logic verified here; needs the trained weights) | `ml/cards/check_onnx.py --weights`, `ml/tests/test_cards.py` |
 | Live detection, 10 tries per card | C-6 | **needs my camera** | sheet in docs/CARDS.md |
 | Tracker at the app's timing: 20 s movement, hand passing over, removal after maxMissed, crossing cards | C-3 | **verified here** (generated boxes) | `tests/card-tracks.test.ts` |
-| Dev panel with boxes, id, class, score and an id counter | C-7 | **verified here** (builds, typechecks); **needs my camera** for the 20 s run | `src/dev/CardTracksDebug.tsx` (`?dev=1`, screen 10) |
+| Dev panel with boxes, id, class, score and an id counter | C-7 | **verified here** (builds, typechecks); **needs my camera** for the 20 s run | `src/dev/CardTracksDebug.tsx` (`?dev=1&tracks=1`, screen 10) |
 | Track feed and recorded track file for Person E (`subscribeCardTracks`, `signscribe-card-track` JSON, Python loader) | C-8 | **verified here** | `tests/card-tracks.test.ts`, `tools/common/card_track.py` |
 | Card photos, datasets, runs, `*.pt`, card tracks refused by the pre-commit hook | rules | **verified here** | `tests/forbidden-files.test.ts` |
+
+`npm run e2e:context` failed on `main` too (Windows and Linux, 2026-12-19): since the English letter model ships, the synthetic pointing hand left in view after adding the remote letter is read as a letter ("D") and the app correctly moves to screen 07, which the check did not expect. The check now reads screen 06 or 07 (both show the same message) and reads the screen text directly instead of through `locator.textContent()`, which stalled there. Verified here: 3 runs in a row pass. The Card tracks panel is opt-in (`?dev=1&tracks=1`) so the automated checks never run it.

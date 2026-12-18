@@ -8,6 +8,9 @@ import { existsSync } from 'node:fs';
 import { resolvePython, pythonEnv, waitUntil } from '../lib/python.mjs';
 import { resolve } from 'node:path';
 
+/** text of screen n, read in the page itself (no locator waiting) */
+const screenText = (pg, n) => pg.$eval(`[data-screen="${n}"]`, (e) => e.textContent ?? '');
+
 const root = resolve(import.meta.dirname, '../..');
 const previewPort = 4184;
 const wsPort = 8795;
@@ -258,7 +261,9 @@ try {
       'the python client said it is simulated',
       /SIMULATED INPUT/.test(clientOut) && /recognised J/.test(clientOut),
     );
-    const before = await spell.locator('[data-screen="6"]').textContent();
+    // read the screen directly: Playwright's locator.textContent() waits through the page's animation frames and
+    // stalls on this page while the remote letter is offered (seen on Windows and Linux, on main too, 2026-12-19)
+    const before = await screenText(spell, 6);
     const b = await spell.getByTestId('remote-letter').boundingBox();
     const h = await spell.evaluate(
       ([x, y]) => window.__signscribe.pointAt(x, y),
@@ -270,7 +275,13 @@ try {
       null,
       { timeout: 5000 },
     );
-    const after = await spell.locator('[data-screen="6"]').textContent();
+    // since the English letter model ships (public/models/letters-mlp.json, 2026-11-03) the synthetic pointing hand
+    // that stays in view is read as a letter ("D") and the app rightly moves on to screen 07 (recognising): both are
+    // the spelling screens with the same message, so read whichever is shown
+    const after = await spell.$eval(
+      '[data-screen="6"], [data-screen="7"]',
+      (e) => e.textContent ?? '',
+    );
     check(
       'pointing and holding adds the letter to the message, once',
       !/J/.test(before.replace(/dollarpy: J/g, '')) && /J/.test(after),
