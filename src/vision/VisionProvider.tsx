@@ -194,7 +194,9 @@ export function VisionProvider() {
         snap.matches('wordSuggestion') ||
         (snap.matches('cards') && !visionStore.state.cards.ui.box);
       const checks = evaluateChecks(visionStore.state.luma, frame);
+      const calm = (screen === 6 || screen === 7) && snap.context.face.calm.phase === 'active';
       const { events, ui } = controller.step(frame, {
+        calm,
         screen,
         signingHand: snap.context.hand,
         dwell: snap.context.dwell,
@@ -209,7 +211,15 @@ export function VisionProvider() {
         snap.context.hand,
         window.innerWidth,
       );
-      const lr = letters.step(frame, { screen, signingHand: snap.context.hand, command });
+      const lr = letters.step(frame, { screen, signingHand: snap.context.hand, command, calm });
+      if (
+        snap.context.face.offers &&
+        lr.ui.debug.state === 'rejected' &&
+        lr.ui.debug.rejectedBecause &&
+        visionStore.state.letters.ui?.debug.state !== 'rejected'
+      ) {
+        actor.send({ type: 'FACE_MISS' });
+      }
       // a command given while a letter is held must not let that letter come straight back
       if (events.some((e) => e.type === 'NO' || e.type === 'DELETE' || e.type === 'SPACE'))
         letters.notifyCommand();

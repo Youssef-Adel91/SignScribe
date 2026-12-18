@@ -1,3 +1,4 @@
+import { FaceTools } from '../face/FaceTools';
 import { useCtx } from '../state/MachineProvider';
 import { Screen } from '../ui/Screen';
 import { Chip } from '../ui/Chip';
@@ -25,7 +26,7 @@ export function CameraOptions() {
       chips={<Chip kind="gray">Local camera tools</Chip>}
       hints={
         <>
-          <Hint gesture="point" label="Point and hold to choose" suggested />
+          <Hint gesture="point" label="Point, hold, then lower your hand" suggested />
           <Hint gesture="down" label="Back to comfort" />
         </>
       }
@@ -35,20 +36,21 @@ export function CameraOptions() {
           <CameraView label="Your current camera view" hideChip />
         </div>
         <section className={styles.options} aria-labelledby="camera-tools">
-          <h1 id="camera-tools">Local camera sharing</h1>
-          <p>
-            Send small camera pictures to subscribed Python tools on this computer. Only share with
-            people’s permission. The bridge saves no pictures.
-          </p>
-          <ul>
-            <Tile
-              title={sharing ? 'Stop sharing' : 'Share locally'}
-              size="xs"
-              selected={sharing}
-              dwell={sharing ? { type: 'STOP_SHARING' } : { type: 'START_SHARING' }}
-            />
-            <Tile title="Back to comfort" size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
-          </ul>
+          {sharing ? (
+            <FaceTools />
+          ) : (
+            <>
+              <h1 id="camera-tools">Local camera sharing</h1>
+              <p>
+                Send small camera pictures to subscribed Python tools on this computer. Only share
+                with people’s permission. The bridge saves no pictures.
+              </p>
+              <ul>
+                <Tile title="Share locally" size="xs" dwell={{ type: 'START_SHARING' }} />
+                <Tile title="Back to comfort" size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
+              </ul>
+            </>
+          )}
         </section>
       </div>
     </Screen>

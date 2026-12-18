@@ -409,3 +409,7 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 
 - **verified here** — Python tests with generated pixels and vectors cover matching, enrollment consistency, deletion, vote smoothing, separate permissions and evaluation counts. The staged-file check refuses gallery files and face data folders.
 - **needs my camera** — Choose the distance cutoff on consented calibration data and collect independent identification and acted-expression counts.
+- **verified here** — `tests/face-controls.test.ts` covers consent, Bluetooth conflicts, correction, mid-message protection, recovery, no offers during holds, gesture timing and undo. Chromium with a virtual camera and a Lab 6 sample exercised one browser camera request, local enrollment, identification, expression display, hiding the display, deletion and stop. The temporary gallery was empty afterwards.
+- **verified here** — [S10–S12 inspection](heuristic/S10-S12.md) covers seven rules at normal and large sizes. A separate simulated input walkthrough reached the calm offer, larger controls, single letter guess and undo.
+- **needs my camera** — Repeat the inspection and record the features on the demo laptop. The Windows dependencies resolved for 64-bit Python 3.11. Runtime checks here used Linux.
+- **not met** — No participant session, calibration table from the team, live performance result or review of Person E’s changes is included.

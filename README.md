@@ -89,3 +89,5 @@ The [local server](server/README.md#private-face-results-phase-iv-person-d) acce
 ### Local face tools
 
 See [Face identification and expression guesses](docs/FACE.md) for the separate Python 3.11 environment, model preparation, consent and deletion. Keep the gallery and all calibration photos off GitHub.
+
+In **Camera tools**, point and hold to choose **Share locally**. Lower your hand between choices. Face ID, expression estimates and calm offers each start off. The app asks again before saving or deleting profiles. See the [screen 14 instructions](docs/FACE.md#using-the-camera-controls) and the [screen 10–12 inspection](docs/heuristic/S10-S12.md).

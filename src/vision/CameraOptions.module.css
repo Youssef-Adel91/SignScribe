@@ -51,6 +51,10 @@
 .options li {
   min-height: var(--s-72);
   overflow-wrap: anywhere;
+  padding-block: var(--s-8);
+  padding-inline: var(--s-32);
+  --check-top: var(--s-4);
+  --check-right: var(--s-4);
 }
 @media (max-width: 900px) {
   .panel {
@@ -62,4 +66,7 @@
     width: 100%;
     justify-self: center;
   }
+}
+.options [role='status'] {
+  min-height: 2.8em;
 }

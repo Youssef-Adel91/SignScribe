@@ -3,7 +3,8 @@ import { FRAME, parseFrameAck, type Frame } from '../nlp/frames';
 import { resolveSentenceUrl } from '../nlp/sentenceClient';
 import { Machine, useSend } from '../state/MachineProvider';
 import type { ShareStatus } from '../state/machine';
-import { useVision } from './store';
+import { useVision, visionStore } from './store';
+import { parseFacePush } from '../nlp/protocol';
 
 export function frameUrl(page: URL, configured?: string): string | null {
   const local = (name: string) => ['localhost', '127.0.0.1', '[::1]'].includes(name);
@@ -40,16 +41,29 @@ export function FrameBridge() {
   const actor = Machine.useActorRef();
   const send = useSend();
   const sharing = Machine.useSelector((s) => s.context.sharing);
+  const options = Machine.useSelector((s) => s.context.face.options);
   const stream = useVision((s) => (s.status === 'running' ? s.stream : null));
   useEffect(() => {
-    const url = FRAME_URL;
-    if (!url || !sharing) return;
+    if (!sharing) return;
     const stop = () => send({ type: 'STOP_SHARING' });
     const hide = () => {
       if (document.hidden) stop();
     };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', stop);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', stop);
+    };
+  }, [sharing, send]);
+  useEffect(() => {
+    const url = FRAME_URL;
+    if (!url || !sharing) return;
+    const face =
+      options.identify || options.expressions || options.action !== 'watch' ? options : undefined;
     if (!stream || document.hidden) {
       send({ type: 'SHARE_STATUS', status: 'noCamera' });
+      if (face) send({ type: 'FACE_UNAVAILABLE' });
       return;
     }
     const video = document.createElement('video');
@@ -63,7 +77,10 @@ export function FrameBridge() {
     let socket: WebSocket | null = null;
     let timer = 0;
     let disposed = false;
-    const enabled = () => !disposed && !document.hidden && actor.getSnapshot().context.sharing;
+    const enabled = () => {
+      const ctx = actor.getSnapshot().context;
+      return !disposed && !document.hidden && ctx.sharing && ctx.face.options === options;
+    };
     const report = (status: ShareStatus) => {
       if (enabled() && actor.getSnapshot().context.shareStatus !== status)
         send({ type: 'SHARE_STATUS', status });
@@ -74,24 +91,62 @@ export function FrameBridge() {
       const ws = new WebSocket(url);
       socket = ws;
       report('connecting');
-      let lastReply = Date.now();
+      // Only count time waiting for a frame we actually sent. A busy hand tracker
+      // can delay the first paint, especially on a laptop with software graphics.
+      const openedAt = Date.now();
+      let pending: number | null = null;
+      let lastFace: number | null = null;
       ws.onmessage = (e) => {
         if (!enabled() || socket !== ws) return;
         const n = parseFrameAck(String(e.data), id);
         if (n !== null) {
-          lastReply = Date.now();
+          pending = null;
           report(n ? 'live' : 'waiting');
+        } else if (face) {
+          let raw: unknown;
+          try {
+            raw = JSON.parse(String(e.data));
+          } catch {
+            return;
+          }
+          const push = parseFacePush(raw);
+          if (!push) return;
+          lastFace = Date.now();
+          const { ui, letters } = visionStore.state;
+          const holding = !!(
+            ui?.dwell.id ||
+            ui?.command.progress ||
+            ui?.help ||
+            letters.ui?.progress ||
+            letters.ui?.tracingMotion ||
+            letters.ui?.debug.stableMs
+          );
+          // A moving candidate must never replace the ID under a confirmation gesture.
+          if (holding && push.type === 'presence' && options.action === 'watch') return;
+          send({ type: 'FACE_PUSH', push, now: lastFace, holding });
         }
       };
       ws.onclose = () => {
         clearInterval(timer);
         if (!enabled()) return;
         report('offline');
+        if (face) send({ type: 'FACE_UNAVAILABLE' });
+        if (options.action !== 'watch') return;
         timer = window.setTimeout(connect, 2000);
       };
       timer = window.setInterval(() => {
         if (!enabled()) return;
-        if (Date.now() - lastReply > 5000) return ws.close();
+        const now = Date.now();
+        if (ws.readyState === WebSocket.CONNECTING && now - openedAt > 8000) return ws.close();
+        if (pending !== null) {
+          if (now - pending > 5000) ws.close();
+          return;
+        }
+        if (face && lastFace !== null && now - lastFace > 6000) {
+          lastFace = Date.now();
+          send({ type: 'FACE_UNAVAILABLE' });
+          if (!enabled()) return;
+        }
         if (
           !ctx ||
           ws.readyState !== WebSocket.OPEN ||
@@ -100,20 +155,18 @@ export function FrameBridge() {
           !video.videoWidth
         )
           return;
-        ws.send(JSON.stringify(capture(ctx, video, id)));
+        pending = now;
+        lastFace ??= now;
+        ws.send(JSON.stringify({ ...capture(ctx, video, id), face }));
       }, FRAME.interval);
     }
-    document.addEventListener('visibilitychange', hide);
-    window.addEventListener('pagehide', stop);
     void video.play().then(connect, () => report('noCamera'));
     return () => {
       disposed = true;
-      document.removeEventListener('visibilitychange', hide);
-      window.removeEventListener('pagehide', stop);
       clearTimeout(timer);
       socket?.close();
       video.srcObject = null;
     };
-  }, [sharing, stream, actor, send]);
+  }, [sharing, stream, actor, send, options]);
   return null;
 }

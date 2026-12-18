@@ -55,6 +55,7 @@ export interface LetterInput {
   signingHand: Hand;
   /** what the gesture controller sees this frame; absent = no command in progress */
   command?: CommandState;
+  calm?: boolean;
 }
 
 /** why no letter is on its way right now (or that one is): for the debug overlay and its log, never for the signer */
@@ -269,6 +270,7 @@ export class LetterController {
   step(frame: HandFrame, inp: LetterInput): { events: Ev[]; ui: LetterUI } {
     const { t } = frame;
     const T = this.tuning;
+    const holdMs = T.holdMs + (inp.calm ? 500 : 0);
     const events: Ev[] = [];
     if (inp.screen !== this.lastScreen) {
       this.lastScreen = inp.screen;
@@ -479,8 +481,8 @@ export class LetterController {
       }
       this.shown = true;
     }
-    const progress = this.shown ? Math.min(1, (stable - T.stableMs) / (T.holdMs - T.stableMs)) : 0;
-    if (this.shown && stable >= T.holdMs && strong.confidence >= T.confirmConfidence) {
+    const progress = this.shown ? Math.min(1, (stable - T.stableMs) / (holdMs - T.stableMs)) : 0;
+    if (this.shown && stable >= holdMs && strong.confidence >= T.confirmConfidence) {
       events.push({ type: 'LETTER_CONFIRMED', letter: strong.letter });
       this.confirmedLetter = strong.letter;
       this.shown = false;
