@@ -91,3 +91,5 @@ The [local server](server/README.md#private-face-results-phase-iv-person-d) acce
 See [Face identification and expression guesses](docs/FACE.md) for the separate Python 3.11 environment, model preparation, consent and deletion. Keep the gallery and all calibration photos off GitHub.
 
 In **Camera tools**, point and hold to choose **Share locally**. Lower your hand between choices. Face ID, expression estimates and calm offers each start off. The app asks again before saving or deleting profiles. See the [screen 14 instructions](docs/FACE.md#using-the-camera-controls) and the [screen 10–12 inspection](docs/heuristic/S10-S12.md).
+
+The face worker creates the private gallery directory automatically on the first successful enrollment. There is no need to make a folder or put any photos in the project.

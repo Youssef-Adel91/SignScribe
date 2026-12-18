@@ -149,3 +149,5 @@ Keep face ID suggestions separate from Bluetooth context. Route short validated 
 The face worker reads only opted-in frames. It compares normalized FaceNet vectors, smooths optional expression guesses and sends results through the stream-specific channel. Calibrate with separate known and unknown examples before a live evaluation.
 
 Camera choices belong to the current session. Keep Bluetooth settings independent from a proposed face ID. Offer calm mode only when a sustained expression estimate coincides with a spelling difficulty. Test opt-in, correction, dismissal, undo and recovery before evaluating these choices with people.
+
+Check first use with a clean home directory. Reading an empty gallery and cancelling enrollment must leave the filesystem untouched.

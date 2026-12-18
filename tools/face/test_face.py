@@ -28,7 +28,7 @@ class FakeModels:
 
 @pytest.fixture
 def store(tmp_path):
-    return Profiles(tmp_path)
+    return Profiles(tmp_path / ".signscribe" / "faces")
 
 
 def test_matching_and_forget(store):
@@ -178,3 +178,16 @@ def test_permissions(store, monkeypatch):
         presence("D"),
         status("ready"),
     ]
+
+
+def test_first_run_creates_gallery_only_after_consent_and_three_samples(store):
+    s = Session()
+    assert not store.path.parent.parent.exists()
+    store.forget()
+    assert not store.path.parent.parent.exists()
+    for t in (0, 1000):
+        feed(s, store, t, "enroll")
+        assert not store.path.parent.parent.exists()
+    feed(s, store, 2000, "enroll")
+    assert list(store.path.parent.iterdir()) == [store.path]
+    assert len(store.read()) == 1

@@ -43,7 +43,7 @@ class Profiles:
         ):
             raise ValueError("Invalid FaceNet samples.")
         gallery[uid] = vectors
-        self.path.parent.mkdir(mode=0o700, exist_ok=True)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.path.parent) as staging:
             temp = Path(staging) / "new.npz"
             # Prefix user IDs so they cannot collide with np.savez arguments.

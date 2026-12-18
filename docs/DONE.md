@@ -413,3 +413,4 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 - **verified here** — [S10–S12 inspection](heuristic/S10-S12.md) covers seven rules at normal and large sizes. A separate simulated input walkthrough reached the calm offer, larger controls, single letter guess and undo.
 - **needs my camera** — Repeat the inspection and record the features on the demo laptop. The Windows dependencies resolved for 64-bit Python 3.11. Runtime checks here used Linux.
 - **not met** — No participant session, calibration table from the team, live performance result or review of Person E’s changes is included.
+- **verified here** — A fresh-home regression test checks that the private folders first appear after three enrollment samples. A separate CLI test with generated vectors checked cancellation, confirmed deletion and an unknown result afterwards.
