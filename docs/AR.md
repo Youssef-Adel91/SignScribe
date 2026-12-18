@@ -26,7 +26,8 @@ knowledge about the word, not a medical statement.
          only while an AR app is subscribed; WORD_INFO=off = never online
       -> TCP, one JSON line per word, to every subscriber of "word"
     Unity (unity/SignScribeAR): SignScribeClient.cs (reader thread) -> WordStage.cs
-      -> 3D word (layered TextMesh), explanation panel with its source, picture downloaded from upload.wikimedia.org
+      -> 3D word (layered TextMesh), explanation panel with its source (can be switched off), picture downloaded from
+         upload.wikimedia.org; without one, the app's own card icon for the 16 card words (Resources/CardIcons)
 
 Setup, scenes and settings: `unity/README.md`. Messages: `server/README.md`.
 

@@ -14,7 +14,7 @@ fi
 echo "== 1. helpers + tests"
 mcs -nologo -langversion:Latest -out:"$out/tests.exe" \
   "$src/Scripts/WordText.cs" "$src/Scripts/WordMessage.cs" "$here/unity/tests/WordTextTests.cs"
-mono "$out/tests.exe"
+(cd "$here" && mono "$out/tests.exe")
 echo "== 2. all scripts against the Unity stand-in (compile only)"
 mcs -nologo -langversion:Latest -target:library -warnaserror+ -nowarn:618 -out:"$out/all.dll" \
   "$here/unity/tests/UnityStubs.cs" "$src"/Scripts/*.cs "$src"/Editor/*.cs

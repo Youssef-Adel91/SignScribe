@@ -11,7 +11,10 @@ object**, with **a picture and a short explanation of what it is**:
 
 - **3D word:** built-in `TextMesh` drawn in 10 layers, so the letters have a thickness; it pops in, sways gently and floats.
 - **Explanation:** one or two sentences on a dark panel under the word, with its source ("Source: Wikipedia · "Physician"").
-- **Picture:** Wikipedia's thumbnail beside the word (only `https://upload.wikimedia.org/...` pictures are passed on).
+- **Picture:** Wikipedia's thumbnail beside the word (only `https://upload.wikimedia.org/...` pictures are passed on). When
+  Wikipedia has none, or the Unity computer has no internet, the app's own **picture-card icon** is shown instead for the
+  16 card words (Doctor, Water, Medicine, Pain, Help, Thank you…; `Assets/SignScribe/Resources/CardIcons`). Other words then
+  have no picture. The status line says which one is shown (`picture: Wikipedia`, `card icon` or `none`).
 - **Arabic (ArSL) words:** the Arabic Wikipedia is used. Unity's built-in text cannot join Arabic letters, so the word is
   shown in reading order with separate letters; for joined letters add TextMeshPro with an RTL plugin (for example RTLTMPro).
 
@@ -72,6 +75,8 @@ Menu **SignScribe > 1. Build webcam scene (no Vuforia)** > it saves `Assets/Scen
 | SignScribeClient | Host, Port | the computer running `npm run server` and its TCP port (`TCP_PORT`, 8788) |
 | WordStage | Size, Lift | scale of the whole display and its height above the anchor |
 | WordStage | Show Card Words | also show words from picture cards, not only spelt words |
+| WordStage | Show Explanation | off = only the 3D word and its picture, no explanation panel |
+| WordStage | Card Icon Fallback | the app's card icon when Wikipedia has no picture or there is no internet |
 | WordStage | Sway Degrees | how far it turns left and right (0 = still) |
 | WebcamBackground | Device Name Contains, Mirror | which webcam, and mirror it like the web app |
 
@@ -96,6 +101,7 @@ again and it follows it.
 | `Assets/SignScribe/Scripts/StatusLabel.cs` | the status line at the bottom |
 | `Assets/SignScribe/Scripts/WordMessage.cs`, `WordText.cs` | the message fields; text helpers with no Unity dependency |
 | `Assets/SignScribe/Editor/SignScribeMenu.cs` | the **SignScribe** menu |
+| `Assets/SignScribe/Resources/CardIcons/*.png` | the app's card icons, drawn from `src/ui/iconData.ts` by `npm run unity:icons` (run it again if the icons or card words change) |
 | `../tests/WordTextTests.cs`, `../tests/UnityStubs.cs` | checks run without Unity by `npm run unity:check` |
 
 ## What is checked, and what is not

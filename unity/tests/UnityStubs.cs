@@ -81,7 +81,11 @@ namespace UnityEngine
     }
     public static class Screen { public static int width, height; }
     public static class Application { public static bool isPlaying; }
-    public static class Resources { public static T GetBuiltinResource<T>(string path) where T : Object => null; }
+    public static class Resources
+    {
+        public static T GetBuiltinResource<T>(string path) where T : Object => null;
+        public static T Load<T>(string path) where T : Object => null;
+    }
     public static class JsonUtility { public static T FromJson<T>(string json) => default; }
     public class Shader : Object { public static Shader Find(string n) => null; }
     public class Material : Object

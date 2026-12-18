@@ -75,6 +75,17 @@ namespace SignScribe.AR
             return HasArabic(w) ? ForDisplay(w) : w.ToUpperInvariant();
         }
 
+        /// <summary>
+        /// File name of the app's card icon for a word (Resources/CardIcons): lower case, spaces as '-'.
+        /// "THANK YOU" -> "thank-you". Same rule as tools/unity-card-icons.mjs.
+        /// </summary>
+        public static string IconKey(string word)
+        {
+            if (string.IsNullOrEmpty(word)) return "";
+            var parts = word.Trim().ToLowerInvariant().Split(new[] { ' ', '\t' }, System.StringSplitOptions.RemoveEmptyEntries);
+            return string.Join("-", parts);
+        }
+
         /// <summary>The line under the explanation that says where it comes from.</summary>
         public static string SourceLine(WordMessage m)
         {

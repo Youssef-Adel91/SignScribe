@@ -36,6 +36,12 @@ public static class WordTextTests
         Check("an empty info (JsonUtility's null) has no explanation and no picture", !none.HasInfo && !none.HasImage && WordText.SourceLine(none) == "");
         Check("a message that is not a word is ignored", !new WordMessage { type = "subscribe", word = "x" }.IsWord && !new WordMessage { type = "word", word = "" }.IsWord);
 
+        // card icon file names (same rule as tools/unity-card-icons.mjs)
+        Check("icon key: lower case, spaces as dashes", WordText.IconKey(" THANK  YOU ") == "thank-you" && WordText.IconKey("Water") == "water");
+        Check("icon key: empty stays empty", WordText.IconKey("") == "" && WordText.IconKey(null) == "");
+        foreach (var icon in new[] { "doctor", "pain", "medicine", "water", "help", "thank-you", "price", "size", "pay", "bag", "meeting", "email", "break", "question", "food", "family" })
+            Check($"icon file exists for {icon}", System.IO.File.Exists($"unity/SignScribeAR/Assets/SignScribe/Resources/CardIcons/{icon}.png"));
+
         // reconnecting
         Check("retry: 1, 2, 4, 8, then at most 15 s",
             WordText.RetryDelay(1) == 1f && WordText.RetryDelay(2) == 2f && WordText.RetryDelay(4) == 8f && WordText.RetryDelay(9) == 15f);

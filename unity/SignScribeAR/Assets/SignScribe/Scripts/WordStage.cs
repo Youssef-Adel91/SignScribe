@@ -23,6 +23,10 @@ namespace SignScribe.AR
         public float lift = 0.6f;
         [Tooltip("Show words from picture cards too, not only spelt words.")]
         public bool showCardWords = true;
+        [Tooltip("Show the explanation panel under the word. Off = only the 3D word and its picture.")]
+        public bool showExplanation = true;
+        [Tooltip("When Wikipedia has no picture (or there is no internet), show the app's own card icon for the word, if it is a card word (Resources/CardIcons).")]
+        public bool cardIconFallback = true;
         [Tooltip("Gentle turn left and right, in degrees, so the thickness of the letters can be seen.")]
         public float swayDegrees = 18f;
         public Color wordColor = new Color(0.37f, 0.92f, 0.83f);   // the app's teal (#5eead4)
@@ -32,11 +36,13 @@ namespace SignScribe.AR
 
         /// <summary>The word on show, for the status label and for tests in the editor.</summary>
         public WordMessage Current { get; private set; }
+        /// <summary>Where the picture on show came from: "Wikipedia", "card icon", "loading" or "none".</summary>
+        public string PictureSource { get; private set; } = "none";
 
         private Transform display;
         private float shownAt;
         private Coroutine loading;
-        private static Material unlitTexture, unlitColor;
+        private static Material unlitTexture, unlitColor, unlitTransparent;
 
         private void Awake()
         {
@@ -81,7 +87,21 @@ namespace SignScribe.AR
             // 1. the word in 3D
             Word3D.Extruded(display, WordText.Title(m.word), 1f, 0.22f, wordColor, sideColor);
 
-            // 2. the explanation on a dark panel below it, with its source
+            // 2. the explanation on a dark panel below it, with its source (can be switched off)
+            if (showExplanation) ShowExplanation(m);
+
+            // 3. the picture to the right of the word: Wikipedia's, else the app's card icon, else none
+            PictureSource = "none";
+            if (m.HasImage)
+            {
+                PictureSource = "loading";
+                loading = StartCoroutine(LoadPicture(m.info.imageUrl, m.word));
+            }
+            else ShowCardIcon(m.word);
+        }
+
+        private void ShowExplanation(WordMessage m)
+        {
             var panel = MakeQuad(display, "Panel", PanelMaterial(panelColor), new Vector3(0f, -1.55f, 0.05f), new Vector2(4.4f, 1.9f));
             panel.GetComponent<Renderer>().sortingOrder = 0;
             var info = m.HasInfo
@@ -93,12 +113,28 @@ namespace SignScribe.AR
             var src = Word3D.Label(display, "Source", WordText.SourceLine(m), 0.12f, new Color(0.7f, 0.75f, 0.8f),
                 TextAnchor.LowerLeft, 20);
             src.transform.localPosition = new Vector3(-2.05f, -2.4f, 0f);
-
-            // 3. the picture to the right of the word, when there is one
-            if (m.HasImage) loading = StartCoroutine(LoadPicture(m.info.imageUrl));
         }
 
-        private IEnumerator LoadPicture(string url)
+        /// <summary>The app's own picture-card icon for this word, when there is one and the fallback is on.</summary>
+        private void ShowCardIcon(string word)
+        {
+            PictureSource = "none";
+            if (!cardIconFallback || display == null) return;
+            var tex = Resources.Load<Texture2D>("CardIcons/" + WordText.IconKey(word));
+            if (tex == null) return;
+            ShowPicture(tex, true);
+            PictureSource = "card icon";
+        }
+
+        private void ShowPicture(Texture2D tex, bool transparent)
+        {
+            float h = 1.8f;
+            float w = Mathf.Clamp(h * tex.width / (float)tex.height, 0.6f, 3f);
+            var mat = new Material(transparent ? UnlitTransparent() : UnlitTexture()) { mainTexture = tex };
+            MakeQuad(display, "Picture", mat, new Vector3(2.2f + w / 2f, 0.2f, 0.02f), new Vector2(w, h));
+        }
+
+        private IEnumerator LoadPicture(string url, string word)
         {
             using (var req = UnityWebRequestTexture.GetTexture(url))
             {
@@ -106,14 +142,24 @@ namespace SignScribe.AR
                 // Wikimedia asks every program to say who it is
                 req.SetRequestHeader("User-Agent", "SignScribeAR/1.0 (HCI course project)");
                 yield return req.SendWebRequest();
-                if (req.result != UnityWebRequest.Result.Success || display == null) yield break;
-                var tex = DownloadHandlerTexture.GetContent(req);
-                if (tex == null || tex.width == 0) yield break;
-                float h = 1.8f;
-                float w = Mathf.Clamp(h * tex.width / (float)tex.height, 0.6f, 3f);
-                var mat = new Material(UnlitTexture()) { mainTexture = tex };
-                MakeQuad(display, "Picture", mat, new Vector3(2.2f + w / 2f, 0.2f, 0.02f), new Vector2(w, h));
+                if (display == null) yield break;
+                Texture2D tex = null;
+                if (req.result == UnityWebRequest.Result.Success) tex = DownloadHandlerTexture.GetContent(req);
+                if (tex == null || tex.width == 0)
+                {
+                    // no internet on this computer, or the download failed: the card icon if there is one
+                    ShowCardIcon(word);
+                    yield break;
+                }
+                ShowPicture(tex, false);
+                PictureSource = "Wikipedia";
             }
+        }
+
+        private static Material UnlitTransparent()
+        {
+            if (unlitTransparent == null) unlitTransparent = new Material(Shader.Find("Unlit/Transparent"));
+            return unlitTransparent;
         }
 
         private static Material UnlitTexture()

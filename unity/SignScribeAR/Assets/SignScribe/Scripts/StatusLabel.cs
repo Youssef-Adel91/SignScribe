@@ -38,7 +38,7 @@ namespace SignScribe.AR
             if (stage != null && stage.Current != null)
             {
                 var m = stage.Current;
-                line += $"  |  last word: {m.word} ({(m.source == "card" ? "picture card" : "spelt")}, {m.place})";
+                line += $"  |  last word: {m.word} ({(m.source == "card" ? "picture card" : "spelt")}, {m.place})  |  picture: {stage.PictureSource}";
             }
             float h = style.fontSize * 2.2f;
             GUI.Box(new Rect(10, Screen.height - h - 10, Screen.width - 20, h), line, style);
