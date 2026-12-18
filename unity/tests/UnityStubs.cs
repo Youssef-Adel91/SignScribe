@@ -108,7 +108,11 @@ namespace UnityEngine
         public void Stop() { }
     }
     public struct WebCamDevice { public string name; }
-    public class Font : Object { public Material material; }
+    public class Font : Object
+    {
+        public Material material;
+        public static Font CreateDynamicFontFromOSFont(string[] names, int size) => null;
+    }
     public class Renderer : Component { public Material sharedMaterial; public int sortingOrder; }
     public class MeshRenderer : Renderer { }
     public class Collider : Component { }

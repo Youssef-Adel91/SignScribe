@@ -11,13 +11,20 @@ namespace SignScribe.AR
     {
         private static Font font;
 
-        /// <summary>Unity's built-in font: LegacyRuntime.ttf from Unity 2022.2, Arial.ttf before.</summary>
+        /// <summary>
+        /// Unity's built-in font. Its name changed in Unity 2022.2 (Arial.ttf -> LegacyRuntime.ttf); asking for a name the
+        /// running version does not have logs a red error, so only the right one is asked for. If neither loads, a font
+        /// of the operating system is used.
+        /// </summary>
         public static Font BuiltinFont()
         {
             if (font != null) return font;
-            try { font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch { font = null; }
-            if (font == null)
-                try { font = Resources.GetBuiltinResource<Font>("Arial.ttf"); } catch { font = null; }
+#if UNITY_2022_2_OR_NEWER
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+#else
+            font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+#endif
+            if (font == null) font = Font.CreateDynamicFontFromOSFont(new[] { "Arial", "Segoe UI", "Liberation Sans" }, 96);
             return font;
         }
 
