@@ -116,11 +116,14 @@ export interface Box {
   t: number;
   r: number;
   b: number;
+  /** false: this one does not grow, so the whole free gap beside it can be used (default true: the gap is shared) */
+  grows?: boolean;
 }
 
 /**
  * The biggest scale a grown button may have without touching its neighbours: for every other button that sits beside it (or above or
- * below it) the free gap is shared, so the button only uses half of what is free minus `minGap` and two growing neighbours never meet.
+ * below it) it may use what is free beyond `minGap` (the button is scaled on both sides, so that is half of it on each side when the
+ * neighbour also grows: two growing neighbours share the gap and never meet).
  * Buttons that are only diagonal to it do not limit it. Never below 1.
  */
 export function limitByNeighbours(
@@ -137,10 +140,10 @@ export function limitByNeighbours(
     const overlapX = o.l < me.r && o.r > me.l;
     if (overlapY && !overlapX) {
       const gap = o.l >= me.r ? o.l - me.r : me.l - o.r;
-      s = Math.min(s, 1 + Math.max(0, gap - minGap) / w);
+      s = Math.min(s, 1 + (o.grows === false ? 2 : 1) * (Math.max(0, gap - minGap) / w));
     } else if (overlapX && !overlapY) {
       const gap = o.t >= me.b ? o.t - me.b : me.t - o.b;
-      s = Math.min(s, 1 + Math.max(0, gap - minGap) / h);
+      s = Math.min(s, 1 + (o.grows === false ? 2 : 1) * (Math.max(0, gap - minGap) / h));
     }
   }
   return Math.max(1, s);
@@ -156,23 +159,31 @@ export function setAdaptMarks(
   scales: ReadonlyMap<string, number> = new Map(),
   maxPx = 20,
   minGap = 14,
+  ranking: ReadonlyArray<string> = [],
 ): number {
   let n = 0;
   // every button's own (unscaled) box: the size and centre do not change when it is scaled, so a grown button is not mistaken for a wide one
   const boxes = new Map<HTMLElement, Box>();
-  for (const { el } of registry.values()) {
+  for (const { el, event } of registry.values()) {
     const r = el.getBoundingClientRect();
+    const k = JSON.stringify(event);
+    const grows = !el.dataset.shortcut && (scales.has(k) || keys.includes(k));
     const w = el.offsetWidth || r.width;
     const h = el.offsetHeight || r.height;
     const cx = r.left + r.width / 2;
     const cy = r.top + r.height / 2;
-    boxes.set(el, { l: cx - w / 2, t: cy - h / 2, r: cx + w / 2, b: cy + h / 2 });
+    boxes.set(el, { l: cx - w / 2, t: cy - h / 2, r: cx + w / 2, b: cy + h / 2, grows });
   }
   for (const { el, event } of registry.values()) {
     if (el.dataset.shortcut) continue;
     const key = JSON.stringify(event);
     const rank = keys.indexOf(key);
     const want = scales.get(key) ?? (rank >= 0 ? 1.06 : null);
+    // 1 = the one the eyes rested on most (for the "often" badges); only marked buttons get a number
+    const order = want !== null ? ranking.indexOf(key) : -1;
+    if (order >= 0) {
+      if (el.dataset.often !== String(order + 1)) el.dataset.often = String(order + 1);
+    } else if (el.dataset.often) delete el.dataset.often;
     let scale = want;
     if (want !== null) {
       const r = el.getBoundingClientRect();

@@ -36,13 +36,13 @@ export const ADAPT = {
  * Heuristics, not measured.
  */
 export const GROW = {
-  minTotalMs: 3000,
-  minShare: 0.12,
-  minMs: 1000,
+  minTotalMs: 2000,
+  minShare: 0.1,
+  minMs: 600,
   /** resting this long (ms) gives the biggest size */
   fullMs: 12000,
-  base: 1.06,
-  max: 1.18,
+  base: 1.08,
+  max: 1.22,
   maxCount: 4,
   /** a grown button adds at most this many px on each side and never reaches past the window edge (limitScale), so the design holds */
   maxPx: 20,
@@ -171,6 +171,20 @@ export function emptyHotspot(
 ): { x: number; y: number; ms: number; share: number } | null {
   const b = emptyBest(p, screen);
   return b && b.ms >= EMPTY.minMs && b.share >= EMPTY.minShare ? b : null;
+}
+
+/** A button that looked at a lot (heuristic): its share of the looking on that screen and its own time. It gets a shortcut even when no empty place took a big part. */
+export const HEAVY = { minMs: 4000, minShare: 0.35 } as const;
+
+/** the key of the button the eyes keep coming back to on this screen (a clear favourite), or null */
+export function heavyButton(p: AttentionProfile, screen: number): string | null {
+  const s = p.screens[String(screen)];
+  if (!s) return null;
+  const rows = Object.entries(s).filter(([, ms]) => ms > 0);
+  const total = rows.reduce((a, [, ms]) => a + ms, 0);
+  if (total <= 0) return null;
+  const top = rows.sort((a, b) => b[1] - a[1])[0];
+  return top && top[1] >= HEAVY.minMs && top[1] / total >= HEAVY.minShare ? top[0] : null;
 }
 
 export interface Box {

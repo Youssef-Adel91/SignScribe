@@ -899,7 +899,12 @@ try {
     const k = (place) => JSON.stringify({ type: 'CHOOSE_CONTEXT', place });
     localStorage.setItem(
       'signscribe.gaze-attention.v1',
-      JSON.stringify({ v: 1, sessions: 1, screens: { 4: { [k('Home')]: 6000 } }, cells: {} }),
+      JSON.stringify({
+        v: 1,
+        sessions: 1,
+        screens: { 4: { [k('Home')]: 6000, [k('Shop')]: 3000 } },
+        cells: {},
+      }),
     );
     const s = JSON.parse(localStorage.getItem('signscribe.settings.v2') ?? '{}');
     localStorage.setItem(
@@ -914,6 +919,22 @@ try {
     .catch(() => null);
   const badges = await keep.$$eval('[data-testid="gaze-often-mark"]', (n) => n.length);
   check('a button looked at often carries the "often" badge', badges >= 1, `badges ${badges}`);
+  const ranks = await keep.$$eval('[data-testid="gaze-often-mark"]', (n) =>
+    n.map((m) => m.textContent.trim()),
+  );
+  check(
+    'the badges are numbered from the most looked at to the least',
+    ranks.length >= 2 && ranks[0].startsWith('#1') && ranks[1].startsWith('#2'),
+    JSON.stringify(ranks),
+  );
+  const heavyChip = await keep
+    .waitForSelector('[data-testid="gaze-shortcut"]', { timeout: 4000 })
+    .then(() => true)
+    .catch(() => false);
+  check(
+    'one card with most of the looking gets a shortcut even with no empty place looked at yet',
+    heavyChip,
+  );
   const note = await keep.evaluate(() => {
     const r = document.querySelector('[data-testid="gaze-adapt-note"]').getBoundingClientRect();
     return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };

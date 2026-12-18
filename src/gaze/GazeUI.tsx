@@ -7,6 +7,7 @@ import {
   emptyBest,
   emptyProfile,
   emptyHotspot,
+  heavyButton,
   forgetProfile,
   GROW,
   growScales,
@@ -557,12 +558,14 @@ export function GazeAdapt() {
     const apply = () => {
       // the order and ring come from EARLIER visits (frozen at start, nothing is reordered while it is used); the size also
       // grows live with the resting time added up so far on this screen
-      const n = setAdaptMarks(
-        topTargets(gazeStore.attentionAtStart, screen),
-        growScales(gazeStore.attention, screen),
-        GROW.maxPx,
-        GROW.minGap,
+      const scales = growScales(gazeStore.attention, screen);
+      const marked = topTargets(gazeStore.attentionAtStart, screen);
+      const looked = gazeStore.attention.screens[String(screen)] ?? {};
+      // most looked at first: this is the order of the numbers on the "often" badges
+      const ranking = [...new Set([...scales.keys(), ...marked])].sort(
+        (a, b) => (looked[b] ?? 0) - (looked[a] ?? 0),
       );
+      const n = setAdaptMarks(marked, scales, GROW.maxPx, GROW.minGap, ranking);
       if (gazeStore.state.adapted !== n) gazeStore.set({ adapted: n });
     };
     apply();
@@ -618,7 +621,12 @@ export function GazeShortcut() {
     let done = false;
     const find = () => {
       if (done) return;
-      const hot = emptyHotspot(gazeStore.attention, screen);
+      // where the eyes rest on an empty place, or - when one button gets most of the looking - the empty place they rest on most
+      // anyway (and, with none yet, the free corner at the bottom right)
+      const heavy = heavyButton(gazeStore.attention, screen);
+      const hot =
+        emptyHotspot(gazeStore.attention, screen) ??
+        (heavy ? (emptyBest(gazeStore.attention, screen) ?? { x: 0.88, y: 0.88 }) : null);
       if (!hot) return;
       const looked = gazeStore.attention.screens[String(screen)] ?? {};
       const targets = getTargets().filter(
@@ -718,25 +726,26 @@ function ShortcutChip({ x, y, label, event }: { x: number; y: number; label: str
  */
 export function OftenMarks() {
   const { gazeAdapt } = useCtx();
-  const [marks, setMarks] = useState<Array<{ id: string; x: number; y: number }>>([]);
+  const [marks, setMarks] = useState<Array<{ id: string; rank: number; x: number; y: number }>>([]);
   useEffect(() => {
     if (!gazeAdapt) {
       setMarks([]);
       return;
     }
     const tick = () => {
-      const next: Array<{ id: string; x: number; y: number }> = [];
-      document
-        .querySelectorAll<HTMLElement>('[data-dwell][data-grow], [data-dwell][data-adapt]')
-        .forEach((el, i) => {
-          if (el.dataset.shortcut) return;
-          const r = el.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0) return;
-          // the unscaled box: a grown button keeps the badge on its own corner
-          const w = el.offsetWidth || r.width;
-          const cx = r.left + r.width / 2;
-          next.push({ id: `${i}`, x: Math.round(cx + w / 2 - 8), y: Math.round(r.top + 8) });
-        });
+      const next: Array<{ id: string; rank: number; x: number; y: number }> = [];
+      document.querySelectorAll<HTMLElement>('[data-dwell][data-often]').forEach((el, i) => {
+        if (el.dataset.shortcut) return;
+        const rank = Number(el.dataset.often) || 99;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) return;
+        // the unscaled box: a grown button keeps the badge on its own corner
+        const w = el.offsetWidth || r.width;
+        const cx = r.left + r.width / 2;
+        next.push({ id: `${i}`, rank, x: Math.round(cx + w / 2 - 8), y: Math.round(r.top + 8) });
+      });
+      // the one the eyes rested on most comes first
+      next.sort((a, b) => a.rank - b.rank);
       setMarks((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
     };
     tick();
@@ -784,7 +793,7 @@ export function OftenMarks() {
             <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
-          often
+          #{m.rank} often
         </span>
       ))}
     </div>

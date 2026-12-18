@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { limitByNeighbours, limitScale } from '../src/vision/targets';
 import {
+  heavyButton,
   addDwell,
   addEmpty,
   ADAPT,
@@ -20,7 +21,7 @@ const B = targetKey({ type: 'B' });
 describe('live growth (growScales)', () => {
   it('nothing grows before there is enough looking on the screen', () => {
     const p = emptyProfile();
-    addDwell(p, 4, A, 2000);
+    addDwell(p, 4, A, 1500);
     expect(growScales(p, 4).size).toBe(0);
   });
   it('a button grows more the longer the eyes rest on it, between the base and the top size', () => {
@@ -30,7 +31,7 @@ describe('live growth (growScales)', () => {
       addDwell(p, 4, B, 2500);
       return growScales(p, 4).get(A)!;
     };
-    expect(at(1000)).toBeCloseTo(GROW.base, 3);
+    expect(at(GROW.minMs)).toBeCloseTo(GROW.base, 3);
     expect(at(6000)).toBeGreaterThan(at(2000));
     expect(at(60000)).toBeCloseTo(GROW.max, 3);
     expect(at(6000)).toBeLessThan(GROW.max);
@@ -175,6 +176,35 @@ describe('limitByNeighbours (a grown button never sticks to the next one)', () =
         14,
       ),
     ).toBe(1.18);
+  });
+});
+
+describe('a neighbour that does not grow gives its whole gap', () => {
+  const me = { l: 100, t: 100, r: 300, b: 180 };
+  it('uses twice as much room as when the neighbour grows too, and still keeps minGap free', () => {
+    const shared = limitByNeighbours(1.5, me, [{ l: 340, t: 100, r: 500, b: 180, grows: true }], 8);
+    const whole = limitByNeighbours(1.5, me, [{ l: 340, t: 100, r: 500, b: 180, grows: false }], 8);
+    expect(shared).toBeCloseTo(1 + 32 / 200, 3);
+    expect(whole).toBeCloseTo(1 + 64 / 200, 3);
+    expect(340 - (300 + ((whole - 1) * 200) / 2)).toBeGreaterThanOrEqual(8 - 1e-6);
+  });
+});
+
+describe('heavyButton (one card gets most of the looking)', () => {
+  it('names the clear favourite, and nothing when the looking is spread or short', () => {
+    const p = emptyProfile();
+    addDwell(p, 4, A, 6000);
+    addDwell(p, 4, B, 2000);
+    expect(heavyButton(p, 4)).toBe(A);
+    const spread = emptyProfile();
+    addDwell(spread, 4, A, 5000);
+    addDwell(spread, 4, B, 5000);
+    addDwell(spread, 4, 'c', 5000);
+    expect(heavyButton(spread, 4)).toBeNull();
+    const short = emptyProfile();
+    addDwell(short, 4, A, 3000);
+    expect(heavyButton(short, 4)).toBeNull();
+    expect(heavyButton(emptyProfile(), 4)).toBeNull();
   });
 });
 
