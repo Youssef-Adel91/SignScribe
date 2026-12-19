@@ -364,7 +364,8 @@ def main(argv=None) -> int:
     labelled = read_labels(a.photos, names)
     if not labelled:
         raise SystemExit("error: labels.csv lists no photo")
-    if not a.check and a.out.exists() and any(a.out.iterdir()):
+    # the folder may hold only the picture of an earlier --check
+    if not a.check and a.out.exists() and any(p.name != "check_detection.jpg" for p in a.out.iterdir()):
         raise SystemExit(f"error: {a.out} is not empty; choose a new folder (nothing is overwritten)")
 
     found, checked, photos_small = {i: [] for i in range(len(names))}, [], []

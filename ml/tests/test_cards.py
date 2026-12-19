@@ -283,6 +283,7 @@ def test_synth_finds_the_card_and_writes_a_labelled_yolo_folder(tmp_path):
     q = sc.find_card(cv2.imread(str(photos / "clinic" / "a.jpg")))
     assert q is not None and abs(q[:, 0].min() - pts[:, 0].min()) < 12 and abs(q[:, 1].max() - pts[:, 1].max()) < 12
     out = tmp_path / "ds"
+    assert run("synth_cards.py", "--photos", str(photos), "--out", str(out), "--check").returncode == 0
     r = run("synth_cards.py", "--photos", str(photos), "--out", str(out), "--per-class", "4", "--val-per-class", "2")
     assert r.returncode == 0, r.stderr
     assert (out / "check_detection.jpg").is_file()
