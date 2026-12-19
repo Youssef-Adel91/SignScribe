@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnnouncerProvider } from '../output/announcer';
 import { MachineProvider, useSend } from '../state/MachineProvider';
 import { PATH_TO_SCREEN } from '../state/paths';
@@ -83,7 +83,12 @@ function initialScreen(): number {
 /** Replays the event path to a screen on mount (dev only). */
 function Replay({ screen }: { screen: number }) {
   const send = useSend();
+  // React's StrictMode (npm run dev) runs effects twice; replaying the path twice sent its YES events again and
+  // carried screens 7, 9 and 10 on to the share screen. The ref makes it one replay per jump.
+  const done = useRef<number | null>(null);
   useEffect(() => {
+    if (done.current === screen) return;
+    done.current = screen;
     for (const e of PATH_TO_SCREEN[screen] ?? []) send(e);
   }, [screen, send]);
   return null;
