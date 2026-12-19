@@ -1,3 +1,4 @@
+import { ArLayer } from '../ar/ArLayer';
 import { useVision } from '../vision/store';
 import { LETTER } from '../recognition/letterController';
 import { CamPill, CameraView } from '../ui/CameraView';
@@ -90,6 +91,7 @@ export default function S07SpellRecognizing() {
             </Demo>
             <LiveLetterRing />
             <CamPill style={{ bottom: '11.3%', top: 'auto' }}>{caption}</CamPill>
+            <ArLayer />
           </CameraView>
         }
         side={

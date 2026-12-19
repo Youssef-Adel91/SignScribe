@@ -27,3 +27,17 @@ The model is not part of Phase 4: only the tooling around it. See `docs/MODEL_HA
 ## What is verified, and what is not
 Verified here: file formats, validation, feature and $P parity between Python and TypeScript (golden files; our $P against `dollarpy`), a Python-written model gives the same answers in TypeScript, the recorder's rules, the letter hold / release / command logic, the collection and Wizard-of-Oz pages in a browser with synthetic hands.
 Not verified: **everything about real hands**: whether the features separate real letters, how good the model is, whether the thresholds feel right, whether collection works with a real camera. No accuracy number exists.
+
+## Course Phase 4: AR route (Person B, decision B1)
+
+**Route: Unity**, asked for by Person B on 2026-12-16, because the course material for this row is Unity with Vuforia
+(Lab 9, and the lab's Vuforia steps "No Device Attached.docx": AR Camera, Image Target, a 3D object on the marker). The Unity
+app is in `unity/SignScribeAR`; it talks to the server over the TCP socket (topic `word`), as section 3 of the team overview
+describes for option 2. What it shows: each finished word in 3D, with a picture and a short explanation (`docs/AR.md`).
+
+The three.js tag in the web app (the first version of this row, the overview's option 1) stays as an optional extra, off by
+default.
+
+**Still to do:** Youssef confirms the route (the overview gives him this decision), and the TA's answer is written here with
+its date, with a screenshot or a copy of the message kept as evidence. Until then Unity is Person B's choice, not a
+confirmed rule.

@@ -110,6 +110,10 @@
     grid-column: auto;
   }
 }
+/* the fifth card (AR word tag) has two short choices: it takes a whole row */
+.group:nth-child(5) {
+  grid-column: span 12;
+}
 .titleRow {
   display: flex;
   align-items: center;

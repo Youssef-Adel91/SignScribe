@@ -29,7 +29,7 @@ function FeedbackOnLetter() {
 }
 
 function Persist() {
-  const { hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, gazeHints, gazeAway } =
+  const { hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, ar, gazeHints, gazeAway } =
     Machine.useSelector((s) => s.context);
   const { gazeAwaySec, gazeHighlight, gazeAdapt, gazeCursor, gazePointer } = Machine.useSelector((s) => s.context);
   const person = Machine.useSelector((s) => s.context.detected?.userId ?? null);
@@ -45,6 +45,7 @@ function Persist() {
       voice,
       feedback,
       gender,
+      ar,
       gazeHints,
       gazeAway,
       gazeAwaySec,
@@ -69,7 +70,7 @@ function Persist() {
     if (!changed) return;
     if (person) saveProfile(person, values);
     else saveSettings(values);
-  }, [hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, gazeHints, gazeAway, gazeAwaySec, gazeHighlight, gazeAdapt, gazeCursor, gazePointer, person]);
+  }, [hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, ar, gazeHints, gazeAway, gazeAwaySec, gazeHighlight, gazeAdapt, gazeCursor, gazePointer, person]);
   return null;
 }
 

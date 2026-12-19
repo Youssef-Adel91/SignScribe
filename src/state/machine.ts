@@ -70,6 +70,8 @@ export interface Settings {
   feedback: boolean;
   /** the profile choice that sets the page colours (themeOf) */
   gender: Gender;
+  /** AR word tag on the camera picture (docs/AR.md); off by default, some people find it distracting */
+  ar: boolean;
   /** Phase IV, only used with ?gaze=1: show a stronger outline on the button the eyes rest on (feedback only, never chooses) */
   gazeHints: boolean;
   /** Phase IV, only used with ?gaze=1: offer a calm "still there?" note when the eyes stay off the screen while spelling */
@@ -137,6 +139,15 @@ export interface Ctx extends Settings {
   placeChosen: boolean;
   /** place and settings as they were before a detection changed them, so "ignore" can put them back */
   beforeDetect: { place: Place; settings: Settings } | null;
+  /**
+   * A place detected after the message started (screens 06/07, 09, 10, 11). It is never applied silently: the chip
+   * asks, and the person accepts (CONTEXT_SWITCH_ACCEPT) or refuses (CONTEXT_SWITCH_REFUSE). docs/CONTEXT_SERVICE.md
+   */
+  pendingPlace: Place | null;
+  /** a place the person refused while this message is being built: not asked again until something else is detected */
+  refusedPlace: Place | null;
+  /** the place before an accepted switch, so the person can switch back (CONTEXT_SWITCH_UNDO) */
+  switchedFrom: Place | null;
 }
 
 export type Ev =
@@ -162,6 +173,7 @@ export type Ev =
   | { type: 'CHOOSE_DWELL'; dwell: DwellSetting }
   | { type: 'CHOOSE_VOICE'; voice: boolean }
   | { type: 'CHOOSE_OUTPUT'; voice: boolean; feedback: boolean }
+  | { type: 'CHOOSE_AR'; ar: boolean }
   | {
       type: 'CHOOSE_GAZE';
       gazeHints?: boolean;
@@ -209,6 +221,11 @@ export type Ev =
   | { type: 'CONTEXT_CLEARED' }
   /** "this is wrong": undo what the detection changed and do not apply it again */
   | { type: 'CONTEXT_IGNORE' }
+  /** answer to "Bluetooth says you are at <place>. Switch?" while a message is being built */
+  | { type: 'CONTEXT_SWITCH_ACCEPT' }
+  | { type: 'CONTEXT_SWITCH_REFUSE' }
+  /** take back an accepted switch (error recovery) */
+  | { type: 'CONTEXT_SWITCH_UNDO' }
   /** the sentence server answered; accepted only if it is still the sentence being waited for and passes the safety rule */
   | { type: 'SENTENCE_SERVER'; sentence: string; words: string[]; attempt: number }
   /** study mode only: start the next trial from the context screen, keeping the settings */
@@ -228,6 +245,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voice: true,
   feedback: true,
   gender: 'unset',
+  ar: false,
   gazeHints: false,
   gazeAway: false,
   gazeAwaySec: 6,
@@ -272,6 +290,16 @@ const isIdle = ({ context }: Wrapped) => context.overlay === 'none';
 const detect = {
   FACE_CONFIRM: { guard: 'idle', actions: 'confirmFace' },
   CONTEXT_DETECTED: { actions: ['noteDetected', 'applyDetected'] },
+} as const;
+/**
+ * The states while a message is being built: a detection is remembered and a new place is ASKED about, never applied.
+ * Accepting in review (11) rebuilds the sentence for the new place.
+ */
+const ask = {
+  CONTEXT_DETECTED: { actions: ['noteDetected', 'askSwitch'] },
+  CONTEXT_SWITCH_ACCEPT: { guard: 'idle', actions: 'acceptSwitch' },
+  CONTEXT_SWITCH_REFUSE: { guard: 'idle', actions: 'refuseSwitch' },
+  CONTEXT_SWITCH_UNDO: { guard: 'idle', actions: 'undoSwitch' },
 } as const;
 
 export const signScribeMachine = setup({
@@ -398,6 +426,7 @@ export const signScribeMachine = setup({
       event.type === 'CHOOSE_GENDER' ? { gender: event.gender } : {},
     ),
     setDwell: assign(({ event }) => (event.type === 'CHOOSE_DWELL' ? { dwell: event.dwell } : {})),
+    setAr: assign(({ event }) => (event.type === 'CHOOSE_AR' ? { ar: event.ar } : {})),
     setVoice: assign(({ event }) => (event.type === 'CHOOSE_VOICE' ? { voice: event.voice } : {})),
     setOutput: assign(({ event }) =>
       event.type === 'CHOOSE_OUTPUT' ? { voice: event.voice, feedback: event.feedback } : {},
@@ -435,6 +464,7 @@ export const signScribeMachine = setup({
           voice: context.voice,
           feedback: context.feedback,
           gender: context.gender,
+          ar: context.ar,
         },
       };
       return {
@@ -446,7 +476,45 @@ export const signScribeMachine = setup({
       };
     }),
     /** nothing is detected any more (person left, scanner or server gone): forget the detection and any "ignore" of it */
-    clearDetected: assign({ detected: null, detectedIgnored: null, beforeDetect: null }),
+    clearDetected: assign({
+      detected: null,
+      detectedIgnored: null,
+      beforeDetect: null,
+      pendingPlace: null,
+      refusedPlace: null,
+    }),
+    /**
+     * During the message: a detected place that differs from the place in use is only ASKED about (never switched
+     * silently). A place already refused for this message, or an ignored detection, is not asked again.
+     */
+    askSwitch: assign(({ context, event }) => {
+      if (event.type !== 'CONTEXT_DETECTED' || !event.place) return {};
+      if (context.detectedIgnored === detectedKey(event)) return {};
+      if (event.place === context.place) return { pendingPlace: null };
+      if (event.place === context.refusedPlace) return {};
+      return { pendingPlace: event.place };
+    }),
+    acceptSwitch: assign(({ context }) =>
+      context.pendingPlace
+        ? {
+            switchedFrom: context.place,
+            place: context.pendingPlace,
+            placeChosen: true,
+            pendingPlace: null,
+            refusedPlace: null,
+          }
+        : {},
+    ),
+    refuseSwitch: assign(({ context }) =>
+      context.pendingPlace ? { refusedPlace: context.pendingPlace, pendingPlace: null } : {},
+    ),
+    undoSwitch: assign(({ context }) =>
+      context.switchedFrom
+        ? { place: context.switchedFrom, refusedPlace: context.place, switchedFrom: null }
+        : {},
+    ),
+    /** a new message: an old question, refusal or undo no longer applies */
+    forgetSwitch: assign({ pendingPlace: null, refusedPlace: null, switchedFrom: null }),
     ignoreDetected: assign(({ context }) => {
       if (!context.detected) return {};
       const b = context.beforeDetect;
@@ -548,6 +616,9 @@ export const signScribeMachine = setup({
       sentenceAttempt: 0,
       sentenceConfirmed: false,
       sentenceSource: 'offline' as const,
+      pendingPlace: null,
+      refusedPlace: null,
+      switchedFrom: null,
     }),
     resetSession: assign({
       face: FACE_OFF,
@@ -568,6 +639,9 @@ export const signScribeMachine = setup({
       placeChosen: false,
       detectedIgnored: null,
       beforeDetect: null,
+      pendingPlace: null,
+      refusedPlace: null,
+      switchedFrom: null,
     }),
     resetChoices: assign({
       place: 'Clinic' as const,
@@ -636,6 +710,9 @@ export const signScribeMachine = setup({
     detectedIgnored: null,
     placeChosen: false,
     beforeDetect: null,
+    pendingPlace: null,
+    refusedPlace: null,
+    switchedFrom: null,
   }),
   initial: 'welcome',
   // Overlay events that work from every state. Child states guard on `idle`, so when an overlay is
@@ -700,6 +777,7 @@ export const signScribeMachine = setup({
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },
         CHOOSE_VOICE: { guard: 'idle', actions: 'setVoice' },
         CHOOSE_OUTPUT: { guard: 'idle', actions: 'setOutput' },
+        CHOOSE_AR: { guard: 'idle', actions: 'setAr' },
         CHOOSE_GAZE: { guard: 'idle', actions: 'setGaze' },
         YES: [
           {
@@ -740,6 +818,7 @@ export const signScribeMachine = setup({
       initial: 'ready',
       exit: 'leaveSpell',
       on: {
+        ...ask,
         FACE_PUSH: { actions: 'updateSpelling' },
         FACE_MISS: { guard: 'idle', actions: 'spellingMiss' },
         HAND_LOST: [
@@ -803,6 +882,8 @@ export const signScribeMachine = setup({
     },
     /* 09 */ wordSuggestion: {
       on: {
+        // the question is kept, and asked on the next screen: here the person is answering the word suggestion
+        CONTEXT_DETECTED: ask.CONTEXT_DETECTED,
         HAND_LOST: [
           { guard: 'helpOpen', actions: 'handLostBehindHelp' },
           { guard: 'idle', actions: 'handLost' },
@@ -844,6 +925,7 @@ export const signScribeMachine = setup({
     },
     /* 10 */ cards: {
       on: {
+        ...ask,
         HAND_LOST: [
           { guard: 'helpOpen', actions: 'handLostBehindHelp' },
           { guard: 'idle', actions: 'handLost' },
@@ -858,6 +940,10 @@ export const signScribeMachine = setup({
     },
     /* 11 */ review: {
       on: {
+        ...ask,
+        // the sentence is rebuilt for the new place (its word style differs per place)
+        CONTEXT_SWITCH_ACCEPT: { guard: 'idle', actions: ['acceptSwitch', 'computeSentence'] },
+        CONTEXT_SWITCH_UNDO: { guard: 'idle', actions: ['undoSwitch', 'computeSentence'] },
         SENTENCE_SERVER: { guard: 'serverSentenceOk', actions: 'applyServerSentence' },
         YES: { guard: 'idle', target: 'share', actions: 'confirmSentence' },
         NO: { guard: 'idle', actions: 'tryAnother' },

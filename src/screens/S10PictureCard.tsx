@@ -1,3 +1,4 @@
+import { ArLayer } from '../ar/ArLayer';
 import { CamPill, CameraView } from '../ui/CameraView';
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
@@ -116,6 +117,7 @@ export default function S10PictureCard() {
             )}
             <LiveCardOverlay />
             <CamPill style={{ left: '56%', bottom: '3.3%', top: 'auto' }}>{caption}</CamPill>
+            <ArLayer />
           </CameraView>
         }
         side={

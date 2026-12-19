@@ -19,6 +19,14 @@ Status: **verified here** (tests or a run in the build environment prove the log
 
 How to demonstrate it: `tools/demo-all.md` (`npm run demo`, FAKE by default). Rows still open need work by the team, not code: the filled-in survey and the real-hardware runs. Scenario and PACT are in the Phase I PDF, which is not in this repository.
 
+## Phase IV rows owned by Person B (branch `phase4/b-ar-context`)
+
+| Sheet row | Pts | Files | Tests / checks | Status |
+| --- | --- | --- | --- | --- |
+| Display AR Object | 2 | Unity app `unity/SignScribeAR` (`unity/README.md`): each finished word in 3D on a Vuforia marker or the webcam picture, with a picture and explanation from Wikipedia; server `server/words.ts`, `server/wordInfo.ts`; app `src/nlp/WordBridge.tsx`; route in `docs/PHASE4.md`; optional in-app three.js tag `src/ar/` | `tests/word-relay.test.ts`, `tests/word-sender.test.ts`, `npm run e2e:words`, `npm run unity:check`; tag: `tests/ar-anchor.test.ts`, `npm run e2e`, `npm run e2e:ar-off` | **verified here**: the message chain app -> server -> TCP subscriber in a real browser, the lookup with a fake Wikipedia, the C# helpers. **Partly:** the Unity scripts compile only against a stand-in of the Unity API. **Needs my machine:** open in Unity, Vuforia marker, real Wikipedia picture, recording. **Not met:** joined Arabic letters in Unity; Youssef's and the TA's confirmation of the Unity route |
+| Applying context awareness service from Scenario | 1 | `docs/CONTEXT_SERVICE.md` (12 rules, each with code path and test); new rule C7 in `src/state/machine.ts` (`askSwitch` …) and `src/ui/DetectedChip.tsx` | `tests/context-switch.test.ts` (19) plus the tests named in the table | **verified here** with a FAKE device (every rule's logic; a place found during the message is asked about, never switched silently). **Needs real hardware:** B-4, the real chain with a phone advertising `SS-CLINIC`; screenshots not taken yet |
+| Heuristic Evaluation (compile part) | 1 | `docs/heuristic/template.md` | none (documents) | template **written**; the five evaluations and the merged `docs/HEURISTIC_EVALUATION.md` are **not met** yet |
+
 
 | Item                                                                       | Phase | Status                                  | Evidence                                                                                     |
 | -------------------------------------------------------------------------- | ----- | --------------------------------------- | -------------------------------------------------------------------------------------------- |

@@ -33,12 +33,6 @@ export interface SuggestRequest {
   /** sentences already shown, so the server can give a different wording */
   avoid?: string[];
 }
-export interface SubscribeRequest {
-  type: 'subscribe';
-  id: string;
-  topic: 'frame';
-  consumer?: 'face';
-}
 export interface PingRequest {
   id: string;
   type: 'ping';
@@ -90,6 +84,37 @@ export interface LetterRequest {
   source: string;
   /** true when the input is simulated (tools/dollarpy/classify_live.py --simulate): the app says so */
   demo: boolean;
+}
+/**
+ * A word the person FINISHED in the app (spelt and confirmed with space / done / the word suggestion, or a picture card).
+ * The server looks up a picture and a short explanation and pushes both to the clients that subscribed to 'word'
+ * (the Unity AR app, unity/README.md). docs/AR.md
+ */
+export const WORD_MSG = {
+  fields: ['id', 'type', 'word', 'place', 'alphabet', 'source'],
+  sources: ['spell', 'card'],
+} as const;
+export type WordSource = (typeof WORD_MSG.sources)[number];
+export interface WordRequest {
+  id: string;
+  type: 'word';
+  word: string;
+  place: PlaceName;
+  alphabet: AlphabetId;
+  source: WordSource;
+}
+/**
+ * A TCP or WebSocket client asks to be sent what is published on a topic. 'word' = finished words (above).
+ * Other parts of the plan add their own topic here (the frame bridge: 'frame').
+ */
+export const TOPICS = ['word', 'frame'] as const;
+export type Topic = (typeof TOPICS)[number];
+export interface SubscribeRequest {
+  id: string;
+  type: 'subscribe';
+  topic: Topic;
+  /** only with topic 'frame': the face worker asks for the frames meant for it */
+  consumer?: 'face';
 }
 /**
  * A body or object action recognised by another program (Phase IV: tools/dollarpy for the body, the card tracker for objects).
@@ -162,6 +187,7 @@ export type ClientMessage =
   | SubscribeRequest
   | PresenceRequest
   | LetterRequest
+  | WordRequest
   | ActionRequest
   | GazeRequest
   | FaceRequest;
@@ -238,6 +264,44 @@ export interface Failure {
   error: 'bad_request' | 'too_large' | 'rate_limited' | 'server_error';
   message: string;
 }
+export interface WordOk {
+  id: string;
+  ok: true;
+  type: 'word';
+  /** how many subscribers it is sent to (0 = no AR app is listening) */
+  subscribers: number;
+}
+export interface SubscribeOk {
+  id: string;
+  ok: true;
+  type: 'subscribe';
+  topic: Topic;
+}
+
+/** What the server found about a word. Every field is checked before it is pushed (server/wordInfo.ts). */
+export interface WordInfo {
+  /** the article or dictionary headword */
+  title: string;
+  /** one or two plain sentences */
+  explanation: string;
+  /** https picture on upload.wikimedia.org, or null */
+  imageUrl: string | null;
+  /** the page the explanation comes from, shown as its source */
+  pageUrl: string | null;
+  provider: 'wikipedia' | 'dictionary';
+}
+/** pushed to every subscriber of 'word' (no id: nobody asked for this one) */
+export interface WordPush {
+  type: 'word';
+  word: string;
+  place: PlaceName;
+  alphabet: AlphabetId;
+  source: WordSource;
+  /** null = nothing found, the lookup is switched off (WORD_INFO=off) or the internet was not reachable */
+  info: WordInfo | null;
+  /** why info is null, in plain words, for the AR app to show */
+  note: string | null;
+}
 export interface GazeOk {
   id: string;
   ok: true;
@@ -249,6 +313,8 @@ export type ServerMessage =
   | PongOk
   | PresenceOk
   | LetterOk
+  | WordOk
+  | SubscribeOk
   | ActionOk
   | GazeOk
   | Failure;
@@ -390,8 +456,13 @@ export function parseRequest(text: string): Parsed {
   const id = typeof o.id === 'string' && o.id.length <= 64 ? o.id : '';
   if (!id) return { ok: false, id: '', message: "'id' must be a string of at most 64 characters" };
   if (o.type === 'subscribe') {
+    if (!TOPICS.includes(o.topic as Topic))
+      return { ok: false, id, message: `'topic' must be one of ${TOPICS.join(', ')}` };
+    if (o.topic === 'word') {
+      if (Object.keys(o).length !== 3) return { ok: false, id, message: 'invalid word subscription' };
+      return { ok: true, msg: { id, type: 'subscribe', topic: 'word' } };
+    }
     if (
-      o.topic !== 'frame' ||
       (o.consumer !== undefined && o.consumer !== 'face') ||
       Object.keys(o).length !== (o.consumer ? 4 : 3)
     )
@@ -421,6 +492,7 @@ export function parseRequest(text: string): Parsed {
   }
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
+  if (o.type === 'word') return parseWord(o, id);
   if (o.type === 'action') return parseAction(o, id);
   if (o.type === 'gaze') return parseGaze(o, id);
   if (o.type !== 'suggest')
@@ -428,7 +500,7 @@ export function parseRequest(text: string): Parsed {
       ok: false,
       id,
       message:
-        "'type' must be 'suggest', 'presence', 'emotion', 'faceStatus', 'letter', 'action', 'gaze', 'subscribe', 'ping', 'content_list', 'content_put' or 'content_delete'",
+        "'type' must be 'suggest', 'presence', 'emotion', 'faceStatus', 'letter', 'word', 'action', 'gaze', 'subscribe', 'ping', 'content_list', 'content_put' or 'content_delete'",
     };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
@@ -551,6 +623,42 @@ function parseLetter(o: Record<string, unknown>, id: string): Parsed {
   if (o.demo !== undefined && typeof o.demo !== 'boolean')
     return bad("'demo' must be true or false");
   return { ok: true, msg: { id, type: 'letter', letter, score, source, demo: o.demo === true } };
+}
+
+function parseWord(o: Record<string, unknown>, id: string): Parsed {
+  const bad = (message: string): Parsed => ({ ok: false, id, message });
+  const extra = Object.keys(o).find((k) => !(WORD_MSG.fields as readonly string[]).includes(k));
+  if (extra !== undefined) return bad(`unknown field '${extra.slice(0, 20)}'`);
+  if (o.alphabet !== undefined && !ALPHABET_IDS.includes(o.alphabet as AlphabetId))
+    return bad(`'alphabet' must be one of ${ALPHABET_IDS.join(', ')}`);
+  const alphabet: AlphabetId = (o.alphabet as AlphabetId | undefined) ?? 'asl';
+  const w = typeof o.word === 'string' ? o.word.trim() : '';
+  if (
+    !w ||
+    w.length > LIMITS.maxWordChars ||
+    !(alphabet === 'arsl' ? ARABIC_WORD : /^[A-Za-z][A-Za-z' ]*$/).test(w)
+  )
+    return bad(
+      alphabet === 'arsl'
+        ? "'word' must be Arabic letters only (at most 30)"
+        : "'word' must be letters only (at most 30)",
+    );
+  if (!PLACES.includes(o.place as PlaceName))
+    return bad(`'place' must be one of ${PLACES.join(', ')}`);
+  const source = o.source ?? 'spell';
+  if (!(WORD_MSG.sources as readonly unknown[]).includes(source))
+    return bad(`'source' must be one of ${WORD_MSG.sources.join(', ')}`);
+  return {
+    ok: true,
+    msg: {
+      id,
+      type: 'word',
+      word: w,
+      place: o.place as PlaceName,
+      alphabet,
+      source: source as WordSource,
+    },
+  };
 }
 
 function parseGaze(o: Record<string, unknown>, id: string): Parsed {

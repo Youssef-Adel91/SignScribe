@@ -59,6 +59,16 @@ Letter (from the dollarpy client `tools/dollarpy/classify_live.py`, TCP, one JSO
 
 `letter`: exactly one letter of any script. `score`: 0 to 1. `source`: a short lowercase label. `demo`: true for simulated input. Only these fields are allowed. The server pushes `{"type":"letter","letter":"J","score":0.83,"source":"dollarpy","demo":false}` to every connected app, stores nothing, does not log the letter (it is the person's text) and has its own limit, `LETTER_RATE_LIMIT` (10 per 10 s for everyone). A letter an app has already received is never replayed. A letter that reached **no** app (none connected yet, or the app was still connecting) is held in memory for `LETTER_HOLD_MS` (5 s, 0 = off) and handed once to the next app that connects, so a second of delay cannot lose it; the app only offers it, the person still adds it by pointing. The server log says, without the letter, `letter #N received; sent to K WebSocket clients`. `/health` shows `webSocketClients` and `lettersRelayed` (counts only). The app only shows it; the person adds it by pointing and holding.
 
+**Finished words, for the Unity AR app** (`unity/README.md`, `docs/AR.md`). The app sends each word the person finishes, once; an AR client subscribes once and then gets one line per word:
+
+    {"id":"w1","type":"word","word":"DOCTOR","place":"Clinic","alphabet":"asl","source":"spell"}
+    {"id":"w1","ok":true,"type":"word","subscribers":1}
+    {"id":"u1","type":"subscribe","topic":"word"}
+    {"id":"u1","ok":true,"type":"subscribe","topic":"word"}
+    {"type":"word","word":"DOCTOR","place":"Clinic","alphabet":"asl","source":"spell","info":{"title":"Physician","explanation":"A physician … is a health professional who practices medicine.","imageUrl":"https://upload.wikimedia.org/…","pageUrl":"https://en.wikipedia.org/wiki/Physician","provider":"wikipedia"},"note":null}
+
+`word`: letters only, at most 30 (Arabic letters with `alphabet` `arsl`). `source`: `spell` or `card`. Only these fields are allowed. `subscribe`: `topic` `word` (the frame bridge adds its own topic). Before pushing, the server looks the word up once (`server/wordInfo.ts`): the Wikipedia page summary (Arabic Wikipedia for `arsl`), else the first definition from dictionaryapi.dev (English only, no picture). The explanation is cut to one or two sentences and 280 characters; a picture is passed on only if it is `https` on `upload.wikimedia.org`; 4 s timeout (`WORD_INFO_TIMEOUT_MS`); results are cached in memory. **Nothing is looked up while no client is subscribed**, only the word is sent to those sites, and the word is never logged (`word #N sent to K subscribers`). `WORD_INFO=off` never goes online: `info` is null and `note` says why. Limit: `WORD_RATE_LIMIT` (20 per 10 s for everyone). `/health` shows `wordSubscribers`.
+
 Trust: whoever can reach the TCP door can claim any presence. Keep the server on `127.0.0.1` (the default); a presence only chooses the place and loads settings the person already saved, and the app shows it and lets the person override it.
 
 Errors: `bad_request`, `too_large` (over 4096 bytes), `rate_limited` (default 20 messages per 10 s per connection, bad messages count too), `server_error`.

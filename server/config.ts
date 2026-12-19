@@ -27,6 +27,11 @@ export interface Config {
   contentDir: string;
   /** a presence that is not refreshed for this long is forgotten (the scanner sends a heartbeat) */
   presenceTtlMs: number;
+  /** finished words from the apps, everyone together in a 10 s window */
+  wordRateLimit: number;
+  /** picture and explanation of a finished word for the AR app: 'wikipedia' (default) or 'off' (never online) */
+  wordInfo: 'wikipedia' | 'off';
+  wordInfoTimeoutMs: number;
   /** 'anthropic' (needs a key), 'offline' (rules only) or 'fake' (deterministic, for tests) */
   provider: 'anthropic' | 'offline' | 'fake';
 }
@@ -65,6 +70,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     actionRateLimit: num(env.ACTION_RATE_LIMIT, 10),
     gazeRateLimit: num(env.GAZE_RATE_LIMIT, 300),
     letterHoldMs: num(env.LETTER_HOLD_MS, 5000),
+    wordRateLimit: num(env.WORD_RATE_LIMIT, 20),
+    wordInfo: (env.WORD_INFO ?? '').trim().toLowerCase() === 'off' ? 'off' : 'wikipedia',
+    wordInfoTimeoutMs: num(env.WORD_INFO_TIMEOUT_MS, 4000),
     contentDir: env.CONTENT_DIR === undefined ? 'server/data/content' : env.CONTENT_DIR.trim(),
     provider,
   };

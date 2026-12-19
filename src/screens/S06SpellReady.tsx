@@ -1,3 +1,4 @@
+import { ArLayer } from '../ar/ArLayer';
 import { CalmCard } from '../face/CalmCard';
 import { CamPill } from '../ui/CameraView';
 import { CameraView } from '../ui/CameraView';
@@ -48,6 +49,7 @@ export default function S06SpellReady() {
             <CommandZone signingHand={hand} />
             <SigningArea signingHand={hand} />
             <CamPill style={{ bottom: '11.3%', top: 'auto' }}>{caption}</CamPill>
+            <ArLayer />
           </CameraView>
         }
         side={

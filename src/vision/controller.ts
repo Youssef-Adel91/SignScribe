@@ -45,6 +45,8 @@ export interface HandView {
   gesture: GestureLabel;
   confidence: number;
   inZone: boolean;
+  /** wrist, normalised like the landmarks: lets a view be matched to its hand in the frame (the AR tag uses it) */
+  wrist?: { x: number; y: number };
 }
 
 export interface VisionUI {
@@ -313,6 +315,7 @@ export class GestureController {
         gesture: h.g.label,
         confidence: h.conf,
         inZone: h.inZone,
+        wrist: { x: h.obs.landmarks[0].x, y: h.obs.landmarks[0].y },
       })),
       pointer,
       dwell: {

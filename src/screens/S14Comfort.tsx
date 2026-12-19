@@ -37,6 +37,10 @@ const DWELL: { key: DwellSetting; title: string; sub: string }[] = [
   { key: 'normal', title: 'Normal', sub: 'Hold 0.8 s' },
   { key: 'fast', title: 'Faster', sub: 'Hold 0.6 s' },
 ];
+const AR: { key: string; title: string; sub: string; ar: boolean }[] = [
+  { key: 'off', title: 'Tag off', sub: 'Camera only' },
+  { key: 'on', title: 'Tag on', sub: 'Word floats over hand' },
+].map((o) => ({ ...o, ar: o.key === 'on' }));
 /** the next "still there?" delay when the tile is chosen again: 4 -> 6 -> 10 -> 4 s */
 const nextAwaySec = (s: GazeAwaySec): GazeAwaySec =>
   GAZE_AWAY_SECS[(GAZE_AWAY_SECS.indexOf(s) + 1) % GAZE_AWAY_SECS.length]!;
@@ -82,6 +86,7 @@ export default function S14Comfort() {
     voice,
     feedback,
     alphabet,
+    ar,
     gazeHints,
     gazeAway,
     gazeAwaySec,
@@ -207,6 +212,19 @@ export default function S14Comfort() {
             })}
           </Group>
 
+          <Group id="q-ar" title="Word tag on the camera (AR)">
+            {AR.map((o) => (
+              <Tile
+                key={o.key}
+                size="xs"
+                selected={ar === o.ar}
+                title={o.title}
+                sub={o.sub}
+                className={styles.opt}
+                dwell={{ type: 'CHOOSE_AR', ar: o.ar }}
+              />
+            ))}
+          </Group>
           {GAZE && (
             <Group id="q-gaze" title="Eye helpers (experimental, each one on or off)" wide>
               <Tile

@@ -16,6 +16,7 @@ describe('settings storage', () => {
       voice: false,
       feedback: false,
       gender: 'female',
+      ar: true,
       gazeHints: true,
       gazeAway: false,
       gazeAwaySec: 10,

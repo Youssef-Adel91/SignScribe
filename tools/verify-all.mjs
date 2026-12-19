@@ -30,6 +30,7 @@ const steps = [
     skip: hasModels ? null : 'run `npm run models` first',
   },
   { name: 'sentence server + app', cmd: ['npm', ['run', 'e2e:server']] },
+  { name: 'finished words to the AR app (socket)', cmd: ['npm', ['run', 'e2e:words']] },
   { name: 'gaze mode + body actions in a browser', cmd: ['npm', ['run', 'e2e:gaze']] },
   {
     name: 'Python tools (ml/)',

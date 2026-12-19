@@ -125,6 +125,8 @@ describe('2. a profile saved before the feedback setting existed', () => {
       ...OLD,
       feedback: DEFAULT_SETTINGS.feedback,
       gender: DEFAULT_SETTINGS.gender,
+      // saved before the AR tag existed: AR stays off
+      ar: false,
       gazeHints: DEFAULT_SETTINGS.gazeHints,
       gazeAway: DEFAULT_SETTINGS.gazeAway,
       gazeAwaySec: DEFAULT_SETTINGS.gazeAwaySec,

@@ -27,6 +27,7 @@ export function parseSettings(p: Record<string, unknown>): Settings {
     voice: typeof p.voice === 'boolean' ? p.voice : d.voice,
     feedback: typeof p.feedback === 'boolean' ? p.feedback : d.feedback,
     gender: pick(p.gender, ['unset', 'male', 'female'], d.gender),
+    ar: typeof p.ar === 'boolean' ? p.ar : d.ar,
     gazeHints: typeof p.gazeHints === 'boolean' ? p.gazeHints : d.gazeHints,
     gazeAway: typeof p.gazeAway === 'boolean' ? p.gazeAway : d.gazeAway,
     gazeAwaySec: GAZE_AWAY_SECS.includes(p.gazeAwaySec as never) ? (p.gazeAwaySec as Settings['gazeAwaySec']) : d.gazeAwaySec,

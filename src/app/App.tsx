@@ -8,6 +8,7 @@ import { ContextBridge } from '../nlp/ContextBridge';
 import { RemoteLetterCard } from '../nlp/RemoteLetterCard';
 import { ActionNotice } from '../nlp/ActionNotice';
 import { SentenceBridge } from '../nlp/SentenceBridge';
+import { WordBridge } from '../nlp/WordBridge';
 import { WsSentenceClient, resolveSentenceUrl } from '../nlp/sentenceClient';
 import { PerfPanel } from '../perf/PerfPanel';
 import { CardSheet } from '../cards/CardSheet';
@@ -98,6 +99,7 @@ function Body() {
         {sentenceClient && <SentenceBridge client={sentenceClient} />}
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <RemoteLetterCard />}
+        {SENTENCE_URL && !COLLECT && <WordBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <ActionNotice />}
         {CARD_SHEET && <CardSheet />}
         {!STUDY && <ContentBridge url={SENTENCE_URL} />}

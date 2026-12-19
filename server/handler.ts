@@ -6,6 +6,7 @@ import type { GazeRelay } from './gaze.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
+import type { WordRelay } from './words.ts';
 
 /** a fixed window rate limiter, one per connection */
 export class RateLimiter {
@@ -51,10 +52,14 @@ export async function handleMessage(
   extras: {
     presence?: PresenceStore;
     letters?: LetterRelay;
+    words?: WordRelay;
+    /** a connection asks to be sent a topic ('word'); false = this connection cannot subscribe */
+    subscribe?: (topic: 'word') => boolean;
+    /** the loopback TCP connection asks for the camera frames (face = the face worker's copy) */
+    subscribeFrames?: (face: boolean) => void;
     content?: ContentStore;
     actions?: ActionRelay;
     gaze?: GazeRelay;
-    subscribe?: (face: boolean) => void;
     face?: (msg: FaceRequest) => boolean;
   } = {},
 ): Promise<ServerMessage | ContentOk> {
@@ -108,10 +113,10 @@ export async function handleMessage(
     };
   }
   const msg = parsed.msg;
-  if (msg.type === 'subscribe') {
-    if (!extras.subscribe)
+  if (msg.type === 'subscribe' && msg.topic === 'frame') {
+    if (!extras.subscribeFrames)
       return { id, ok: false, error: 'bad_request', message: 'local TCP subscription required' };
-    extras.subscribe(msg.consumer === 'face');
+    extras.subscribeFrames(msg.consumer === 'face');
     return { id, ok: true, type: 'subscribe' };
   }
   if (msg.type === 'ping') return { id: msg.id, ok: true, type: 'pong' };
@@ -166,6 +171,26 @@ export async function handleMessage(
       };
     return { id: msg.id, ok: true, type: 'presence' };
   }
+  if (msg.type === 'word') {
+    if (!extras.words)
+      return { id: msg.id, ok: false, error: 'bad_request', message: 'words are not enabled' };
+    const r = extras.words.accept(msg, now);
+    if (!r)
+      return { id: msg.id, ok: false, error: 'rate_limited', message: 'too many words, slow down' };
+    return { id: msg.id, ok: true, type: 'word', subscribers: r.subscribers };
+  }
+  if (msg.type === 'subscribe' && msg.topic === 'word') {
+    if (!extras.subscribe || !extras.subscribe(msg.topic))
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'bad_request',
+        message: `cannot subscribe to '${msg.topic}' here`,
+      };
+    return { id: msg.id, ok: true, type: 'subscribe', topic: msg.topic };
+  }
+  if (msg.type === 'subscribe')
+    return { id: msg.id, ok: false, error: 'bad_request', message: 'unknown subscription' };
   try {
     return await service.suggest(msg);
   } catch {
