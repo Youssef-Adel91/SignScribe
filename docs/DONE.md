@@ -467,3 +467,6 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
 - **needs my camera** — Repeat the inspection and record the features on the demo laptop. The Windows dependencies resolved for 64-bit Python 3.11. Runtime checks here used Linux.
 - **not met** — No participant session, calibration table from the team, live performance result or review of Person E’s changes is included.
 - **verified here** — A fresh-home regression test checks that the private folders first appear after three enrollment samples. A separate CLI test with generated vectors checked cancellation, confirmed deletion and an unknown result afterwards.
+## Phase IV, Person E: ANOVA on the study exports (branch phase4/E-anova)
+- `ml/analysis/anova_report.py`: one-way repeated-measures ANOVA per measure and mixed ANOVA (technique x order), report + SVG figures. **verified here**: `ml/tests/test_anova_report.py` reproduces the published numbers of two worked examples (Bissonnette: SS 154.08 / 263.82 / 185.92, F(2,14) = 5.80; Wendorf: F(1,3) = 10.667, p = .047, partial eta squared = .780), matches scipy's F distribution and statsmodels `AnovaRM`, and checks that F = t squared for 2 levels.
+- Results on real participants: **not met** yet (the five sessions have not been run). `docs/RESULTS.md` will be generated from them.
