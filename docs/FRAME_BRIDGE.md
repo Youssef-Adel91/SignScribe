@@ -68,7 +68,7 @@ python tools\common\frame_demo.py --seconds 30  # terminal 3: prints size and fr
 | Sharing is off at start, switched on only on screen 14, off from anywhere | **verified here** | `tests/frame-bridge-browser.test.ts` |
 | `frame_source.py` on a generated video and on a fake server; bad lines refused; nothing written; `frame_demo.py` prints size and rate | **verified here** | `tools/common/test_frame_source.py` (`python -m pytest tools/common`) |
 | Real webcam picture encoded in Chrome, real rate on the demo laptop | **verified** (2026-12-19, real camera) | 2.16 frames/s, 320x180, 0 unreadable: "Measured rate" below |
-| Closing the tab stops the frames; off after a reload; no image files written; server log shows counts only | **needs my camera** | rest of check C-2 / C-3 |
+| Closing the tab stops the frames; off after a reload; no image files written; server log shows counts only | **verified** (2026-12-19, real camera, reported by Person C) | rest of check C-2 / C-3; screen recording still to be made for the evidence folder |
 
 ### Measured rate on the demo laptop
 Measured by Person C on 2026-12-19 with `python tools/common/frame_demo.py --seconds 30` (bridge switched on from screen 14
