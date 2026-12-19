@@ -634,3 +634,12 @@ def test_segment_video_cut_frames_and_plot_without_a_video():
     img = sv.speed_plot(res["speed"], res["segments"], 30.0, 400, 120)
     assert img.shape == (120, 400, 3)
     assert (img[:, int(s["first"] / len(frames) * 399) + 2] == (40, 110, 40)).all(axis=1).any()  # the cut is shaded
+
+
+def test_one_video_with_several_takes_of_a_body_action_gives_one_template_per_take():
+    import templates_from_video as tv
+
+    one = [(lm, w, h) for _, lm, w, h in simulate.frames("J", fps=30)]
+    pause = [one[-1]] * 30  # the hand held still for 1 s between takes
+    three = one + pause + one + pause + one
+    assert len(tv.movements_from_frames(three, 30)) == 3
