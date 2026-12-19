@@ -450,3 +450,20 @@ Why: on the camera test "adapt layout" kept turning off and the button on top va
 
 ### Adapt layout: bigger growth, numbered badges, shortcut for a favourite card (2026-12-18)
 Why: on the camera test the cards hardly grew, the "often" badges had no order, and the shortcut stayed hard to get. What: easier growth thresholds and more room taken from neighbours that do not grow; badges numbered #1, #2 from the most looked at; a card with most of the looking gets the shortcut at the empty place looked at most. Verified here: unit tests with made-up numbers, browser checks (gap to neighbours 8 px, badges in order, shortcut for a favourite card with no empty place looked at). Needs my camera: how big the growth feels, whether the numbers are understood, how often the shortcut appears. Not met: nothing measured on a real face.
+## Phase IV shared camera bridge
+
+- **verified here** — generated frames and socket tests in `tests/frame-bridge.test.ts`, `tests/frame-settings.test.ts` and `tools/common/test_frame_source.py` cover subscription, validation, privacy boundaries, opt-in, reset and reading JPEGs in Python.
+- **needs my camera** — verify hand tracking and Python consumers together on the demo laptop.
+
+## Phase IV person D
+
+- **verified here** — `tests/face-protocol.test.ts` checks strict face and expression messages, TCP to WebSocket delivery to one tab, separation from Bluetooth and absence of logged labels using synthetic inputs.
+- **needs my camera** — real identification, expressions and user interaction during spelling.
+
+- **verified here** — Python tests with generated pixels and vectors cover matching, enrollment consistency, deletion, vote smoothing, separate permissions and evaluation counts. The staged-file check refuses gallery files and face data folders.
+- **needs my camera** — Choose the distance cutoff on consented calibration data and collect independent identification and acted-expression counts.
+- **verified here** — `tests/face-controls.test.ts` covers consent, Bluetooth conflicts, correction, mid-message protection, recovery, no offers during holds, gesture timing and undo. Chromium with a virtual camera and a Lab 6 sample exercised one browser camera request, local enrollment, identification, expression display, hiding the display, deletion and stop. The temporary gallery was empty afterwards.
+- **verified here** — [S10–S12 inspection](heuristic/S10-S12.md) covers seven rules at normal and large sizes. A separate simulated input walkthrough reached the calm offer, larger controls, single letter guess and undo.
+- **needs my camera** — Repeat the inspection and record the features on the demo laptop. The Windows dependencies resolved for 64-bit Python 3.11. Runtime checks here used Linux.
+- **not met** — No participant session, calibration table from the team, live performance result or review of Person E’s changes is included.
+- **verified here** — A fresh-home regression test checks that the private folders first appear after three enrollment samples. A separate CLI test with generated vectors checked cancellation, confirmed deletion and an unknown result afterwards.

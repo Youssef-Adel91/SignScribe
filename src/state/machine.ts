@@ -3,6 +3,17 @@ import { alphabetOfSetting, dropLastGlyph, glyphOf } from '../config/alphabet';
 import { closestMatch, isKnownWord } from '../nlp/dictionary';
 import { offlineSentence } from '../nlp/sentence';
 import { validateSentence } from '../nlp/validate';
+import {
+  FACE_OFF,
+  configure,
+  miss,
+  receive,
+  respond,
+  unavailable,
+  type FaceChoice,
+  type FaceState,
+} from '../face/state';
+import type { FacePush } from '../nlp/protocol';
 import type { Place } from '../nlp/words';
 
 /* ---------- types ---------- */
@@ -88,7 +99,14 @@ export interface Detected {
 export const detectedKey = (d: Pick<Detected, 'userId' | 'place'>): string =>
   `${d.userId ?? '-'}|${d.place ?? '-'}`;
 
+export type ShareStatus = 'connecting' | 'live' | 'offline' | 'waiting' | 'noCamera';
+
 export interface Ctx extends Settings {
+  /** Local session only, never persisted in settings or a person's profile. */
+  face: FaceState;
+  cameraPanel: boolean;
+  sharing: boolean;
+  shareStatus: ShareStatus;
   place: Place;
   method: Method;
   /** letters of the word being spelt */
@@ -120,6 +138,18 @@ export interface Ctx extends Settings {
 }
 
 export type Ev =
+  | { type: 'FACE_OPTION'; choice: FaceChoice }
+  | { type: 'FACE_PUSH'; push: FacePush; now: number; holding: boolean }
+  | { type: 'FACE_UNAVAILABLE' }
+  | { type: 'FACE_MISS' }
+  | { type: 'FACE_CONFIRM'; userId: string }
+  | { type: 'FACE_REJECT' }
+  | { type: 'FACE_IGNORE' }
+  | { type: 'CALM'; accept: boolean }
+  | { type: 'CAMERA_PANEL' }
+  | { type: 'START_SHARING' }
+  | { type: 'STOP_SHARING' }
+  | { type: 'SHARE_STATUS'; status: ShareStatus }
   | { type: 'WAKE' }
   | { type: 'CHECKS_PASSED' }
   | { type: 'CHOOSE_HAND'; hand: Hand }
@@ -232,7 +262,10 @@ const isIdle = ({ context }: Wrapped) => context.overlay === 'none';
 /* ---------- machine ---------- */
 
 /** the states before the first letter or card: a detection may still change the place and the settings there */
-const detect = { CONTEXT_DETECTED: { actions: ['noteDetected', 'applyDetected'] } } as const;
+const detect = {
+  FACE_CONFIRM: { guard: 'idle', actions: 'confirmFace' },
+  CONTEXT_DETECTED: { actions: ['noteDetected', 'applyDetected'] },
+} as const;
 
 export const signScribeMachine = setup({
   types: {
@@ -273,6 +306,76 @@ export const signScribeMachine = setup({
     oneWordLeft: ({ context }) => context.words.length <= 1,
   },
   actions: {
+    toggleCameraPanel: assign(({ context }) => ({
+      cameraPanel: !context.cameraPanel,
+      face: configure(context.face, 'cancel'),
+    })),
+    chooseFace: assign(({ context, event }) =>
+      context.cameraPanel && context.sharing && event.type === 'FACE_OPTION'
+        ? { face: configure(context.face, event.choice) }
+        : {},
+    ),
+    // A face is only a session ID. Bluetooth keeps exclusive ownership of saved settings and place.
+    confirmFace: assign(({ context, event }) => {
+      const { face, detected, word, words } = context;
+      if (
+        event.type !== 'FACE_CONFIRM' ||
+        event.userId !== face.candidate ||
+        !face.options.identify ||
+        (detected?.userId && detected.userId !== event.userId) ||
+        word ||
+        words.length ||
+        face.options.action !== 'watch'
+      )
+        return {};
+      return { face: { ...face, confirmed: event.userId } };
+    }),
+    rejectFace: assign(({ context: { face } }) =>
+      face.options.identify && face.options.action === 'watch'
+        ? {
+            face: {
+              ...face,
+              rejected: face.candidate ?? face.confirmed,
+              candidate: null,
+              confirmed: null,
+            },
+          }
+        : {},
+    ),
+    ignoreFace: assign(({ context: { face } }) =>
+      face.options.identify && !face.prompt ? { face: configure(face, 'identify') } : {},
+    ),
+    updateFace: assign(({ context, event }) =>
+      context.sharing && event.type === 'FACE_PUSH'
+        ? { face: receive(context.face, event.push, event.now, false, event.holding) }
+        : {},
+    ),
+    updateSpelling: assign(({ context, event }) =>
+      context.sharing && event.type === 'FACE_PUSH'
+        ? {
+            face: receive(
+              context.face,
+              event.push,
+              event.now,
+              true,
+              event.holding || context.overlay !== 'none' || !!context.candidate,
+            ),
+          }
+        : {},
+    ),
+    loseFace: assign(({ context }) => (context.sharing ? { face: unavailable(context.face) } : {})),
+    spellingMiss: assign({ face: ({ context }) => miss(context.face, Date.now()) }),
+    answerCalm: assign(({ context, event }) =>
+      event.type === 'CALM' ? { face: respond(context.face, event.accept) } : {},
+    ),
+    leaveSpell: assign({ face: ({ context }) => ({ ...context.face, calm: FACE_OFF.calm }) }),
+    startSharing: assign(({ context }) =>
+      context.cameraPanel ? { sharing: true, shareStatus: 'connecting' as const } : {},
+    ),
+    stopSharing: assign({ face: FACE_OFF, sharing: false, shareStatus: 'connecting' as const }),
+    reportSharing: assign(({ context, event }) =>
+      context.sharing && event.type === 'SHARE_STATUS' ? { shareStatus: event.status } : {},
+    ),
     setHand: assign(({ event }) => (event.type === 'CHOOSE_HAND' ? { hand: event.hand } : {})),
     setAlphabet: assign(({ event }) =>
       event.type === 'CHOOSE_ALPHABET' ? { alphabet: event.alphabet } : {},
@@ -439,6 +542,10 @@ export const signScribeMachine = setup({
       sentenceSource: 'offline' as const,
     }),
     resetSession: assign({
+      face: FACE_OFF,
+      cameraPanel: false,
+      sharing: false,
+      shareStatus: 'connecting' as const,
       word: '',
       words: [],
       candidate: null,
@@ -497,6 +604,10 @@ export const signScribeMachine = setup({
   context: ({ input }): Ctx => ({
     ...DEFAULT_SETTINGS,
     ...input,
+    face: FACE_OFF,
+    cameraPanel: false,
+    sharing: false,
+    shareStatus: 'connecting',
     place: 'Clinic',
     method: 'spell',
     word: '',
@@ -520,6 +631,12 @@ export const signScribeMachine = setup({
   // Overlay events that work from every state. Child states guard on `idle`, so when an overlay is
   // open their handlers do not fire and the event bubbles up to these.
   on: {
+    STOP_SHARING: { actions: 'stopSharing' },
+    FACE_PUSH: { actions: 'updateFace' },
+    FACE_UNAVAILABLE: { actions: 'loseFace' },
+    FACE_IGNORE: { guard: 'idle', actions: 'ignoreFace' },
+    FACE_REJECT: { guard: 'idle', actions: 'rejectFace' },
+    SHARE_STATUS: { actions: 'reportSharing' },
     HELP_TOGGLE: { actions: 'toggleHelp' },
     GAZE_ADAPT_OFF: { actions: 'adaptOff' },
     // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
@@ -559,14 +676,29 @@ export const signScribeMachine = setup({
     /* 14 (no Figma frame): comfort settings, shown right after 03 */ comfort: {
       on: {
         ...detect,
+        CAMERA_PANEL: { guard: 'idle', actions: 'toggleCameraPanel' },
+        FACE_OPTION: { guard: 'idle', actions: 'chooseFace' },
+        START_SHARING: { guard: 'idle', actions: 'startSharing' },
         CHOOSE_TEXT_SIZE: { guard: 'idle', actions: 'setTextSize' },
         CHOOSE_CONTRAST: { guard: 'idle', actions: 'setContrast' },
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },
         CHOOSE_VOICE: { guard: 'idle', actions: 'setVoice' },
         CHOOSE_OUTPUT: { guard: 'idle', actions: 'setOutput' },
         CHOOSE_GAZE: { guard: 'idle', actions: 'setGaze' },
-        YES: { guard: 'idle', target: 'context' },
-        NO: { guard: 'idle', target: 'preferences' },
+        YES: [
+          {
+            guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,
+            actions: 'toggleCameraPanel',
+          },
+          { guard: 'idle', target: 'context' },
+        ],
+        NO: [
+          {
+            guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,
+            actions: 'toggleCameraPanel',
+          },
+          { guard: 'idle', target: 'preferences' },
+        ],
       },
     },
     /* 04 */ context: {
@@ -590,10 +722,13 @@ export const signScribeMachine = setup({
     },
     /* 06 / 07 */ spell: {
       initial: 'ready',
+      exit: 'leaveSpell',
       on: {
+        FACE_PUSH: { actions: 'updateSpelling' },
+        FACE_MISS: { guard: 'idle', actions: 'spellingMiss' },
         HAND_LOST: [
           { guard: 'helpOpen', actions: 'handLostBehindHelp' },
-          { guard: 'idle', actions: 'handLost' },
+          { guard: 'idle', actions: ['handLost', 'spellingMiss'] },
         ],
         // a control class (static or dynamic) arrives without a candidate, also while no letter is being recognised
         LETTER_CONFIRMED: {
@@ -627,6 +762,7 @@ export const signScribeMachine = setup({
       states: {
         ready: {
           on: {
+            CALM: { guard: 'idle', actions: 'answerCalm' },
             LETTER_CANDIDATE: { guard: 'idle', target: 'recognizing', actions: 'setCandidate' },
             NO: { guard: 'idle', target: '#signscribe.method' },
           },

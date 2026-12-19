@@ -33,6 +33,12 @@ export interface SuggestRequest {
   /** sentences already shown, so the server can give a different wording */
   avoid?: string[];
 }
+export interface SubscribeRequest {
+  type: 'subscribe';
+  id: string;
+  topic: 'frame';
+  consumer?: 'face';
+}
 export interface PingRequest {
   id: string;
   type: 'ping';
@@ -45,7 +51,7 @@ export const PRESENCE = {
   minRssi: -127,
   maxRssi: 0,
   /** the only fields a presence message may carry: anything else (an address, a name) is refused, not stored */
-  fields: ['id', 'type', 'userId', 'place', 'rssi', 'demo', 'gender'],
+  fields: ['id', 'type', 'userId', 'place', 'rssi', 'demo', 'gender', 'source'],
   /** a person's profile from the scanner's device list: the app's page colours (blue and green / pink) */
   genders: ['male', 'female'],
 } as const;
@@ -53,6 +59,7 @@ export type ProfileGender = (typeof PRESENCE.genders)[number];
 const isGender = (v: unknown): v is ProfileGender =>
   (PRESENCE.genders as readonly unknown[]).includes(v);
 export interface PresenceRequest {
+  source?: 'bluetooth';
   id: string;
   type: 'presence';
   /** null = no known person found */
@@ -122,13 +129,77 @@ export interface GazeRequest {
   source: string;
   demo: boolean;
 }
+// Face observations are scoped to a single consenting tab. They never overwrite Bluetooth context.
+export const EXPRESSIONS = [
+  'neutral',
+  'happy',
+  'sad',
+  'angry',
+  'surprise',
+  'fear',
+  'disgust',
+] as const;
+export type Expression = (typeof EXPRESSIONS)[number];
+export const FACE_STATUS = [
+  'ready',
+  'noFace',
+  'multiple',
+  'first',
+  'second',
+  'enrolled',
+  'forgotten',
+  'failed',
+] as const;
+export type FaceStatus = (typeof FACE_STATUS)[number];
+export type FacePush =
+  | { type: 'faceStatus'; status: FaceStatus }
+  | { type: 'presence'; source: 'face'; userId: string | null; demo: false }
+  | { type: 'emotion'; label: Expression; confidence: number; t: number };
+export type FaceRequest = FacePush & { id: string };
 export type ClientMessage =
   | SuggestRequest
   | PingRequest
+  | SubscribeRequest
   | PresenceRequest
   | LetterRequest
   | ActionRequest
-  | GazeRequest;
+  | GazeRequest
+  | FaceRequest;
+
+/** Shared check at both ends. Construct fresh objects so no other fields can be relayed. */
+export function parseFacePush(value: unknown): FacePush | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const o = value as Record<string, unknown>;
+  const { type, source, userId, demo, label, confidence, t } = o;
+  if (
+    type === 'faceStatus' &&
+    Object.keys(o).length === 2 &&
+    FACE_STATUS.includes(o.status as FaceStatus)
+  )
+    return { type, status: o.status as FaceStatus };
+  if (Object.keys(o).length !== 4) return null;
+  if (
+    type === 'presence' &&
+    source === 'face' &&
+    demo === false &&
+    (userId === null || (typeof userId === 'string' && PRESENCE.userIdPattern.test(userId)))
+  ) {
+    return { type, source, userId, demo };
+  }
+  if (
+    type === 'emotion' &&
+    EXPRESSIONS.includes(label as Expression) &&
+    typeof confidence === 'number' &&
+    confidence >= 0 &&
+    confidence <= 1 &&
+    typeof t === 'number' &&
+    Number.isSafeInteger(t) &&
+    t >= 0
+  ) {
+    return { type, label: label as Expression, confidence, t };
+  }
+  return null;
+}
 
 export type Source = 'llm' | 'offline';
 
@@ -172,7 +243,15 @@ export interface GazeOk {
   ok: true;
   type: 'gaze';
 }
-export type ServerMessage = SuggestOk | PongOk | PresenceOk | LetterOk | ActionOk | GazeOk | Failure;
+export type ServerMessage =
+  | { id: string; ok: true; type: 'subscribe' | 'emotion' | 'faceStatus' }
+  | SuggestOk
+  | PongOk
+  | PresenceOk
+  | LetterOk
+  | ActionOk
+  | GazeOk
+  | Failure;
 
 /** pushed by the server to every connected app (no id: nobody asked for it) when the Bluetooth presence changes */
 export interface ContextPush {
@@ -310,7 +389,36 @@ export function parseRequest(text: string): Parsed {
   const o = raw as Record<string, unknown>;
   const id = typeof o.id === 'string' && o.id.length <= 64 ? o.id : '';
   if (!id) return { ok: false, id: '', message: "'id' must be a string of at most 64 characters" };
+  if (o.type === 'subscribe') {
+    if (
+      o.topic !== 'frame' ||
+      (o.consumer !== undefined && o.consumer !== 'face') ||
+      Object.keys(o).length !== (o.consumer ? 4 : 3)
+    )
+      return { ok: false, id, message: 'invalid frame subscription' };
+    return {
+      ok: true,
+      msg: {
+        type: 'subscribe',
+        id,
+        topic: 'frame',
+        ...(o.consumer === 'face' ? { consumer: o.consumer } : {}),
+      },
+    };
+  }
   if (o.type === 'ping') return { ok: true, msg: { id, type: 'ping' } };
+  if (
+    o.type === 'emotion' ||
+    o.type === 'faceStatus' ||
+    (o.type === 'presence' && o.source === 'face')
+  ) {
+    const fields = { ...o };
+    delete fields.id;
+    const push = parseFacePush(fields);
+    return push
+      ? { ok: true, msg: { id, ...push } }
+      : { ok: false, id, message: 'invalid face observation' };
+  }
   if (o.type === 'presence') return parsePresence(o, id);
   if (o.type === 'letter') return parseLetter(o, id);
   if (o.type === 'action') return parseAction(o, id);
@@ -319,7 +427,8 @@ export function parseRequest(text: string): Parsed {
     return {
       ok: false,
       id,
-      message: "'type' must be 'suggest', 'presence', 'letter', 'action', 'gaze' or 'ping'",
+      message:
+        "'type' must be 'suggest', 'presence', 'emotion', 'faceStatus', 'letter', 'action', 'gaze', 'subscribe' or 'ping'",
     };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)
@@ -381,6 +490,7 @@ export function parseRequest(text: string): Parsed {
 
 function parsePresence(o: Record<string, unknown>, id: string): Parsed {
   const bad = (message: string): Parsed => ({ ok: false, id, message });
+  if (o.source !== undefined && o.source !== 'bluetooth') return bad('unknown presence source');
   // a closed list of fields: a device address or name must not slip into the server's memory or logs
   const extra = Object.keys(o).find((k) => !(PRESENCE.fields as readonly string[]).includes(k));
   if (extra !== undefined)
@@ -415,6 +525,7 @@ function parsePresence(o: Record<string, unknown>, id: string): Parsed {
     msg: {
       id,
       type: 'presence',
+      ...(o.source === 'bluetooth' ? { source: o.source } : {}),
       userId: userId as string | null,
       place: place as PlaceName | null,
       rssi: rssi as number | null,

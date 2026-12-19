@@ -81,3 +81,19 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     tests/         unit tests (machine, gestures, controller, dwell, pointer, contrast, dictionary ...)
     tools/         models download, screenshot compare, e2e and layout checks; tools/bluetooth (BLE presence scanner), tools/dollarpy (moving letters, body actions, the hold-move-hold cutter), tools/gaze (gaze estimate, heatmap, accuracy table, Phase IV), tools/common (socket client)
     docs/          DONE.md (evidence), KNOWN_ISSUES.md, PHASE3.md, STUDY.md, PHASE4.md, DATASET.md, MODEL_FORMAT.md, MODEL_HANDOFF.md, MODEL_RESULTS.md (only numbers written by ml/evaluate.py), CARDS.md, PERF.md, WHATS_LEFT.md, A11Y.md, PHASE2.md (how the gesture layer works), PHASE2_CHECKLIST.md (what to measure on your camera)
+
+## Shared camera for Python tools
+
+Choose **Camera tools** in comfort settings to opt into [local frame sharing](docs/FRAME_BRIDGE.md). The browser keeps the webcam. Local Python tools can use `from tools.common.frame_source import frames` without opening it again. Sharing starts off and is disabled during studies and collection.
+
+## Phase IV face results
+
+The [local server](server/README.md#private-face-results-phase-iv-person-d) accepts session-scoped face ID suggestions and expression estimates over TCP. The Bluetooth scanner continues to supply place and device context independently.
+
+### Local face tools
+
+See [Face identification and expression guesses](docs/FACE.md) for the separate Python 3.11 environment, model preparation, consent and deletion. Keep the gallery and all calibration photos off GitHub.
+
+In **Camera tools**, point and hold to choose **Share locally**. Lower your hand between choices. Face ID, expression estimates and calm offers each start off. The app asks again before saving or deleting profiles. See the [screen 14 instructions](docs/FACE.md#using-the-camera-controls) and the [screen 10–12 inspection](docs/heuristic/S10-S12.md).
+
+The face worker creates the private gallery directory automatically on the first successful enrollment. There is no need to make a folder or put any photos in the project.

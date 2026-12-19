@@ -16,6 +16,7 @@ import { LetterNotice } from '../recognition/LetterNotice';
 import { ContextNotice } from '../vision/ContextNotice';
 import { PointerOverlay } from '../vision/PointerOverlay';
 import { StatusBanner } from '../vision/StatusBanner';
+import { FrameBridge } from '../vision/FrameBridge';
 import { VisionProvider } from '../vision/VisionProvider';
 import { LETTER_DEBUG } from '../vision/store';
 import { ScreenHost } from './ScreenHost';
@@ -109,6 +110,7 @@ function Body() {
         {GAZE && <AdaptNote />}
         {GAZE && <CalibrationDots />}
         {GAZE && <GazePanel />}
+        {!STUDY && !COLLECT && <FrameBridge />}
         <PointerOverlay />
         <StatusBanner />
         <ContextNotice />

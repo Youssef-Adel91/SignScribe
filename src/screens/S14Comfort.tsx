@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { CameraOptions, CameraChoice } from '../vision/CameraOptions';
 import { READ_ALOUD_ENGLISH_ONLY } from '../ui/readAloudNote';
 import { Chip } from '../ui/Chip';
 import { Hint } from '../ui/HintBar';
@@ -88,6 +89,7 @@ export default function S14Comfort() {
     gazeAdapt,
     gazePointer,
   } = useCtx();
+  const { cameraPanel } = useCtx();
   const send = useSend();
   const strings = useStrings();
   const hasArVoice = useHasArabicVoice();
@@ -103,10 +105,13 @@ export default function S14Comfort() {
   }, [noArabicVoice, voice, send]);
 
   useAnnounceOnChange(
-    dwell === 'auto' && live
-      ? strings.comfortAnnounceLive((holdMs / 1000).toFixed(1))
-      : strings.comfortAnnounceStatic,
+    cameraPanel
+      ? 'Local camera sharing. Point and hold to choose. Thumbs down to return.'
+      : dwell === 'auto' && live
+        ? strings.comfortAnnounceLive((holdMs / 1000).toFixed(1))
+        : strings.comfortAnnounceStatic,
   );
+  if (cameraPanel) return <CameraOptions />;
   return (
     <Screen
       steps={['active', 'todo', 'todo', 'todo']}
@@ -127,7 +132,10 @@ export default function S14Comfort() {
     >
       <div className={`${common.center} ${styles.page}`}>
         <header className={styles.head}>
-          <h1 className={styles.title}>Make it comfortable</h1>
+          <div className={styles.titleRow}>
+            <h1 className={styles.title}>Make it comfortable</h1>
+            <CameraChoice />
+          </div>
           <p className={styles.lede}>
             Changes apply straight away. Automatic hold time starts at 0.8 s and adjusts to you
             {live ? ` (now ${(holdMs / 1000).toFixed(1)} s)` : ''}.

@@ -110,3 +110,10 @@
     grid-column: auto;
   }
 }
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--s-14);
+}

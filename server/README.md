@@ -75,3 +75,12 @@ If the model's sentence breaks it, is slow (4 s), fails, or repeats a sentence t
 
 Verified here: protocol parsing, the rule on many cases (including the offline builder for every card pack), the service's fallbacks with a fake model, the Anthropic request format with a fake HTTP client, real WebSocket and real TCP sockets, origin refusal, rate limiting, the app with a real server, a server that is down and a hostile one (`npm run e2e:server`).
 **Not verified: the real language model.** No call to the Anthropic API was made (no key in the build environment): the start-up check is tested with a fake HTTP client only, and the model name in `.env.example` and the prompt are untested against the live API, and the quality of its sentences is unknown. Try it with a key, then read `note` on the answers for how often the rule rejects it.
+
+## Private face results (Phase IV, Person D)
+
+A browser opting in adds an optional `face` object to its [camera stream](../docs/FRAME_BRIDGE.md). It contains `identify` and `expressions` booleans and an action of `watch`, `enroll` or `forget`. A local TCP reader with `consumer:"face"` receives only frames with this object. Other subscribers never get the options. The worker replies with presence, emotion or a fixed faceStatus code over a separate TCP connection. Results return on the same publishing WebSocket. The worker uses the same token as its TCP request id. Two example payloads are shown below. At runtime the token changes whenever the user changes the monitoring options.
+
+    {"id":"0123456789abcdef0123456789abcdef","type":"presence","source":"face","userId":"P01","demo":false}
+    {"id":"0123456789abcdef0123456789abcdef","type":"emotion","label":"neutral","confidence":0.78,"t":1700000000000}
+
+A null userId clears the face suggestion. Emotion labels come from `EXPRESSIONS` in `src/nlp/protocol.ts`, confidence is in [0,1] and t is Unix time in milliseconds. Only the matching tab receives a copy without the id. No photo, face template, gender, place or RSSI is allowed in these messages. They have no history or replay. Bluetooth remains separate, with an optional explicit source of `bluetooth`.

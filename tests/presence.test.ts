@@ -65,7 +65,16 @@ describe('presence message (Bluetooth scanner -> server)', () => {
     if (!p.ok) expect(p.message).toMatch(re);
   });
   it('allows only the documented fields', () => {
-    expect(PRESENCE.fields).toEqual(['id', 'type', 'userId', 'place', 'rssi', 'demo', 'gender']);
+    expect(PRESENCE.fields).toEqual([
+      'id',
+      'type',
+      'userId',
+      'place',
+      'rssi',
+      'demo',
+      'gender',
+      'source',
+    ]);
   });
 });
 

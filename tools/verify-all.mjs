@@ -12,6 +12,7 @@ const python = resolvePython(root);
 const hasPytest = spawnSync(python, ['-c', 'import pytest'], { stdio: 'ignore' }).status === 0;
 const hasGazeLibs = spawnSync(python, ['-c', 'import numpy, scipy, PIL'], { stdio: 'ignore' }).status === 0;
 const hasDollarpy = spawnSync(python, ['-c', 'import dollarpy'], { stdio: 'ignore' }).status === 0;
+const hasCv = spawnSync(python, ['-c', 'import cv2, numpy'], { stdio: 'ignore' }).status === 0;
 const hasModels =
   existsSync(resolve(root, 'public/models/hand_landmarker.task')) &&
   existsSync(resolve(root, 'public/models/ort/ort-wasm-simd-threaded.wasm'));
@@ -59,6 +60,16 @@ const steps = [
       hasPytest && hasGazeLibs
         ? null
         : 'needs pytest, numpy, scipy and pillow: pip install -r tools/gaze/requirements.txt',
+    },
+    {
+    name: 'Local camera bridge (tools/common)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/common']],
+    skip: hasPytest && hasCv ? null : 'needs pytest, numpy and OpenCV',
+  },
+  {
+    name: 'Local face logic (generated data, tools/face)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/face']],
+    skip: hasPytest && hasCv ? null : 'needs pytest, numpy and OpenCV',
   },
   {
     name: 'Python tools (tools/bluetooth)',
