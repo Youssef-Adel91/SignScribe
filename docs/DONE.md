@@ -408,7 +408,8 @@ Details: docs/FRAME_BRIDGE.md, docs/CARDS.md. Status words: **verified here** (a
 | Nothing stored or logged but counts; sharing off at start, only switched on on screen 14 (`?bridge=1`), indicator while on, never in study/collect mode | C-3 | **verified here** | `tests/frame-bridge.test.ts`, `tests/frame-bridge-browser.test.ts`, `docs/FRAME_BRIDGE.md` |
 | Browser sender (2 a second, 320 wide, skips busy socket / no picture / too large, reconnects) | C-1 | **verified here** (fake socket and encoder) | `tests/frame-bridge-browser.test.ts` |
 | `frame_source.py` (`bridge`, video file, camera index) and `frame_demo.py` | C-1 | **verified here** (generated video, fake server) | `tools/common/test_frame_source.py` |
-| Real rate on the demo laptop, closing the tab stops frames, no new image files | C-2 | **needs my camera** | `python tools/common/frame_demo.py --seconds 30`, result in docs/FRAME_BRIDGE.md |
+| Real rate on the demo laptop | C-2 | **verified** (real camera, 2026-12-19) | ThinkPad T490, Chrome 159, Integrated Camera: 65 frames in 30.1 s = 2.16 frames/s, 320x180, 0 unreadable (docs/FRAME_BRIDGE.md) |
+| Closing the tab stops frames, off after reload, no new image files, server log counts only | C-2, C-3 | **needs my camera** | the remaining steps of check C-2 |
 | Dataset tool: ids remapped by name from the labelling tool, labels checked, split by session, DATASET.md | C-5 prep | **verified here** (made-up folders) | `ml/tests/test_cards.py` |
 | Card photos taken and labelled (>= 100 per class, several sessions) | C-5 | **not met** | needs the team: docs/CARDS.md steps 1-4 |
 | Detector trained; per-class precision, recall, mAP50 on held-out sessions | C-5 | **not met** | `notebooks/cards/train_cards_colab.ipynb`, `ml/cards/val_report.py` |

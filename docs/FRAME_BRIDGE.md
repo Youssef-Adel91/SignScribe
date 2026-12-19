@@ -67,8 +67,23 @@ python tools\common\frame_demo.py --seconds 30  # terminal 3: prints size and fr
 | Browser sender: nothing before start / after stop, every message passes the server check, about 2 a second, no camera / busy socket / too-large picture skipped, reconnects | **verified here** (fake socket, fake encoder) | `tests/frame-bridge-browser.test.ts` |
 | Sharing is off at start, switched on only on screen 14, off from anywhere | **verified here** | `tests/frame-bridge-browser.test.ts` |
 | `frame_source.py` on a generated video and on a fake server; bad lines refused; nothing written; `frame_demo.py` prints size and rate | **verified here** | `tools/common/test_frame_source.py` (`python -m pytest tools/common`) |
-| Real webcam picture encoded in Chrome/Edge, real rate on the demo laptop | **needs my camera** | check C-2: `frame_demo.py --seconds 30`, write the summary line and the machine name below |
-| Closing the tab stops the frames | **needs my camera** | check C-2 |
+| Real webcam picture encoded in Chrome, real rate on the demo laptop | **verified** (2026-12-19, real camera) | 2.16 frames/s, 320x180, 0 unreadable: "Measured rate" below |
+| Closing the tab stops the frames; off after a reload; no image files written; server log shows counts only | **needs my camera** | rest of check C-2 / C-3 |
 
 ### Measured rate on the demo laptop
-NOT MEASURED yet. Fill in from `frame_demo.py --seconds 30`: machine name, browser, camera, summary line, date.
+Measured by Person C on 2026-12-19 with `python tools/common/frame_demo.py --seconds 30` (bridge switched on from screen 14
+with the dev panel, `?dev=1&bridge=1&server=ws://localhost:8787#14`, `npm run dev` + `npm run server`):
+
+| | |
+| --- | --- |
+| Laptop | Lenovo ThinkPad T490 (20N3SGYS00), Intel Core i7-8565U @ 1.80 GHz |
+| Windows | Windows 11 26H2 (OS build 26300.10253) |
+| Browser | Google Chrome 159.0.8154.113 (64-bit) |
+| Camera | Integrated Camera (built-in colour webcam; the laptop also has an IR camera, not used), 1280x720 video |
+| Light | ceiling lamp; the app's light value 132 of 255 |
+| Result | `summary: 65 frames in 30.1 s = 2.16 frames/s on average; sizes {'320x180': 65}; unreadable lines 0` |
+
+So the real rate on this laptop is about 2 frames per second (one every 500 ms as designed, under the server's limit of
+5), every picture is 320x180 (the 1280x720 camera scaled to 320 wide, same shape), and none was lost or unreadable.
+One 30-second run on one laptop: it says nothing about other machines or about the delay from camera to service
+(not measured: the browser and Python clocks differ).
