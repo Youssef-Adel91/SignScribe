@@ -1,0 +1,9 @@
+# Python 3.11 x64
+deepface==0.0.93
+opencv-python==4.10.0.84
+tensorflow==2.16.2
+tf-keras==2.16.0
+numpy==1.26.4
+pandas==2.2.3
+retina-face==0.0.17
+pytest>=8

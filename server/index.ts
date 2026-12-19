@@ -5,6 +5,10 @@ import { LIMITS, type ContextPush } from '../src/nlp/protocol.ts';
 import { loadConfig, type Config } from './config.ts';
 import { RateLimiter, both, handleMessage } from './handler.ts';
 import { AnthropicProvider, FakeProvider, type SentenceProvider } from './llm.ts';
+import { ActionRelay } from './actions.ts';
+import { GazeRelay } from './gaze.ts';
+import { FRAME } from '../src/nlp/frames.ts';
+import { FrameBridge } from './frames.ts';
 import { LetterRelay } from './letters.ts';
 import { PresenceStore } from './presence.ts';
 import { ContentStore } from './store/contentStore.ts';
@@ -55,6 +59,8 @@ export async function start(
     ? new ContentStore(config.contentDir, undefined, log)
     : undefined;
   if (content) log(`users' words: ${config.contentDir} (git-ignored)`);
+  const actions = new ActionRelay(config.actionRateLimit, log);
+  const gaze = new GazeRelay(config.gazeRateLimit, log);
 
   // ---- WebSocket (+ /health)
   const http = createServer((req, res) => {
@@ -77,12 +83,37 @@ export async function start(
   // limits for the whole server: one busy or hostile client must not use up the API budget or the sockets
   const globalLimiter = new RateLimiter(config.globalRateLimit);
   const sockets = new Set<import('node:net').Socket>();
-  const open = () => wss.clients.size + sockets.size;
+  const loopback = ['127.0.0.1', '::1', 'localhost'].includes(config.host);
+  const bridge = new FrameBridge();
+  const cameras = new WebSocketServer({ noServer: true, maxPayload: FRAME.maxBytes });
+  const open = () => wss.clients.size + cameras.clients.size + sockets.size;
   const wss = new WebSocketServer({
-    server: http,
+    noServer: true,
     maxPayload: LIMITS.maxMessage,
     verifyClient: ({ origin }: { origin?: string }) =>
       config.origins.includes('*') || (!!origin && config.origins.includes(origin)),
+  });
+  // Keep the larger JPEG budget away from the text endpoint. Never allow a network
+  // server or a wildcard origin to opt a browser into camera sharing.
+  http.on('upgrade', (request, socket, head) => {
+    if (request.url !== '/frames') {
+      wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request));
+      return;
+    }
+    const origin = request.headers.origin;
+    if (
+      !loopback ||
+      !origin ||
+      !config.origins.includes(origin) ||
+      !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin) ||
+      open() >= config.maxConnections
+    ) {
+      socket.destroy();
+      return;
+    }
+    cameras.handleUpgrade(request, socket, head, (ws) => {
+      bridge.publish(ws, both(new RateLimiter(24), globalLimiter));
+    });
   });
   const pushContext = (socket: import('ws').WebSocket, p = presence.current()) => {
     if (socket.readyState !== socket.OPEN) return;
@@ -108,6 +139,24 @@ export async function start(
       }
     return sent;
   });
+  actions.subscribe((a) => {
+    let sent = 0;
+    for (const c of wss.clients)
+      if (c.readyState === c.OPEN) {
+        c.send(JSON.stringify(a));
+        sent++;
+      }
+    return sent;
+  });
+  gaze.subscribe((g) => {
+    let sent = 0;
+    for (const c of wss.clients)
+      if (c.readyState === c.OPEN) {
+        c.send(JSON.stringify(g));
+        sent++;
+      }
+    return sent;
+  });
   const expiry = setInterval(() => presence.tick(), 1000);
   expiry.unref();
   wss.on('connection', (socket) => {
@@ -124,6 +173,8 @@ export async function start(
         presence,
         letters,
         content,
+        actions,
+        gaze,
       }).then((out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)));
     });
     socket.on('error', () => {});
@@ -164,6 +215,10 @@ export async function start(
             presence,
             letters,
             content,
+            actions,
+            gaze,
+            subscribe: loopback ? (face) => bridge.subscribe(socket, face) : undefined,
+            face: loopback ? (msg) => bridge.reply(msg) : undefined,
           }).then((out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'));
       }
     });
@@ -175,7 +230,6 @@ export async function start(
   await new Promise<void>((r) => tcp.listen(config.tcpPort, config.host, r));
   const wsPort = (http.address() as import('node:net').AddressInfo).port;
   const tcpPort = (tcp.address() as import('node:net').AddressInfo).port;
-  const loopback = ['127.0.0.1', '::1', 'localhost'].includes(config.host);
   if (!loopback && config.provider === 'anthropic')
     log(
       `!!! WARNING: HOST=${config.host} makes the server reachable from the network while it holds your API key. Anyone who can connect spends your quota. Use 127.0.0.1, or put it behind a proxy that checks who is calling (server/README.md).`,
@@ -194,7 +248,9 @@ export async function start(
     async close() {
       clearInterval(expiry);
       for (const c of wss.clients) c.terminate();
+      for (const c of cameras.clients) c.terminate();
       for (const s of sockets) s.destroy();
+      await new Promise<void>((r) => cameras.close(() => r()));
       await new Promise<void>((r) => wss.close(() => r()));
       await new Promise<void>((r) => http.close(() => r()));
       await new Promise<void>((r) => tcp.close(() => r()));

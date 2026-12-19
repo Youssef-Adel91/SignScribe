@@ -137,3 +137,19 @@ The course Phase II sheet scores Bluetooth (UserID + discovery), socket programm
 ## Profile colours (branch feat/profile-theme, Phase II criterion added by the team)
 Screen 03 gets a third question, "Your profile": male = blue and green pages, female = pink pages, not set = the standard teal. It is a setting like the others (saved, and part of a Bluetooth person's profile), the device list can give it for a person seen for the first time (`"gender"` in `devices.json`), and high contrast always wins. Contrast of every theme is tested. Figma: drawn in a separate file because the team file is view-only for the account that made it (docs/DONE.md, last section).
 
+
+## Course Phase IV, part A: gaze, heatmap, adaptive interface, moving signs and body actions (branch phase4/a-gaze)
+Person A of the five-person Phase IV split. Done: heatmap tool that reproduces Lab 7; gaze estimate in the browser (MediaPipe FaceLandmarker iris + 9-dot ridge calibration, leave-one-dot-out) and the same in Python (`tools/gaze/run_gaze.py`, `gaze` message through the server); `/?gaze=1` panel with the live heatmap per screen, PNG/CSV export, a 9-dot 3 s accuracy test per participant code and `accuracy_table.py`; an eye dot and an opt-in eye pointer (choose by evidence over time, tint on the button, offset learned from the hand, the hand wins; first version kept behind a tick box; when it cannot tell close buttons apart it numbers them, shows them big and is picked by looking: "ask when unsure"), switchable from the gaze panel on every screen; six eye helpers on screen 14, all off by default: outline, still there (4/6/10 s), the live highlight "You look here most", and the adaptive layout (buttons looked at most grow live (limited so they never touch the next one) and are first next time; an empty place that took a lot of the looking gets a shortcut next time; a note that is the undo, off forgets); the "you moved" guard; the hold-move-hold cutter for moving signs and body actions in both languages with `segment_video.py`; body actions (`wave` opens help, also in the gesture guide); a heuristic evaluation draft of S01-S03. Measured on a real camera (one person, three sessions): about 140-340 px at the calibration seat, much worse after moving; the distance correction helped closer and hurt farther, so it is off by default. Not done: 2 more people for A-3, real heatmap and rule recordings, body-action and moving-letter recordings from 2+ people, the camera pass of the heuristic evaluation, one experiment participant. See docs/GAZE.md.
+## Phase IV shared camera
+
+Use one opt-in browser stream for Python subscribers. The local socket and `tools/common/frame_source.py` are documented in [FRAME_BRIDGE.md](docs/FRAME_BRIDGE.md). Check throughput with the actual camera and all consumers before the demo.
+
+## Phase IV face identification and adaptive spelling (D)
+
+Keep face ID suggestions separate from Bluetooth context. Route short validated results only to the consenting tab, then connect local enrollment, opt-in monitoring and reversible spelling assistance. Keep face templates out of Git.
+
+The face worker reads only opted-in frames. It compares normalized FaceNet vectors, smooths optional expression guesses and sends results through the stream-specific channel. Calibrate with separate known and unknown examples before a live evaluation.
+
+Camera choices belong to the current session. Keep Bluetooth settings independent from a proposed face ID. Offer calm mode only when a sustained expression estimate coincides with a spelling difficulty. Test opt-in, correction, dismissal, undo and recovery before evaluating these choices with people.
+
+Check first use with a clean home directory. Reading an empty gallery and cancelling enrollment must leave the filesystem untouched.

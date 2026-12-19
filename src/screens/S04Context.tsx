@@ -46,7 +46,7 @@ export default function S04Context() {
         <p className={common.lede}>
           SignScribe prepares words, picture cards and sentence styles for this place.
         </p>
-        <ul className={`${common.row} ${styles.row}`} aria-label="Places">
+        <ul className={`${common.row} ${styles.row}`} aria-label="Places" data-adapt-list>
           {PLACES.map((p) => {
             const on = p.key === place;
             return (

@@ -64,3 +64,22 @@ tools/dollarpy/templates*.json
 
 # users' own words (content by context): personal data, never committed (docs/CONTENT.md)
 server/data/
+# GAZE: points, heatmaps and calibration are personal data (docs/GAZE.md)
+/gaze/
+tools/gaze/out/
+tools/gaze/*.csv
+
+# Private enrollment and evaluation data
+faces/
+*.embeddings*
+tools/face/out/
+tools/face/data/
+tools/face/calibration/
+tools/face/test/
+tools/face/enroll/
+tools/face/**/*.jpg
+tools/face/**/*.jpeg
+tools/face/**/*.png
+tools/face/**/*.npz
+.pytest_cache/
+.ruff_cache/
