@@ -37,6 +37,7 @@ export interface ControllerInput {
   checks: Checks | null;
   /** hold-time setting from screen 14; absent = automatic */
   dwell?: DwellSetting;
+  calm?: boolean;
 }
 
 export interface HandView {
@@ -53,7 +54,7 @@ export interface VisionUI {
   handViews: HandView[];
   /** viewport px, filtered, or null when nobody is pointing */
   pointer: Pt | null;
-  dwell: { id: string | null; progress: number; ms: number };
+  dwell: { id: string | null; progress: number; ms: number; releasing?: boolean };
   wake: number;
   help: number;
   command: { label: GestureLabel | null; progress: number };
@@ -265,7 +266,8 @@ export class GestureController {
       this.filter.reset();
       this.lastPointer = null;
     }
-    const d = this.dwell.update(pointer, this.getTargets(), t);
+    const duration = inp.calm ? 1600 : undefined;
+    const d = this.dwell.update(pointer, this.getTargets(), t, duration);
     if (d.fired) events.push(d.fired.event);
 
     // --- command gestures
@@ -316,7 +318,12 @@ export class GestureController {
         wrist: { x: h.obs.landmarks[0].x, y: h.obs.landmarks[0].y },
       })),
       pointer,
-      dwell: { id: d.fired ? null : d.targetId, progress: d.progress, ms: this.dwell.adaptive.ms },
+      dwell: {
+        id: d.fired ? null : d.targetId,
+        progress: d.progress,
+        ms: duration ?? this.dwell.adaptive.ms,
+        releasing: this.dwell.waitingForRelease,
+      },
       wake,
       help,
       command: { label: cmd && label !== this.blockedLabel ? label : null, progress: cmdProgress },

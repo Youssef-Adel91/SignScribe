@@ -17,8 +17,14 @@ export interface Config {
   presenceRateLimit: number;
   /** letters from the dollarpy client accepted from everyone together in a 10 s window */
   letterRateLimit: number;
+  /** actions (body or object) from other programs accepted from everyone together in a 10 s window */
+  actionRateLimit: number;
+  /** gaze estimates from other programs (tools/gaze/run_gaze.py) accepted in a 10 s window (about 15 a second is normal) */
+  gazeRateLimit: number;
   /** a letter that reached no app is kept this long for the next app that connects (0 = never) */
   letterHoldMs: number;
+  /** folder for users' own words (content by context), one JSON file per user; git-ignored. Empty = content off */
+  contentDir: string;
   /** a presence that is not refreshed for this long is forgotten (the scanner sends a heartbeat) */
   presenceTtlMs: number;
   /** finished words from the apps, everyone together in a 10 s window */
@@ -61,10 +67,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     presenceRateLimit: num(env.PRESENCE_RATE_LIMIT, 10),
     presenceTtlMs: num(env.PRESENCE_TTL_MS, 15000),
     letterRateLimit: num(env.LETTER_RATE_LIMIT, 10),
+    actionRateLimit: num(env.ACTION_RATE_LIMIT, 10),
+    gazeRateLimit: num(env.GAZE_RATE_LIMIT, 300),
     letterHoldMs: num(env.LETTER_HOLD_MS, 5000),
     wordRateLimit: num(env.WORD_RATE_LIMIT, 20),
     wordInfo: (env.WORD_INFO ?? '').trim().toLowerCase() === 'off' ? 'off' : 'wikipedia',
     wordInfoTimeoutMs: num(env.WORD_INFO_TIMEOUT_MS, 4000),
+    contentDir: env.CONTENT_DIR === undefined ? 'server/data/content' : env.CONTENT_DIR.trim(),
     provider,
   };
 }

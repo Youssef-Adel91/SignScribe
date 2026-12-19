@@ -10,6 +10,8 @@ import common from './common.module.css';
 import styles from './S04Context.module.css';
 import { HandChip } from '../vision/bits';
 import { Demo } from '../vision/bits';
+import { MyWordsButton } from '../content/WordsScreen';
+import { usePlaceWords } from '../content/store';
 
 const PLACES: { key: Place; sub: string; icon: IconName }[] = [
   { key: 'Clinic', sub: 'doctor · pain · medicine', icon: 'cross' },
@@ -20,6 +22,7 @@ const PLACES: { key: Place; sub: string; icon: IconName }[] = [
 
 export default function S04Context() {
   const { place } = useCtx();
+  const mine = usePlaceWords(place);
   return (
     <Screen
       steps={['active', 'todo', 'todo', 'todo']}
@@ -43,7 +46,7 @@ export default function S04Context() {
         <p className={common.lede}>
           SignScribe prepares words, picture cards and sentence styles for this place.
         </p>
-        <ul className={`${common.row} ${styles.row}`} aria-label="Places">
+        <ul className={`${common.row} ${styles.row}`} aria-label="Places" data-adapt-list>
           {PLACES.map((p) => {
             const on = p.key === place;
             return (
@@ -72,6 +75,12 @@ export default function S04Context() {
             );
           })}
         </ul>
+        <ul className={common.row} aria-label="Your words">
+          <MyWordsButton />
+        </ul>
+        <p className={styles.mine} data-testid="place-words">
+          {place}: {mine.map((w) => w.word.toLowerCase()).join(' · ')}
+        </p>
       </div>
     </Screen>
   );

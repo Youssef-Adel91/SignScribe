@@ -11,6 +11,7 @@
     "../src/nlp/validate.ts",
     "../src/nlp/sentence.ts",
     "../src/nlp/words.ts",
-    "../src/nlp/dictionary.ts"
+    "../src/nlp/dictionary.ts",
+    "../src/content/model.ts"
   ]
 }

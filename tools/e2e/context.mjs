@@ -270,7 +270,9 @@ try {
       null,
       { timeout: 5000 },
     );
-    const after = await spell.locator('[data-screen="6"]').textContent();
+    // the same synthetic pointing hand may then be read as a letter and the app moves on to screen 7 (recognising):
+    // read whichever spelling screen is open, the message is on both
+    const after = await spell.locator('[data-screen="6"], [data-screen="7"]').first().textContent();
     check(
       'pointing and holding adds the letter to the message, once',
       !/J/.test(before.replace(/dollarpy: J/g, '')) && /J/.test(after),

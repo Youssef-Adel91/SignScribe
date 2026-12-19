@@ -1,4 +1,5 @@
 import { ArLayer } from '../ar/ArLayer';
+import { CalmCard } from '../face/CalmCard';
 import { CamPill } from '../ui/CameraView';
 import { CameraView } from '../ui/CameraView';
 import { Card } from '../ui/Card';
@@ -16,7 +17,7 @@ import { HandChip } from '../vision/bits';
 import { useStrings } from '../output/strings';
 
 export default function S06SpellReady() {
-  const { hand, place, words, word } = useCtx();
+  const { hand, place, words, word, face } = useCtx();
   const { rtl } = useAlphabet();
   const strings = useStrings();
   const text = [...words, word].filter(Boolean).join(' ');
@@ -56,13 +57,19 @@ export default function S06SpellReady() {
             <Card title="Your message">
               <Message text={text} caret placeholder="Your letters will appear here" rtl={rtl} />
             </Card>
-            <Card title="How it works">
-              <InfoList>
-                <InfoRow icon="hand">Sign a letter and hold it still until the ring fills.</InfoRow>
-                <InfoRow icon="move">Use the command zone for space, delete and done.</InfoRow>
-                <InfoRow icon="help">Stuck? Raise both hands for help.</InfoRow>
-              </InfoList>
-            </Card>
+            {face.calm.phase === 'active' || face.calm.phase === 'offer' ? (
+              <CalmCard />
+            ) : (
+              <Card title="How it works">
+                <InfoList>
+                  <InfoRow icon="hand">
+                    Sign a letter and hold it still until the ring fills.
+                  </InfoRow>
+                  <InfoRow icon="move">Use the command zone for space, delete and done.</InfoRow>
+                  <InfoRow icon="help">Stuck? Raise both hands for help.</InfoRow>
+                </InfoList>
+              </Card>
+            )}
           </>
         }
       />

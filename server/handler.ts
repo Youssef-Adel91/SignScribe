@@ -1,4 +1,8 @@
-import { parseRequest, type ServerMessage } from '../src/nlp/protocol.ts';
+import { parseRequest, LIMITS, type FaceRequest, type ServerMessage } from '../src/nlp/protocol.ts';
+import { CONTENT_MSG_TYPES, parseContentRequest, type ContentOk } from '../src/content/model.ts';
+import type { ContentStore } from './store/contentStore.ts';
+import type { ActionRelay } from './actions.ts';
+import type { GazeRelay } from './gaze.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
@@ -49,10 +53,51 @@ export async function handleMessage(
     presence?: PresenceStore;
     letters?: LetterRelay;
     words?: WordRelay;
-    /** the connection asks to be sent a topic; false = this connection cannot subscribe */
+    /** a connection asks to be sent a topic ('word'); false = this connection cannot subscribe */
     subscribe?: (topic: 'word') => boolean;
+    /** the loopback TCP connection asks for the camera frames (face = the face worker's copy) */
+    subscribeFrames?: (face: boolean) => void;
+    content?: ContentStore;
+    actions?: ActionRelay;
+    gaze?: GazeRelay;
+    face?: (msg: FaceRequest) => boolean;
   } = {},
-): Promise<ServerMessage> {
+): Promise<ServerMessage | ContentOk> {
+  const content = contentMessage(text);
+  if (content) {
+    if (!limiter.allow(now))
+      return {
+        id: content.id,
+        ok: false,
+        error: 'rate_limited',
+        message: 'too many requests, slow down',
+      };
+    if (!content.parsed.ok)
+      return { id: content.id, ok: false, error: 'bad_request', message: content.parsed.message };
+    if (!extras.content)
+      return { id: content.id, ok: false, error: 'bad_request', message: 'content is not enabled' };
+    const m = content.parsed.msg;
+    if (m.op === null)
+      return {
+        id: m.id,
+        ok: true,
+        type: 'content',
+        userId: m.userId,
+        content: extras.content.get(m.userId),
+      };
+    try {
+      const r = extras.content.apply(m.userId, m.op);
+      if (!r.ok) return { id: m.id, ok: false, error: 'bad_request', message: r.message };
+      return { id: m.id, ok: true, type: 'content', userId: m.userId, content: r.content };
+    } catch {
+      return {
+        id: m.id,
+        ok: false,
+        error: 'server_error',
+        message: 'the words could not be saved',
+      };
+    }
+  }
   const parsed = parseRequest(text);
   const id = parsed.ok ? parsed.msg.id : parsed.id;
   // every message counts, also the bad ones: garbage must not be a free way to keep the server busy
@@ -68,6 +113,12 @@ export async function handleMessage(
     };
   }
   const msg = parsed.msg;
+  if (msg.type === 'subscribe' && msg.topic === 'frame') {
+    if (!extras.subscribeFrames)
+      return { id, ok: false, error: 'bad_request', message: 'local TCP subscription required' };
+    extras.subscribeFrames(msg.consumer === 'face');
+    return { id, ok: true, type: 'subscribe' };
+  }
   if (msg.type === 'ping') return { id: msg.id, ok: true, type: 'pong' };
   if (msg.type === 'letter') {
     if (!extras.letters)
@@ -80,6 +131,33 @@ export async function handleMessage(
         message: 'too many letters, slow down',
       };
     return { id: msg.id, ok: true, type: 'letter' };
+  }
+  if (msg.type === 'gaze') {
+    if (!extras.gaze) return { id: msg.id, ok: false, error: 'bad_request', message: 'gaze is not enabled' };
+    if (!extras.gaze.accept(msg, now))
+      return { id: msg.id, ok: false, error: 'rate_limited', message: 'too many gaze estimates, slow down' };
+    return { id: msg.id, ok: true, type: 'gaze' };
+  }
+  if (msg.type === 'action') {
+    if (!extras.actions)
+      return { id: msg.id, ok: false, error: 'bad_request', message: 'actions are not enabled' };
+    if (!extras.actions.accept(msg, now))
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'rate_limited',
+        message: 'too many actions, slow down',
+      };
+    return { id: msg.id, ok: true, type: 'action' };
+  }
+  if (
+    msg.type === 'emotion' ||
+    msg.type === 'faceStatus' ||
+    (msg.type === 'presence' && msg.source === 'face')
+  ) {
+    if (!extras.face?.(msg))
+      return { id, ok: false, error: 'bad_request', message: 'face session unavailable' };
+    return { id, ok: true, type: msg.type };
   }
   if (msg.type === 'presence') {
     if (!extras.presence)
@@ -101,7 +179,7 @@ export async function handleMessage(
       return { id: msg.id, ok: false, error: 'rate_limited', message: 'too many words, slow down' };
     return { id: msg.id, ok: true, type: 'word', subscribers: r.subscribers };
   }
-  if (msg.type === 'subscribe') {
+  if (msg.type === 'subscribe' && msg.topic === 'word') {
     if (!extras.subscribe || !extras.subscribe(msg.topic))
       return {
         id: msg.id,
@@ -111,6 +189,8 @@ export async function handleMessage(
       };
     return { id: msg.id, ok: true, type: 'subscribe', topic: msg.topic };
   }
+  if (msg.type === 'subscribe')
+    return { id: msg.id, ok: false, error: 'bad_request', message: 'unknown subscription' };
   try {
     return await service.suggest(msg);
   } catch {
@@ -121,4 +201,29 @@ export async function handleMessage(
       message: 'the server could not make a sentence',
     };
   }
+}
+
+/** content_list / content_put / content_delete (src/content/model.ts); null for any other message */
+function contentMessage(text: string) {
+  if (text.length > LIMITS.maxMessage) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (!(CONTENT_MSG_TYPES as readonly unknown[]).includes(o.type)) return null;
+  const id = typeof o.id === 'string' && o.id.length <= 64 ? o.id : '';
+  if (!id)
+    return {
+      id: '',
+      parsed: {
+        ok: false as const,
+        id: '',
+        message: "'id' must be a string of at most 64 characters",
+      },
+    };
+  return { id, parsed: parseContentRequest(o, id) };
 }

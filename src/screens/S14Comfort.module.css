@@ -40,6 +40,10 @@
 .group:nth-child(even) {
   grid-column: span 5;
 }
+.group.wide {
+  /* the eye helpers (only with ?gaze=1) have six choices: the whole width, so the words stay whole */
+  grid-column: 1 / -1;
+}
 .group {
   display: flex;
   flex-direction: column;
@@ -109,4 +113,11 @@
 /* the fifth card (AR word tag) has two short choices: it takes a whole row */
 .group:nth-child(5) {
   grid-column: span 12;
+}
+.titleRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--s-14);
 }
