@@ -1,3 +1,4 @@
+import { ArLayer } from '../ar/ArLayer';
 import { CamPill, CameraView } from '../ui/CameraView';
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
@@ -10,7 +11,8 @@ import { BuilderBody } from '../ui/Builder';
 import { Screen } from '../ui/Screen';
 import { useAnnounceOnChange } from '../output/announcer';
 import { useCtx } from '../state/MachineProvider';
-import { CARD_PACKS, cardFor } from './cardPack';
+import { cardFor } from './cardPack';
+import { usePlaceWords } from '../content/store';
 import styles from './S10PictureCard.module.css';
 import { useDwellTarget } from '../vision/targets';
 import { Demo } from '../vision/bits';
@@ -47,11 +49,10 @@ export default function S10PictureCard() {
   const cand = cardCandidate;
   const def = cand ? cardFor(place, cand.word) : undefined;
   const pct = cand ? Math.round(cand.confidence * 100) : 0;
-  const caption = cand
-    ? strings.pictureCardHold(cand.word.toLowerCase())
-    : strings.pictureCardShow;
+  const caption = cand ? strings.pictureCardHold(cand.word.toLowerCase()) : strings.pictureCardShow;
   useAnnounceOnChange(caption);
-  const pack = CARD_PACKS[place];
+  // the place's cards for this person: built-ins they did not hide, plus their own words (My words)
+  const pack = usePlaceWords(place);
   return (
     <Screen
       steps={['done', 'active', 'todo', 'todo']}
@@ -116,6 +117,7 @@ export default function S10PictureCard() {
             )}
             <LiveCardOverlay />
             <CamPill style={{ left: '56%', bottom: '3.3%', top: 'auto' }}>{caption}</CamPill>
+            <ArLayer />
           </CameraView>
         }
         side={
@@ -137,12 +139,12 @@ export default function S10PictureCard() {
               </ul>
             </Card>
             <Card title={`${place} cards`}>
-              <ul className={styles.grid}>
+              <ul className={styles.grid} data-adapt-list>
                 {pack.map((c) => (
                   <PackCell
                     key={c.word}
                     word={c.word}
-                    icon={c.icon}
+                    icon={c.icon as IconName}
                     on={cand?.word.toLowerCase() === c.word.toLowerCase()}
                   />
                 ))}

@@ -19,6 +19,11 @@ const COMMAND_EVENTS = new Set([
   'FINISH',
   'NEW_SENTENCE',
   'EDIT',
+  'LETTER_ADD',
+  'CALM',
+  'FACE_REJECT',
+  'FACE_IGNORE',
+  'STOP_SHARING',
   'HELP_TOGGLE',
 ]);
 
@@ -38,7 +43,13 @@ export function commandState(
     const x = ui.pointer.x / viewportW;
     pointerInZone = zoneSide(signing) === 'left' ? x <= ZONE_EDGE : x >= 1 - ZONE_EDGE;
   }
-  const active = fired || holding || zoneHand !== undefined || pointerInZone;
+  const active =
+    fired ||
+    !!ui.dwell?.id ||
+    !!ui.dwell?.releasing ||
+    holding ||
+    zoneHand !== undefined ||
+    pointerInZone;
   // which old rule gesture it is and how sure the gesture engine is: shown in the debug overlay and its log
   const label = ui.command.label ?? zoneHand?.gesture ?? (pointerInZone ? 'pointer' : firedType);
   const score = zoneHand ? zoneHand.confidence : fired ? 1 : 0;

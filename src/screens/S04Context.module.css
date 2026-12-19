@@ -40,3 +40,10 @@
     height: calc(var(--u) * 240);
   }
 }
+
+.mine {
+  font-size: var(--fs-16);
+  color: var(--muted);
+  max-width: 70em;
+  text-align: center;
+}

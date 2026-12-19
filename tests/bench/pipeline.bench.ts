@@ -7,6 +7,7 @@ import { KnnRecognizer } from '../../src/recognition/knn';
 import { staticFeatures } from '../../src/recognition/features';
 import { evaluateChecks } from '../../src/vision/checks';
 import { makeFrame, makeHand } from '../../src/vision/testing/fixtures';
+import { PoseSmoother, keepInside, pickHand, poseOf } from '../../src/ar/anchor';
 
 /**
  * CPU time of OUR code per camera frame, on whatever machine runs this, with synthetic hands.
@@ -79,5 +80,20 @@ describe('per frame', () => {
       score: 0.9,
     }));
     cards.step(sort.update(dets, tc), tc, { screen: 10, place: 'Clinic' });
+  });
+
+  // AR word tag (docs/AR.md): the anchor maths only. The WebGL drawing is not in here: compare /?perf=1 with the
+  // tag on and off on a real camera for that.
+  const smoother = new PoseSmoother();
+  const video = { w: 1280, h: 720 };
+  const panel = { w: 960, h: 720 };
+  let ta = 0;
+  let idx: number | null = null;
+  bench('AR anchor: pick hand + pose + smoothing', () => {
+    ta += 33;
+    idx = pickHand(hands, video, idx, []);
+    if (idx === null) return;
+    const p = smoother.step(poseOf(hands[idx], video, panel), ta);
+    keepInside(p, panel, { w: 80, h: 40 });
   });
 });

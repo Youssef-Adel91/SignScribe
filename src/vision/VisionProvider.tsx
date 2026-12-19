@@ -22,7 +22,6 @@ import { getTargets, setHot } from './targets';
 import { LETTER_DEBUG, VISION_MODE as MODE, visionStore } from './store';
 import { getMockCards } from './mock';
 import type { HandFrame } from './types';
-import { setCurrentVideo } from './videoSource';
 
 /**
  * Owns the whole camera -> gestures -> machine pipeline. Renders nothing.
@@ -199,7 +198,9 @@ export function VisionProvider() {
         snap.matches('wordSuggestion') ||
         (snap.matches('cards') && !visionStore.state.cards.ui.box);
       const checks = evaluateChecks(visionStore.state.luma, frame);
+      const calm = (screen === 6 || screen === 7) && snap.context.face.calm.phase === 'active';
       const { events, ui } = controller.step(frame, {
+        calm,
         screen,
         signingHand: snap.context.hand,
         dwell: snap.context.dwell,
@@ -214,7 +215,15 @@ export function VisionProvider() {
         snap.context.hand,
         window.innerWidth,
       );
-      const lr = letters.step(frame, { screen, signingHand: snap.context.hand, command });
+      const lr = letters.step(frame, { screen, signingHand: snap.context.hand, command, calm });
+      if (
+        snap.context.face.offers &&
+        lr.ui.debug.state === 'rejected' &&
+        lr.ui.debug.rejectedBecause &&
+        visionStore.state.letters.ui?.debug.state !== 'rejected'
+      ) {
+        actor.send({ type: 'FACE_MISS' });
+      }
       // a command given while a letter is held must not let that letter come straight back
       if (events.some((e) => e.type === 'NO' || e.type === 'DELETE' || e.type === 'SPACE'))
         letters.notifyCommand();
@@ -336,7 +345,6 @@ export function VisionProvider() {
 
         let lastVideoTime = -1;
         video = cam.video;
-        setCurrentVideo(cam.video); // read-only, for the frame bridge
         const vid = cam.video;
         cardTimer = window.setInterval(() => cardTick(performance.now(), null), CARD_EVERY_MS);
         const loop = () => {
@@ -362,7 +370,6 @@ export function VisionProvider() {
 
     return () => {
       disposed = true;
-      setCurrentVideo(null);
       alphabetSub.unsubscribe();
       tuningSub();
       cancelAnimationFrame(raf);

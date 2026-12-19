@@ -1,0 +1,56 @@
+% Include this file under Methods in the team paper. Merge person-d.bib
+% with the team bibliography. Keep participant results in the Results section.
+\subsection{Sharing One Camera}
+The signer needs the camera for hand tracking throughout a message.
+Opening the same webcam from a separate Python program can interrupt
+that task. We kept the browser in control of the camera and gave the
+signer a choice on the comfort screen. When sharing is enabled, the
+browser takes a copy of the current frame at intervals of 500~ms. It
+preserves the aspect ratio within a $320\times240$ image and sends the
+compressed image to a server on the same computer.
+
+The face worker receives a frame only when the signer requests a face
+feature. A random stream identifier routes the reply to the tab that
+sent the image. A new choice opens a new stream. This prevents a late
+reply from an earlier choice from changing the current screen. Hiding
+the tab or finishing a session stops sharing.
+
+\subsection{Face Identification}
+An enrolled signer can ask the application to suggest a user identifier.
+We use the OpenCV detector in DeepFace~\cite{serengil2020lightface}
+to locate and align one face. Multiple detections lead to a request
+for one person to remain in view. After a separate consent step, the
+worker stores three normalized FaceNet~\cite{schroff2015facenet}
+vectors under a short identifier on the local computer. Each vector
+has 128 components. The worker discards the source images.
+
+For a new vector $x$ and stored sample $v$, the cosine distance is
+$1-x^{\mathsf{T}}v$ because both vectors have unit length. We use the
+lowest distance for each identifier. The closest identifier must beat
+the distance cutoff and be unique. Otherwise, the application shows
+an unknown result. The signer can accept, correct or ignore a suggestion.
+A face match cannot overwrite a saved Bluetooth profile. When the
+signals disagree, the signer can dismiss the device detection during
+setup. A new face cannot take over a message in progress.
+
+\subsection{Expression Estimates During Spelling}
+A signer might frown while concentrating on a letter. An expression
+estimate alone gives us little reason to change the controls. We pair
+it with an observable difficulty and let the signer decide whether a
+change would help.
+
+The worker requests an estimate about once per second. A label needs
+three votes among the last five readings. Scores below 0.55 contribute
+no vote. A gap longer than 2.5~s, a missing face or a change of
+recognized user resets the votes.
+
+With calm offers enabled, the interface checks for at least six seconds
+of estimates in the sad, angry or fear categories. It also requires a
+lost hand or a rejected letter during this interval and within the last
+eight seconds. The prompt waits until a hold ends. If the signer accepts,
+the interface adds large Space and Delete targets, extends pointing
+time to 1.6~s, adds 0.5~s to static letter confirmation and displays
+only the leading letter. The signer can dismiss the offer or undo
+the change with one gesture. Eight seconds of other estimates restore
+the original layout between holds. These timing values are design
+choices that require evaluation with signers.

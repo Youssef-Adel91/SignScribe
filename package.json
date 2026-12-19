@@ -16,6 +16,10 @@
     "compare": "node tools/compare/screens.mjs",
     "models": "node tools/get-models.mjs",
     "e2e": "node tools/e2e/flow.mjs",
+    "e2e:ar-off": "node tools/e2e/flow.mjs --ar-off",
+    "e2e:words": "node tools/e2e/words.mjs",
+    "unity:check": "bash tools/unity-check.sh",
+    "unity:icons": "node tools/unity-card-icons.mjs",
     "layout": "node tools/e2e/layout.mjs",
     "check:staged": "node tools/check-staged.mjs",
     "hooks:install": "node tools/install-hooks.mjs",
@@ -26,10 +30,12 @@
     "server": "node --env-file-if-exists=.env server/index.ts",
     "e2e:server": "node tools/e2e/server.mjs",
     "e2e:context": "node tools/e2e/context.mjs",
+    "e2e:gaze": "node tools/e2e/gaze.mjs",
     "demo": "node tools/demo-all.mjs",
     "axe": "node tools/e2e/axe.mjs",
     "bench": "vitest bench --run",
-    "verify": "node tools/verify-all.mjs"
+    "verify": "node tools/verify-all.mjs",
+    "e2e:content": "node tools/e2e/content.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",
@@ -38,6 +44,7 @@
     "onnxruntime-web": "1.26.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "three": "0.187.0",
     "ws": "8.20.0",
     "xstate": "^5.33.2"
   },
@@ -45,6 +52,7 @@
     "@eslint/js": "^9.39.5",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@types/three": "0.187.0",
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "^4.3.4",
     "axe-core": "4.11.0",

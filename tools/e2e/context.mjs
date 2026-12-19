@@ -275,13 +275,9 @@ try {
       null,
       { timeout: 5000 },
     );
-    // since the English letter model ships (public/models/letters-mlp.json, 2026-11-03) the synthetic pointing hand
-    // that stays in view is read as a letter ("D") and the app rightly moves on to screen 07 (recognising): both are
-    // the spelling screens with the same message, so read whichever is shown
-    const after = await spell.$eval(
-      '[data-screen="6"], [data-screen="7"]',
-      (e) => e.textContent ?? '',
-    );
+    // the same synthetic pointing hand may then be read as a letter and the app moves on to screen 7 (recognising):
+    // read whichever spelling screen is open, the message is on both
+    const after = await spell.locator('[data-screen="6"], [data-screen="7"]').first().textContent();
     check(
       'pointing and holding adds the letter to the message, once',
       !/J/.test(before.replace(/dollarpy: J/g, '')) && /J/.test(after),

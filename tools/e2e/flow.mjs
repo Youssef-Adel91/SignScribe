@@ -38,6 +38,10 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -> ' + detail : ''}`);
 };
 
+/** `--ar-off`: run the same flow with the AR word tag left off (B-3: the flow must pass with AR on and off) */
+const AR_ON = !process.argv.includes('--ar-off');
+console.log(`AR word tag: ${AR_ON ? 'on' : 'off'} for this run`);
+
 const browser = await chromium.launch({
   executablePath: exe,
   args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
@@ -171,6 +175,12 @@ try {
     await pointAtTile(14, 'Standard');
     await pointAtTile(14, 'Auto');
     await pointAtTile(14, 'Read aloud');
+    if (AR_ON) {
+      await pointAtTile(14, 'Tag on');
+      check('AR word tag "Tag on" is saved (14)', (await saved()).ar === true);
+    } else {
+      check('AR word tag stays off by default (14)', (await saved()).ar !== true);
+    }
     await play([{ pose: 'thumbsUp' }], 900);
     check('thumbs up: 14 -> 04', await waitScreen(4));
     await play([], 500);
@@ -188,6 +198,24 @@ try {
 
     await play([{ pose: 'thumbsUp' }], 900);
     check('spell is the default method: 05 -> 06', await waitScreen(6));
+    await play([], 300);
+
+    // AR (docs/AR.md): with the tag on, a 3D tag is drawn over the signing hand; with it off there is no AR canvas at all
+    await play([{ pose: 'open', cx: 0.8, cy: 0.5 }], 600);
+    const arState = await page.evaluate(() => {
+      const c = document.querySelector('[data-testid="ar-layer"]');
+      const u = document.querySelector('[data-testid="ar-unavailable"]');
+      return { canvas: !!c, visible: c?.getAttribute('data-ar-visible'), unavailable: !!u };
+    });
+    if (AR_ON) {
+      check(
+        'AR on: the tag is drawn over the signing hand on 06 (or says WebGL is missing)',
+        arState.visible === 'true' || arState.unavailable,
+        JSON.stringify(arState),
+      );
+    } else {
+      check('AR off: no AR canvas on 06', !arState.canvas && !arState.unavailable);
+    }
     await play([], 300);
 
     // the signer is left-handed now, so the command zone is on the mirrored RIGHT (raw cx small)

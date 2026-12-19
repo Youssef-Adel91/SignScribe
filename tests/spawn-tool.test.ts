@@ -242,6 +242,10 @@ describe('python resolver (tools/lib/python.mjs)', () => {
     expect(resolvePython('/r', { platform: 'linux', env: {}, exists: yes })).toMatch(
       /bin[\\/]python$/,
     );
+    // the team's venv one folder above the repo (..\.venv) is found when the repo has none
+    const onlyParent = (p: string) => !/[\\/]r[\\/]\.venv/.test(p) && /\.venv/.test(p);
+    const got = resolvePython('/w/r', { platform: 'linux', env: {}, exists: onlyParent });
+    expect(got).toMatch(/[\\/]w[\\/]\.venv[\\/]bin[\\/]python$/);
   });
 
   it('children read through a pipe get unbuffered output; waitUntil times out cleanly', async () => {

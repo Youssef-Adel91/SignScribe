@@ -43,7 +43,8 @@ const GESTURES: { title: string; glyph: Glyph; both?: boolean; text: string; tag
     title: 'Help',
     glyph: 'open',
     both: true,
-    text: 'Raise both open hands to open this guide.',
+    // Phase IV: a wave is a body action (tools/dollarpy, needs the body tracker and the server running)
+    text: 'Raise both open hands, or wave with the body tracker on.',
     tag: 'Works on any screen',
   },
 ];
