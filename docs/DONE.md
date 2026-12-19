@@ -397,6 +397,76 @@ classify_live and record_templates now open the camera through `open_camera` (Wi
 
 `classify_live.py --debug` also prints the picture size and brightness, and `--save-frame x.png` writes one camera picture after 2 s: look at it to see whether the camera gives black, the wrong camera, or a good picture. Needs my camera.
 
+## Phase 4 course part A: gaze, heatmap, adaptive interface, moving signs and body actions
+Details and how to measure: docs/GAZE.md. Rows say **verified here** (a test with generated data proves it), **measured on a real camera** (one person so far), or **needs my camera** (not met until measured).
+
+| Item | Status | Tests |
+|---|---|---|
+| Heatmap tool, reproduces Lab 7 (`tools/gaze/heatmap.py`) | verified here (looked at the picture; peak on the densest point) | `tools/gaze/test_gaze.py` |
+| Gaze features, ridge calibration with leave-one-dot-out, TS = Python (golden file) | verified here | `tests/gaze-core.test.ts`, `tools/gaze/test_gaze.py` |
+| Calibration walk (settle, collect, retry, fail instead of guessing); accuracy test 9 dots x 3 s with a participant code; `accuracy_table.py` (one row per person) | verified here | `tests/gaze-calib.test.ts`, `tests/gaze-session.test.ts`, `tools/gaze/test_gaze.py` |
+| In-app heatmap layer per screen, panel, CSV/PNG export (`/?gaze=1`) | verified here (generated points) | `tests/gaze-heat.test.ts`, `npm run e2e:gaze` |
+| Gaze helper 1 "outline" and 2 "still there?" (off by default, five on/off tiles on screen 14, "still there" delay 4/6/10 s) | rules verified here with made-up gaze; **needs my camera** for how they feel | `tests/gaze-rules.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
+| Eye dot and eye pointer (choose by resting the eyes 1.5 s, 40 px reach, hand wins, opt-in; panel tick boxes on every screen) | verified here (rule, a choice made by a fed estimate in a browser); **needs my camera** for how often it chooses the right button | `tests/gaze-rules.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
+| Live highlight "You look here most" (after about 10 s on a screen, 4 s, at most every 30 s) | verified here (rule, `hottest()`, the spot in a browser) | `tests/gaze-attention.test.ts`, `npm run e2e:gaze` |
+| Adaptive layout between visits (per-button looking time in this browser; next visit: bigger, first in unordered lists, a note that is also the undo; off forgets) | verified here (store, thresholds, a second visit in a browser, undo by point-and-hold) ; **needs my camera** for whether it picks the right buttons for a real person | `tests/gaze-attention.test.ts`, `tests/gaze-settings.test.ts`, `npm run e2e:gaze` |
+| Python gaze estimate `run_gaze.py` (video / camera / simulate -> CSV or `gaze` messages) and the `gaze` message through the server to the app | verified here (features = browser by golden file, a simulated path reaching the app's heatmap) ; **needs my camera** on a real face | `tools/gaze/test_gaze.py`, `tests/gaze-message.test.ts`, `npm run e2e:gaze` |
+| Gaze error in pixels on a real face (one person, one laptop, 2026-12-16, three sessions) | **measured on a real camera:** 137 to 342 px (median) at the seat of the calibration, about 650 to 1700 px farther and 1140 to 1970 px closer without calibrating again. One person only: not a result about people in general | docs/GAZE.md, panel "Accuracy test" |
+| Distance correction (face size at the calibration), "you moved" guard (0.9..1.1), outline reach from the measured error | **measured on a real camera (one person):** the correction helped closer (26-29% less) and hurt farther (15-24% more), so it is **off by default**; the guard's warning appeared. Logic verified here | `tests/gaze-core.test.ts`, `tests/gaze-session.test.ts`, `tests/gaze-rules.test.ts`, `tools/gaze/test_gaze.py`, `npm run e2e:gaze` |
+| Gaze error on 3+ people, degrees with measured distances | **needs my camera**, not met until measured | panel "Accuracy test" |
+| `action` message (protocol, server relay, rate limit), app maps `wave` to help with a repeat guard and feedback | verified here, over real TCP + WebSocket | `tests/action-relay.test.ts`, `npm run e2e:gaze` |
+| Body-action templates, `--actions` recorder, live sender, leave-one-person-out evaluator | verified here with generated paths | `tools/dollarpy/test_dollarpy.py` |
+| Wave recognised on a real person | **needs my camera**, no number yet | `evaluate_actions.py`, live tries |
+| Moving signs: hold-move-hold cutter (which frames are the sign), same in browser and Python; `segment_video.py` (frames, speed plot, frame strip); recorder and live tool say where the cut was and why a movement was not taken | verified here with made-up tracks (golden file in both languages); **needs my camera** on real J, Z and actions | `tests/motion-segment.test.ts`, `tools/dollarpy/test_dollarpy.py` |
+| Heuristic evaluation of S01-S03 (shared duty S2) | draft by inspection in the mock mode (`docs/heuristic/S01-S03.md`, 7 findings); **needs my camera** for the camera pass | |
+| Experiment participant (shared duty S1) | **not met**: needs a participant and Person E's protocol | |
+
+### Smart choosing for the eye pointer (2026-12-16)
+Why: first camera test, the eye dot followed the eyes but the point jumped and the first version (point must rest on one button 1.5 s) almost never chose. What: `TileChooser` (evidence over time, clear lead needed), button tint that grows with the evidence, `DriftLearner` (offset from where the hand rests), panel tick boxes "smart choosing" and "learn from my hand", a "Show where I look now" button. Verified here: `npm run check` (64 files, 1044 tests), e2e 49/49, e2e:gaze incl. the tint check, layout 84 screens no overflow, axe no violations, all with made-up tracks. Needs my camera: right tile out of 4 with and without smart choosing; whether the offset from the hand helps. Not met: nothing measured on a real face yet.
+
+### More calibration dots and outlier rows (2026-12-16)
+Why: more accuracy was asked for after the smart choosing. What: panel choice of 9/16/25 calibration dots (`calibGrid`), outlier rows of each dot thrown away before the fit (`keepIndexes`, median and MAD), the panel and the test report say how many dots and rows were used. Verified here: made-up features only (every size gives a model, wild rows are dropped and counted, report remembers the dot count). Needs my camera: accuracy test after 9, 16 and 25 dots on the same seat. Not met: no accuracy change measured.
+
+### Live mark without a button (2026-12-16)
+Why: a user will not press a button, and the most looked-at place can be an empty part of the page. What: tick box "show my marks live (also on empty places)" in the gaze panel replaces the "show now" button; the mark follows the densest place of the last points (`liveHot`) wherever it is; estimates from `run_gaze.py` now also drive the highlight and the mark. Verified here: unit tests (an empty corner is found, the mark moves with the eyes, too few points say nothing) and a browser check where estimates rest in a corner with no button and the mark appears there. Needs my camera: seeing the mark on a real face, and how often it lands on an empty place by mistake.
+
+### Ask when unsure: numbers, then big choices (2026-12-17)
+Why: close small buttons cannot be told apart by a guess that is off by 150 to 350 px, and a wrong guess is worse than asking. What: when no button leads clearly the candidates get numbers, then come up big side by side and are picked by looking (`EyeSelector`, `src/gaze/ask.ts`), with a timeout, a "looked away" close, a cooldown, a panel tick box and a counter of how each ask ended. Eyes only. Verified here: unit tests with made-up tracks (clear target unchanged, two and three candidates, pick from the big choices, no pick while the eyes travel, timeout, looked away, cooldown, hand takes over, screen changes) and a browser check where estimates rest between two neighbouring tiles (numbers, big choices, pick by looking at the second). Needs my camera: how often it asks, whether the right big choice is picked first time, whether the times feel right. Not met: nothing measured on a real face.
+
+### 36 calibration dots (2026-12-17)
+Why: the eye pointer still needed more accuracy and 25 dots was the most offered. What: a 6x6 option (about 83 s) next to 9, 16 and 25; its six positions per side are 0.10, 0.30, 0.42, 0.58, 0.70, 0.90 so no calibration dot lands on a corner dot of the accuracy test. Verified here: grid shape and the test-dot rule in unit tests, the panel offering the four sizes. Needs my camera: accuracy test after 25 vs 36 dots on the same seat; write only what the report says. Not met: no accuracy change measured.
+
+### Adapt layout: live growth and a shortcut on empty places (2026-12-17)
+Why: the adapting was only noticed on one screen, and an empty place that took a lot of the looking was ignored. What: buttons grow live (1.06 to 1.18) on every screen the longer the eyes rest on them; resting time on empty places is kept per cell of the screen and on the next visit a big shortcut for the most looked-at button appears there, with a note that says why and is the way back. Verified here: unit tests with made-up numbers and a browser check (growth, shortcut near the empty corner, covers no button, chosen by point-and-hold). Needs my camera: whether it is noticed, whether the shortcut lands where the eyes really rest, how often it appears for the wrong reason. Not met: nothing measured on a real face.
+
+### Adapt layout: frozen when a screen is entered (2026-12-17)
+Why: on the camera test the shortcut did not appear. The profile was frozen only when the app opened, so leaving a screen and coming back showed nothing new until a page reload. What: `gazeStore.freezeFor(screen)` freezes it each time a screen is entered (not while it is used). The comfort tile now says "On: when you come back". Verified here: unit test of the freezing; the browser check still passes. Needs my camera: the shortcut after resting on an empty place, leaving the screen and coming back.
+
+### Adapt layout: chosen while it grows, sooner shortcut, growth limit (2026-12-17)
+Why: on the camera test a button grew but was never chosen, the shortcut took too long, and a grown button stuck to its neighbour. What: chooser evidence is relative to the nearest button (growth and choosing now agree); the shortcut needs 3 s / 20% on a place more than 80 px from any button and appears live; growth is limited (20 px a side, inside the window, at least 8 px left to the neighbour, gap shared). Verified here: unit tests (guess 60-150 px away chooses, limits), browser checks (gap to neighbours, live shortcut). Needs my camera: choosing with the real guess, how big the growth feels with the limit. Not met: nothing measured on a real face.
+
+### Adapt layout: no longer switches itself off, "often" badge, easier shortcut (2026-12-18)
+Why: on the camera test "adapt layout" kept turning off and the button on top vanished (the undo note was reachable by the eyes), and the shortcut rarely appeared. What: the note is hand-only; buttons the eyes rest on carry an "often" badge; an empty place needs 2 s / 12%. Verified here: browser checks (eyes held on the note for 8 s leave the feature on; the badge shows), unit tests with made-up numbers. Needs my camera: whether it stays on during normal use, how often the badge and shortcut appear. Not met: nothing measured on a real face.
+
+### Adapt layout: bigger growth, numbered badges, shortcut for a favourite card (2026-12-18)
+Why: on the camera test the cards hardly grew, the "often" badges had no order, and the shortcut stayed hard to get. What: easier growth thresholds and more room taken from neighbours that do not grow; badges numbered #1, #2 from the most looked at; a card with most of the looking gets the shortcut at the empty place looked at most. Verified here: unit tests with made-up numbers, browser checks (gap to neighbours 8 px, badges in order, shortcut for a favourite card with no empty place looked at). Needs my camera: how big the growth feels, whether the numbers are understood, how often the shortcut appears. Not met: nothing measured on a real face.
+## Phase IV shared camera bridge
+
+- **verified here** — generated frames and socket tests in `tests/frame-bridge.test.ts`, `tests/frame-settings.test.ts` and `tools/common/test_frame_source.py` cover subscription, validation, privacy boundaries, opt-in, reset and reading JPEGs in Python.
+- **needs my camera** — verify hand tracking and Python consumers together on the demo laptop.
+
+## Phase IV person D
+
+- **verified here** — `tests/face-protocol.test.ts` checks strict face and expression messages, TCP to WebSocket delivery to one tab, separation from Bluetooth and absence of logged labels using synthetic inputs.
+- **needs my camera** — real identification, expressions and user interaction during spelling.
+
+- **verified here** — Python tests with generated pixels and vectors cover matching, enrollment consistency, deletion, vote smoothing, separate permissions and evaluation counts. The staged-file check refuses gallery files and face data folders.
+- **needs my camera** — Choose the distance cutoff on consented calibration data and collect independent identification and acted-expression counts.
+- **verified here** — `tests/face-controls.test.ts` covers consent, Bluetooth conflicts, correction, mid-message protection, recovery, no offers during holds, gesture timing and undo. Chromium with a virtual camera and a Lab 6 sample exercised one browser camera request, local enrollment, identification, expression display, hiding the display, deletion and stop. The temporary gallery was empty afterwards.
+- **verified here** — [S10–S12 inspection](heuristic/S10-S12.md) covers seven rules at normal and large sizes. A separate simulated input walkthrough reached the calm offer, larger controls, single letter guess and undo.
+- **needs my camera** — Repeat the inspection and record the features on the demo laptop. The Windows dependencies resolved for 64-bit Python 3.11. Runtime checks here used Linux.
+- **not met** — No participant session, calibration table from the team, live performance result or review of Person E’s changes is included.
+- **verified here** — A fresh-home regression test checks that the private folders first appear after three enrollment samples. A separate CLI test with generated vectors checked cancellation, confirmed deletion and an unknown result afterwards.
 ## Phase IV, Person E: ANOVA on the study exports (branch phase4/E-anova)
 - `ml/analysis/anova_report.py`: one-way repeated-measures ANOVA per measure and mixed ANOVA (technique x order), report + SVG figures. **verified here**: `ml/tests/test_anova_report.py` reproduces the published numbers of two worked examples (Bissonnette: SS 154.08 / 263.82 / 185.92, F(2,14) = 5.80; Wendorf: F(1,3) = 10.667, p = .047, partial eta squared = .780), matches scipy's F distribution and statsmodels `AnovaRM`, and checks that F = t squared for 2 levels.
 - Results on real participants: **not met** yet (the five sessions have not been run). `docs/RESULTS.md` will be generated from them.

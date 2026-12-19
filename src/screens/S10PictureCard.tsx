@@ -137,7 +137,7 @@ export default function S10PictureCard() {
               </ul>
             </Card>
             <Card title={`${place} cards`}>
-              <ul className={styles.grid}>
+              <ul className={styles.grid} data-adapt-list>
                 {pack.map((c) => (
                   <PackCell
                     key={c.word}

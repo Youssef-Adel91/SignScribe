@@ -1,6 +1,7 @@
 // Prepares public/models for the hand tracker. Run once on a machine with internet: `npm run models`
 //  - copies the MediaPipe WebAssembly runtime out of node_modules (no download needed)
 //  - downloads the HandLandmarker model (float16, about 7.5 MB) from Google's model storage
+//  - downloads the FaceLandmarker model (about 4 MB), used only by the gaze mode /?gaze=1 (optional)
 //  - downloads the PoseLandmarker lite model (about 6 MB), used only by the Python tool tools/dollarpy (optional: a failure here is not fatal)
 // Nothing here is committed: public/models is in .gitignore.
 import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
@@ -94,6 +95,25 @@ if (existsSync(target) && statSync(target).size > 1e6) {
       console.warn(
         `could not get the pose model (${e.message}); tools/dollarpy then needs --no-pose`,
       );
+    }
+  }
+}
+// Face model for the gaze mode (/?gaze=1, Phase IV, about 4 MB). Optional: without it the rest of the app works as before.
+{
+  const FACE_URL =
+    'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+  const faceTarget = join(out, 'face_landmarker.task');
+  if (existsSync(faceTarget) && statSync(faceTarget).size > 1e6) {
+    console.log(`kept    face_landmarker.task (${(statSync(faceTarget).size / 1e6).toFixed(1)} MB), already there`);
+  } else {
+    try {
+      console.log(`downloading ${FACE_URL}`);
+      const r = await fetch(FACE_URL);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      writeFileSync(faceTarget, Buffer.from(await r.arrayBuffer()));
+      console.log(`saved   face_landmarker.task (${(statSync(faceTarget).size / 1e6).toFixed(1)} MB)`);
+    } catch (e) {
+      console.warn(`could not get the face model (${e.message}); /?gaze=1 then shows "face model missing"`);
     }
   }
 }

@@ -156,6 +156,18 @@ describe('the pre-commit check, in a scratch repository', () => {
     expect(r.stderr).toContain('public/models/letters-arsl-knn.json');
     expect(r.stderr).toMatch(/Commit refused/);
   });
+  it('refuses forced additions of face data even outside the gallery', () => {
+    const dir = scratch();
+    for (const file of [
+      'faces/tag/foo.jpg',
+      'other/person.embeddings.npz',
+      'tools/face/out/results.csv',
+      'tools/face/input.JPG',
+    ]) {
+      put(dir, file);
+      expect(run(dir).stderr).toContain(file);
+    }
+  });
   it('fails when a file under ml/data/ is staged', () => {
     const dir = scratch();
     put(dir, 'ml/data/arsl21l.jsonl');

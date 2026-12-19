@@ -13,7 +13,7 @@ const SETUP = new Set([1, 2, 3, 4, 5, 14]);
  * Shows who and where Bluetooth found, on every screen, and (on the setup screens) a point-and-hold way to say
  * "this is wrong". Renders nothing when nothing is detected, so without Bluetooth the screens are unchanged.
  */
-export function DetectedChip() {
+function BluetoothChip() {
   const { detected, detectedIgnored } = useCtx();
   const screen = useScreenNumber();
   const ignoreRef = useDwellTarget(
@@ -45,4 +45,60 @@ export function DetectedChip() {
   }
   if (detectedIgnored) return <Chip kind="gray">Bluetooth ignored</Chip>;
   return null;
+}
+
+function FaceChip() {
+  const { face, detected, words, word } = useCtx();
+  const screen = useScreenNumber();
+  const { candidate, confirmed, rejected, options } = face;
+  const visible = options.identify && options.action === 'watch' && !face.prompt;
+  const conflict = !!(candidate && detected?.userId && candidate !== detected.userId);
+  const canConfirm =
+    visible &&
+    SETUP.has(screen) &&
+    !word &&
+    !words.length &&
+    !conflict &&
+    candidate &&
+    candidate !== confirmed;
+  const accept = useDwellTarget(canConfirm ? { type: 'FACE_CONFIRM', userId: candidate } : null);
+  const reject = useDwellTarget(
+    visible && (candidate || confirmed) ? { type: 'FACE_REJECT' } : null,
+  );
+  const ignore = useDwellTarget(visible ? { type: 'FACE_IGNORE' } : null);
+  if (!visible) return null;
+  const current = candidate && confirmed === candidate;
+  const label =
+    candidate ?? (rejected ? 'dismissed' : face.status === 'offline' ? 'offline' : 'unknown');
+  return (
+    <>
+      <Chip kind={conflict ? 'amber' : current ? 'green' : 'gray'}>
+        Face: {label}
+        {current ? ' ✓' : ''}
+        {conflict ? ' · Different device. Ignore Bluetooth?' : ''}
+      </Chip>
+      {canConfirm && (
+        <li className={styles.ignore} ref={accept}>
+          That’s me
+        </li>
+      )}
+      {(candidate || confirmed) && (
+        <li className={styles.ignore} ref={reject}>
+          Not me
+        </li>
+      )}
+      <li className={styles.ignore} ref={ignore}>
+        Ignore face
+      </li>
+    </>
+  );
+}
+
+export function DetectedChip() {
+  return (
+    <>
+      <BluetoothChip />
+      <FaceChip />
+    </>
+  );
 }

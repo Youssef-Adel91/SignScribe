@@ -87,16 +87,24 @@ export class DwellEngine {
   readonly adaptive: AdaptiveDwell;
   private cur: string | null = null;
   private acc = 0;
+  private duration = 0;
+  private override = false;
   private lastT: number | null = null;
   private lostSince: number | null = null;
   private lockLostSince: number | null = null;
   private locked: string | null = null;
+  private releaseRequired = false;
+
+  /** Keep a pointing finger out of the letter recognizer until the person lowers it. */
+  get waitingForRelease() {
+    return this.releaseRequired;
+  }
 
   constructor(adaptive = new AdaptiveDwell()) {
     this.adaptive = adaptive;
   }
 
-  update(p: Pt | null, targets: Target[], t: number): DwellState {
+  update(p: Pt | null, targets: Target[], t: number, overrideMs?: number): DwellState {
     const dt = this.lastT === null ? 0 : Math.max(0, t - this.lastT);
     this.lastT = t;
 
@@ -116,6 +124,15 @@ export class DwellEngine {
       }
     }
 
+    // A menu can replace one tile with a different action under the same fingertip.
+    // Require a deliberate release before accepting anything on that new panel.
+    if (this.releaseRequired) {
+      if (p) this.lockLostSince = null;
+      else this.lockLostSince ??= t;
+      if (this.lockLostSince === null || t - this.lockLostSince <= GRACE_MS)
+        return { targetId: null, progress: 0, fired: null };
+      this.releaseRequired = false;
+    }
     // a locked target is released once the pointer has really left it
     if (this.locked && (!hit || hit.id !== this.locked)) {
       if (this.lockLostSince === null) this.lockLostSince = t;
@@ -132,17 +149,32 @@ export class DwellEngine {
     }
 
     if (hit) {
-      if (hit.id !== this.cur) {
+      const justEntered = hit.id !== this.cur;
+      if (justEntered) {
         this.endHold();
         this.cur = hit.id;
+        this.duration = overrideMs ?? this.adaptive.ms;
+        this.override = overrideMs !== undefined;
         this.acc = 0;
       }
       this.lostSince = null;
-      this.acc += dt;
-      const progress = Math.min(1, this.acc / this.adaptive.ms);
+      // A frozen camera must not turn the first view of a confirmation into consent.
+      this.acc += justEntered && hit.event.type === 'FACE_OPTION' ? 0 : dt;
+      const progress = Math.min(1, this.acc / this.duration);
       if (progress >= 1) {
-        this.adaptive.success();
+        if (!this.override) this.adaptive.success();
         this.locked = hit.id;
+        this.releaseRequired = [
+          'LETTER_ADD',
+          'FACE_OPTION',
+          'CAMERA_PANEL',
+          'START_SHARING',
+          'STOP_SHARING',
+          'CALM',
+          'FACE_CONFIRM',
+          'FACE_REJECT',
+          'FACE_IGNORE',
+        ].includes(hit.event.type);
         this.cur = null;
         this.acc = 0;
         return { targetId: hit.id, progress: 1, fired: hit };
@@ -162,7 +194,7 @@ export class DwellEngine {
       }
       return {
         targetId: this.cur,
-        progress: Math.min(1, this.acc / this.adaptive.ms),
+        progress: Math.min(1, this.acc / this.duration),
         fired: null,
       };
     }
@@ -170,7 +202,7 @@ export class DwellEngine {
   }
 
   private endHold(): void {
-    if (this.cur && this.acc / this.adaptive.ms >= 0.5) this.adaptive.nearMiss();
+    if (this.cur && !this.override && this.acc / this.duration >= 0.5) this.adaptive.nearMiss();
   }
 
   reset(): void {
@@ -179,5 +211,6 @@ export class DwellEngine {
     this.lostSince = null;
     this.lockLostSince = null;
     this.lastT = null;
+    this.releaseRequired = false;
   }
 }

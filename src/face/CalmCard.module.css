@@ -1,0 +1,21 @@
+.explain {
+  font-size: var(--fs-18);
+  color: var(--muted);
+  line-height: 1.4;
+}
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-12);
+  margin-top: var(--s-14);
+}
+.actions li {
+  min-height: var(--s-72);
+}
+.actions li:nth-child(3) {
+  grid-column: 1 / -1;
+}
+.actions li:nth-last-child(3),
+.actions li:nth-child(2):not(:last-child) {
+  min-height: calc(100 * var(--u));
+}
