@@ -44,6 +44,31 @@ class ServerLink:
                     raise
         raise OSError("unreachable")
 
+    # ---- content by context (src/content/model.ts, docs/CONTENT.md): each call returns the user's whole content
+    _seq = 0
+
+    def _id(self) -> str:
+        ServerLink._seq += 1
+        return f"py{ServerLink._seq}"
+
+    def content_list(self, user_id: str) -> dict:
+        return self.send({"id": self._id(), "type": "content_list", "userId": user_id})
+
+    def content_put(self, user_id: str, place: str, word: str, icon: str = "doc", item_id: str | None = None) -> dict:
+        """add a word (or change it, when item_id names one of the user's words)"""
+        import time
+
+        iid = item_id or "u" + format(int(time.time() * 1000), "x")[-12:]
+        return self.send({"id": self._id(), "type": "content_put", "userId": user_id, "place": place,
+                          "item": {"id": iid, "word": word, "icon": icon}})
+
+    def content_hide(self, user_id: str, place: str, word: str, hidden: bool = True) -> dict:
+        return self.send({"id": self._id(), "type": "content_put", "userId": user_id, "place": place,
+                          "hide": {"word": word, "hidden": hidden}})
+
+    def content_delete(self, user_id: str, place: str, item_id: str) -> dict:
+        return self.send({"id": self._id(), "type": "content_delete", "userId": user_id, "place": place, "itemId": item_id})
+
 
 class BackgroundLink:
     """Lab 4 (threads): sends on its own thread so a slow or missing server never stalls the caller's loop.

@@ -34,6 +34,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?perf=1`              | record 30 s of fps / model time / stalls on the real camera (`docs/PERF.md`) |
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
+| `/?content=1`           | words by place and user (keyboard + mouse editor; with `&server=...` stored on the server). See `docs/CONTENT.md` |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |
 
 ## Checks
@@ -64,6 +65,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     python tools/gaze/accuracy_table.py gaze-trials-P1.csv ... # accuracy table, one row per participant code
     python tools/dollarpy/segment_video.py --video J.mp4 --plot cut.png   # which frames of a video are the moving sign
     npm run e2e:context  # needs a build; fake Bluetooth scanner -> server -> app in a browser (PYTHON=… if python3 is not the one to use)
+    npm run e2e:content  # needs a build; "My words" driven by synthetic hands + the ?content=1 editor (docs/CONTENT.md)
 
 ## Layout of the code
 

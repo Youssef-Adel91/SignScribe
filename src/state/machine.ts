@@ -1,3 +1,4 @@
+import type { ContentAction } from '../content/actions';
 import { and, assign, raise, setup } from 'xstate';
 import { alphabetOfSetting, dropLastGlyph, glyphOf } from '../config/alphabet';
 import { closestMatch, isKnownWord } from '../nlp/dictionary';
@@ -34,7 +35,8 @@ export const themeOf = (g: Gender): Theme =>
 /** auto = adaptive hold time; the others are fixed (slow 1.2 s, normal 0.8 s, fast 0.6 s) */
 export type DwellSetting = 'auto' | 'slow' | 'normal' | 'fast';
 export type Method = 'spell' | 'card';
-export type Overlay = 'none' | 'handLost' | 'help';
+/** 'words' = the "My words" panel (content by context, src/content/WordsScreen.tsx) */
+export type Overlay = 'none' | 'handLost' | 'help' | 'words';
 
 /** Alphabets that currently have a label set + model. Others are shown as "Coming soon". */
 export const AVAILABLE_ALPHABETS: readonly Alphabet[] = ['english', 'arabic'];
@@ -210,7 +212,12 @@ export type Ev =
   /** the sentence server answered; accepted only if it is still the sentence being waited for and passes the safety rule */
   | { type: 'SENTENCE_SERVER'; sentence: string; words: string[]; attempt: number }
   /** study mode only: start the next trial from the context screen, keeping the settings */
-  | { type: 'STUDY_RESTART' };
+  | { type: 'STUDY_RESTART' }
+  /** open / close the "My words" panel */
+  | { type: 'WORDS_OPEN' }
+  | { type: 'WORDS_CLOSE' }
+  /** a change to the user's words; the machine ignores it, src/content/ContentBridge.tsx carries it out */
+  | { type: 'CONTENT'; action: ContentAction };
 
 export const DEFAULT_SETTINGS: Settings = {
   hand: 'right',
@@ -276,6 +283,7 @@ export const signScribeMachine = setup({
   guards: {
     idle: isIdle,
     helpOpen: ({ context }) => context.overlay === 'help',
+    wordsOpen: ({ context }) => context.overlay === 'words',
     handLostOpen: ({ context }) => context.overlay === 'handLost',
     helpOverHandLost: ({ context }) =>
       context.overlay === 'help' && context.overlayBefore === 'handLost',
@@ -590,6 +598,8 @@ export const signScribeMachine = setup({
     confirmSentence: assign({ sentenceConfirmed: true }),
     unconfirmSentence: assign({ sentenceConfirmed: false }),
     handLost: assign({ overlay: 'handLost' as const }),
+    openWords: assign({ overlay: 'words' as const }),
+    closeWords: assign({ overlay: 'none' as const }),
     handBack: assign({ overlay: 'none' as const }),
     handLostBehindHelp: assign({ overlayBefore: 'handLost' as const }),
     handBackBehindHelp: assign({ overlayBefore: 'none' as const }),
@@ -646,7 +656,13 @@ export const signScribeMachine = setup({
     CONTEXT_DETECTED: { actions: 'noteDetected' },
     CONTEXT_CLEARED: { actions: 'clearDetected' },
     CONTEXT_IGNORE: { actions: 'ignoreDetected' },
-    NO: { guard: 'helpOpen', actions: 'toggleHelp' },
+    NO: [
+      { guard: 'helpOpen', actions: 'toggleHelp' },
+      { guard: 'wordsOpen', actions: 'closeWords' },
+    ],
+    YES: { guard: 'wordsOpen', actions: 'closeWords' },
+    WORDS_OPEN: { guard: 'idle', actions: 'openWords' },
+    WORDS_CLOSE: { guard: 'wordsOpen', actions: 'closeWords' },
     HAND_BACK: [
       { guard: 'handLostOpen', actions: 'handBack' },
       { guard: 'helpOverHandLost', actions: 'handBackBehindHelp' },

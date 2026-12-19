@@ -16,6 +16,7 @@ import type { Ev } from '../state/machine';
 import { CommandRing, Demo } from '../vision/bits';
 import { useDwellTarget } from '../vision/targets';
 import { useStrings } from '../output/strings';
+import { SaveWordsButton } from '../content/WordsScreen';
 
 /** One of the two answer buttons: chosen by point-and-hold, like thumbs up / thumbs down. */
 function Action({
@@ -91,6 +92,9 @@ export default function S11ReviewSentence() {
                   <span {...textDir(rtl)}>{w}</span>
                 </li>
               ))}
+            </ul>
+            <ul className={styles.more} aria-label="Keep these words for this place">
+              <SaveWordsButton words={words} className={styles.moreItem} />
             </ul>
           </section>
           <Icon name="arrow" size="var(--s-40)" strokeWidth={3} className={styles.arrow} />

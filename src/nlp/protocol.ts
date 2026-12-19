@@ -428,7 +428,7 @@ export function parseRequest(text: string): Parsed {
       ok: false,
       id,
       message:
-        "'type' must be 'suggest', 'presence', 'emotion', 'faceStatus', 'letter', 'action', 'gaze', 'subscribe' or 'ping'",
+        "'type' must be 'suggest', 'presence', 'emotion', 'faceStatus', 'letter', 'action', 'gaze', 'subscribe', 'ping', 'content_list', 'content_put' or 'content_delete'",
     };
   const words = o.words;
   if (!Array.isArray(words) || words.length < 1 || words.length > LIMITS.maxWords)

@@ -11,6 +11,7 @@ import { FRAME } from '../src/nlp/frames.ts';
 import { FrameBridge } from './frames.ts';
 import { LetterRelay } from './letters.ts';
 import { PresenceStore } from './presence.ts';
+import { ContentStore } from './store/contentStore.ts';
 import { SentenceService } from './sentences.ts';
 import { selfTest, type SelfTest } from './selftest.ts';
 
@@ -54,6 +55,10 @@ export async function start(
 
   const presence = new PresenceStore(config.presenceTtlMs, config.presenceRateLimit, log);
   const letters = new LetterRelay(config.letterRateLimit, config.letterHoldMs, log);
+  const content = config.contentDir
+    ? new ContentStore(config.contentDir, undefined, log)
+    : undefined;
+  if (content) log(`users' words: ${config.contentDir} (git-ignored)`);
   const actions = new ActionRelay(config.actionRateLimit, log);
   const gaze = new GazeRelay(config.gazeRateLimit, log);
 
@@ -164,9 +169,13 @@ export async function start(
     if (late) socket.send(JSON.stringify(late));
     const limiter = both(new RateLimiter(config.rateLimit), globalLimiter);
     socket.on('message', (data) => {
-      void handleMessage(data.toString(), service, limiter, Date.now(), { presence, letters, actions, gaze }).then(
-        (out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)),
-      );
+      void handleMessage(data.toString(), service, limiter, Date.now(), {
+        presence,
+        letters,
+        content,
+        actions,
+        gaze,
+      }).then((out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)));
     });
     socket.on('error', () => {});
   });
@@ -205,6 +214,7 @@ export async function start(
           void handleMessage(line, service, limiter, Date.now(), {
             presence,
             letters,
+            content,
             actions,
             gaze,
             subscribe: loopback ? (face) => bridge.subscribe(socket, face) : undefined,

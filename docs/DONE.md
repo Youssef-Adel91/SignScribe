@@ -470,3 +470,9 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
 ## Phase IV, Person E: ANOVA on the study exports (branch phase4/E-anova)
 - `ml/analysis/anova_report.py`: one-way repeated-measures ANOVA per measure and mixed ANOVA (technique x order), report + SVG figures. **verified here**: `ml/tests/test_anova_report.py` reproduces the published numbers of two worked examples (Bissonnette: SS 154.08 / 263.82 / 185.92, F(2,14) = 5.80; Wendorf: F(1,3) = 10.667, p = .047, partial eta squared = .780), matches scipy's F distribution and statsmodels `AnovaRM`, and checks that F = t squared for 2 levels.
 - Results on real participants: **not met** yet (the five sessions have not been run). `docs/RESULTS.md` will be generated from them.
+
+## Phase IV, Person E: content by context, CRUD (branch phase4/E-content)
+- Built-in words per place plus each user's own words: create, read, update, delete, hide a built-in, reorder, undo; rules shared by app and server (`src/content/model.ts`). **verified here**: `tests/content.test.ts`.
+- Server store: one JSON file per user under the git-ignored `server/data/content/`, atomic write; messages `content_list`, `content_put`, `content_delete`. **verified here**: `tests/content.test.ts` (restart, isolation, handler), `tools/common/test_content_link.py` (Python client against the real server).
+- Offline fallback: localStorage copy + queue of changes sent once when the server is back, no duplicate. **verified here** (`tests/content.test.ts`).
+- Gesture panel "My words" (from screen 04) and "Save my words" on screen 11; facilitator editor `/?content=1`. Logic **verified here**; with a real hand: **needs my camera** (E-4 recording).

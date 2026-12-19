@@ -23,6 +23,8 @@ export interface Config {
   gazeRateLimit: number;
   /** a letter that reached no app is kept this long for the next app that connects (0 = never) */
   letterHoldMs: number;
+  /** folder for users' own words (content by context), one JSON file per user; git-ignored. Empty = content off */
+  contentDir: string;
   /** a presence that is not refreshed for this long is forgotten (the scanner sends a heartbeat) */
   presenceTtlMs: number;
   /** 'anthropic' (needs a key), 'offline' (rules only) or 'fake' (deterministic, for tests) */
@@ -63,6 +65,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     actionRateLimit: num(env.ACTION_RATE_LIMIT, 10),
     gazeRateLimit: num(env.GAZE_RATE_LIMIT, 300),
     letterHoldMs: num(env.LETTER_HOLD_MS, 5000),
+    contentDir: env.CONTENT_DIR === undefined ? 'server/data/content' : env.CONTENT_DIR.trim(),
     provider,
   };
 }
