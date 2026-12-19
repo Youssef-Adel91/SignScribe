@@ -61,6 +61,10 @@ tools/bluetooth/devices.*.json
 !tools/bluetooth/devices.example.json
 # DOLLARPY: recorded movement templates are a person's data too (tools/dollarpy/README.md)
 tools/dollarpy/templates*.json
+# GAZE: points, heatmaps and calibration are personal data (docs/GAZE.md)
+/gaze/
+tools/gaze/out/
+tools/gaze/*.csv
 
 # Private enrollment and evaluation data
 faces/

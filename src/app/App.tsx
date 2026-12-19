@@ -6,6 +6,7 @@ import { DevPanel } from '../dev/DevPanel';
 import { VisionDebug } from '../dev/VisionDebug';
 import { ContextBridge } from '../nlp/ContextBridge';
 import { RemoteLetterCard } from '../nlp/RemoteLetterCard';
+import { ActionNotice } from '../nlp/ActionNotice';
 import { SentenceBridge } from '../nlp/SentenceBridge';
 import { WsSentenceClient, resolveSentenceUrl } from '../nlp/sentenceClient';
 import { PerfPanel } from '../perf/PerfPanel';
@@ -24,6 +25,21 @@ import { LetterDebug } from '../dev/LetterDebug';
 import { WozPanel } from '../dev/WozPanel';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
+import { GazeProvider } from '../gaze/GazeProvider';
+import {
+  AdaptNote,
+  AskZoom,
+  AwayNote,
+  CalibrationDots,
+  GazeAdapt,
+  GazeCursor,
+  GazePanel,
+  GazeShortcut,
+  OftenMarks,
+  GazeSpot,
+  HeatLayer,
+} from '../gaze/GazeUI';
+import { GAZE } from '../gaze/store';
 
 const params = new URLSearchParams(window.location.search);
 /** Developer simulator. Without ?dev=1 there is no mouse or keyboard navigation at all. */
@@ -78,9 +94,22 @@ function Body() {
         {sentenceClient && <SentenceBridge client={sentenceClient} />}
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <RemoteLetterCard />}
+        {SENTENCE_URL && !COLLECT && <ActionNotice />}
         {CARD_SHEET && <CardSheet />}
         <ScreenHost />
         <VisionProvider />
+        {GAZE && <GazeProvider />}
+        {GAZE && <HeatLayer />}
+        {GAZE && <AwayNote />}
+        {GAZE && <GazeSpot />}
+        {GAZE && <AskZoom />}
+        {GAZE && <GazeCursor />}
+        {GAZE && <GazeAdapt />}
+        {GAZE && <GazeShortcut />}
+        {GAZE && <OftenMarks />}
+        {GAZE && <AdaptNote />}
+        {GAZE && <CalibrationDots />}
+        {GAZE && <GazePanel />}
         {!STUDY && !COLLECT && <FrameBridge />}
         <PointerOverlay />
         <StatusBanner />

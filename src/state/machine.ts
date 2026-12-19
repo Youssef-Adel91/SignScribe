@@ -68,7 +68,26 @@ export interface Settings {
   feedback: boolean;
   /** the profile choice that sets the page colours (themeOf) */
   gender: Gender;
+  /** Phase IV, only used with ?gaze=1: show a stronger outline on the button the eyes rest on (feedback only, never chooses) */
+  gazeHints: boolean;
+  /** Phase IV, only used with ?gaze=1: offer a calm "still there?" note when the eyes stay off the screen while spelling */
+  gazeAway: boolean;
+  /** Phase IV, ?gaze=1: seconds the eyes must stay off the screen before the "still there?" note */
+  gazeAwaySec: GazeAwaySec;
+  /** Phase IV, ?gaze=1: now and then light up the part of the screen the eyes rest on most (live heatmap highlight) */
+  gazeHighlight: boolean;
+  /** Phase IV, ?gaze=1: remember which buttons the eyes rest on (per screen, in this browser) and make those easier to
+   * choose the next time the app is opened. Switching it off forgets what was remembered. */
+  gazeAdapt: boolean;
+  /** Phase IV, ?gaze=1: show a small dot where the eyes are estimated to be (after a calibration) */
+  gazeCursor: boolean;
+  /** Phase IV, ?gaze=1: choose with the eyes, by resting on a button until the ring fills (longer than the hand's hold;
+   * the hand wins whenever it points) */
+  gazePointer: boolean;
 }
+
+export const GAZE_AWAY_SECS = [4, 6, 10] as const;
+export type GazeAwaySec = (typeof GAZE_AWAY_SECS)[number];
 
 /** Who and where the Bluetooth scanner says is near (pushed by the sentence server). Null parts = not known. */
 export interface Detected {
@@ -141,6 +160,16 @@ export type Ev =
   | { type: 'CHOOSE_DWELL'; dwell: DwellSetting }
   | { type: 'CHOOSE_VOICE'; voice: boolean }
   | { type: 'CHOOSE_OUTPUT'; voice: boolean; feedback: boolean }
+  | {
+      type: 'CHOOSE_GAZE';
+      gazeHints?: boolean;
+      gazeAway?: boolean;
+      gazeAwaySec?: GazeAwaySec;
+      gazeHighlight?: boolean;
+      gazeAdapt?: boolean;
+      gazeCursor?: boolean;
+      gazePointer?: boolean;
+    }
   | { type: 'CHOOSE_CONTEXT'; place: Place }
   | { type: 'CHOOSE_METHOD'; method: Method }
   | { type: 'LETTER_CANDIDATE'; candidate: Candidate }
@@ -160,6 +189,8 @@ export type Ev =
   | { type: 'HAND_LOST' }
   | { type: 'HAND_BACK' }
   | { type: 'HELP_TOGGLE' }
+  /** Phase IV adaptive layout: the note "made bigger from earlier visits" is also the undo, on every screen */
+  | { type: 'GAZE_ADAPT_OFF' }
   | { type: 'FINISH' }
   | { type: 'NEW_SENTENCE' }
   | { type: 'EDIT' }
@@ -190,6 +221,13 @@ export const DEFAULT_SETTINGS: Settings = {
   voice: true,
   feedback: true,
   gender: 'unset',
+  gazeHints: false,
+  gazeAway: false,
+  gazeAwaySec: 6,
+  gazeHighlight: false,
+  gazeAdapt: false,
+  gazeCursor: true,
+  gazePointer: false,
 };
 
 /* ---------- pure helpers ---------- */
@@ -355,6 +393,14 @@ export const signScribeMachine = setup({
     setVoice: assign(({ event }) => (event.type === 'CHOOSE_VOICE' ? { voice: event.voice } : {})),
     setOutput: assign(({ event }) =>
       event.type === 'CHOOSE_OUTPUT' ? { voice: event.voice, feedback: event.feedback } : {},
+    ),
+    adaptOff: assign({ gazeAdapt: false }),
+    setGaze: assign(({ event }) => {
+      if (event.type !== 'CHOOSE_GAZE') return {};
+      // only the parts the event names change (a tile toggles one helper)
+      const keys = ['gazeHints', 'gazeAway', 'gazeAwaySec', 'gazeHighlight', 'gazeAdapt', 'gazeCursor', 'gazePointer'] as const;
+      return Object.fromEntries(keys.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]));
+    }
     ),
     setPlace: assign(({ event }) =>
       event.type === 'CHOOSE_CONTEXT' ? { place: event.place, placeChosen: true } : {},
@@ -592,6 +638,9 @@ export const signScribeMachine = setup({
     FACE_REJECT: { guard: 'idle', actions: 'rejectFace' },
     SHARE_STATUS: { actions: 'reportSharing' },
     HELP_TOGGLE: { actions: 'toggleHelp' },
+    GAZE_ADAPT_OFF: { actions: 'adaptOff' },
+    // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
+    CHOOSE_GAZE: { actions: 'setGaze' },
     STUDY_RESTART: { target: '.context', actions: ['resetSession', 'resetChoices'] },
     // Bluetooth context: remembered on every screen; applied only before the message starts (the states that spread `detect`)
     CONTEXT_DETECTED: { actions: 'noteDetected' },
@@ -635,6 +684,7 @@ export const signScribeMachine = setup({
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },
         CHOOSE_VOICE: { guard: 'idle', actions: 'setVoice' },
         CHOOSE_OUTPUT: { guard: 'idle', actions: 'setOutput' },
+        CHOOSE_GAZE: { guard: 'idle', actions: 'setGaze' },
         YES: [
           {
             guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,

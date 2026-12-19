@@ -1,4 +1,6 @@
 import { parseRequest, type FaceRequest, type ServerMessage } from '../src/nlp/protocol.ts';
+import type { ActionRelay } from './actions.ts';
+import type { GazeRelay } from './gaze.ts';
 import type { LetterRelay } from './letters.ts';
 import type { PresenceStore } from './presence.ts';
 import type { SentenceService } from './sentences.ts';
@@ -47,6 +49,8 @@ export async function handleMessage(
   extras: {
     presence?: PresenceStore;
     letters?: LetterRelay;
+    actions?: ActionRelay;
+    gaze?: GazeRelay;
     subscribe?: (face: boolean) => void;
     face?: (msg: FaceRequest) => boolean;
   } = {},
@@ -84,6 +88,24 @@ export async function handleMessage(
         message: 'too many letters, slow down',
       };
     return { id: msg.id, ok: true, type: 'letter' };
+  }
+  if (msg.type === 'gaze') {
+    if (!extras.gaze) return { id: msg.id, ok: false, error: 'bad_request', message: 'gaze is not enabled' };
+    if (!extras.gaze.accept(msg, now))
+      return { id: msg.id, ok: false, error: 'rate_limited', message: 'too many gaze estimates, slow down' };
+    return { id: msg.id, ok: true, type: 'gaze' };
+  }
+  if (msg.type === 'action') {
+    if (!extras.actions)
+      return { id: msg.id, ok: false, error: 'bad_request', message: 'actions are not enabled' };
+    if (!extras.actions.accept(msg, now))
+      return {
+        id: msg.id,
+        ok: false,
+        error: 'rate_limited',
+        message: 'too many actions, slow down',
+      };
+    return { id: msg.id, ok: true, type: 'action' };
   }
   if (
     msg.type === 'emotion' ||

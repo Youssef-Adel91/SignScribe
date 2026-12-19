@@ -3,6 +3,7 @@ import { palmSize } from '../vision/landmarks';
 import { inCommandZone, sideOf } from '../vision/zones';
 import type { HandFrame, HandObs } from '../vision/types';
 import type { MotionRecognizer, StaticRecognizer } from './types';
+import { MotionSegmenter, type MotionConfig, type MotionReject } from './motionSegment';
 import type { ControlName } from '../config/alphabet';
 import { isRejected, resolveTuning, type LetterTuning } from './tuning';
 
@@ -34,7 +35,26 @@ export const LETTER = {
   motionMinLength: 0.8,
   /** $P score needed to write the letter (the movement itself is the "hold") */
   motionMinScore: 0.6,
+  /** Phase IV: the hand must be still this long right before a movement (else it is travelling, not signing)... */
+  motionHoldBeforeMs: 150,
+  /** ...and get fast within this time after that hold */
+  motionRiseMs: 400,
+  /** speed = median of this many frame speeds */
+  motionSmooth: 3,
 } as const;
+
+/** the motion part of LETTER, as the segmenter wants it (motionSegment.ts, same numbers as tools/dollarpy MOTION) */
+export const MOTION_CONFIG: MotionConfig = {
+  startSpeed: LETTER.motionStartSpeed,
+  stopSpeed: LETTER.motionStopSpeed,
+  endMs: LETTER.motionEndMs,
+  minMs: LETTER.motionMinMs,
+  maxMs: LETTER.motionMaxMs,
+  minLength: LETTER.motionMinLength,
+  holdBeforeMs: LETTER.motionHoldBeforeMs,
+  riseMs: LETTER.motionRiseMs,
+  smooth: LETTER.motionSmooth,
+};
 
 export interface CommandState {
   /**
@@ -152,10 +172,9 @@ export class LetterController {
   private releaseSince: number | null = null;
   private lastScreen = -1;
   // motion
-  private trail: { t: number; x: number; y: number; s: number }[] = [];
-  private moving = false;
-  private slowSince: number | null = null;
-  private motionStart = 0;
+  private readonly seg = new MotionSegmenter(MOTION_CONFIG);
+  /** why the last movement was not judged (debug panel) */
+  lastMotionReject: MotionReject | null = null;
   private motionCooldownUntil = 0;
   private lastSentT = -Infinity;
   private lastSentLetter: string | null = null;
@@ -202,9 +221,7 @@ export class LetterController {
     this.shown = false;
     this.confirmedLetter = null;
     this.releaseSince = null;
-    this.trail = [];
-    this.moving = false;
-    this.slowSince = null;
+    this.seg.reset();
     this.prevLm = null;
     this.speed = 0;
     this.handMoving = false;
@@ -290,9 +307,7 @@ export class LetterController {
     const hand = this.signingHandOf(frame, inp.signingHand);
     if (!hand || hand.score < 0.5) {
       this.dropCandidate(events);
-      this.trail = [];
-      this.moving = false;
-      this.slowSince = null;
+      this.seg.reset();
       this.prevLm = null;
       this.speed = 0;
       this.stillCount = 0;
@@ -523,45 +538,11 @@ export class LetterController {
     const m = this.motion!;
     const p = hand.landmarks[m.landmark];
     const ps = palmSize(hand, frame.width, frame.height) || 1;
-    const x = p.x * frame.width;
-    const y = p.y * frame.height;
-    const prev = this.trail[this.trail.length - 1];
-    let speed = 0;
-    if (prev && t > prev.t) speed = Math.hypot(x - prev.x, y - prev.y) / ps / ((t - prev.t) / 1000);
-    this.trail.push({ t, x, y, s: speed });
-    while (this.trail.length > 0 && t - this.trail[0].t > LETTER.motionMaxMs + 500)
-      this.trail.shift();
-
-    if (!this.moving) {
-      if (speed >= LETTER.motionStartSpeed) {
-        this.moving = true;
-        this.slowSince = null;
-        this.motionStart = prev ? prev.t : t;
-      }
-      return { tracing: false, event: null, score: 0 };
-    }
-    if (speed < LETTER.motionStopSpeed) {
-      if (this.slowSince === null) this.slowSince = t;
-    } else {
-      this.slowSince = null;
-    }
-    const ended = this.slowSince !== null && t - this.slowSince >= LETTER.motionEndMs;
-    const tooLong = t - this.motionStart > LETTER.motionMaxMs;
-    if (!ended && !tooLong) return { tracing: true, event: null, score: 0 };
-
-    // the movement is over: judge the path from its start to the moment it slowed down
-    const endT = this.slowSince ?? t;
-    const path = this.trail
-      .filter((q) => q.t >= this.motionStart && q.t <= endT)
-      .map((q) => ({ x: q.x, y: q.y }));
-    this.moving = false;
-    this.slowSince = null;
-    const dur = endT - this.motionStart;
-    let length = 0;
-    for (let i = 1; i < path.length; i++)
-      length += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-    if (dur < LETTER.motionMinMs || length / ps < LETTER.motionMinLength)
-      return { tracing: false, event: null, score: 0 };
+    const r = this.seg.feed(t, p.x * frame.width, p.y * frame.height, ps);
+    if (r.rejected) this.lastMotionReject = r.rejected;
+    if (!r.segment) return { tracing: r.state === 'moving', event: null, score: 0 };
+    this.lastMotionReject = null;
+    const path = r.segment.path;
     const g = m.recognize(path);
     if (!g || g.score < this.tuning.motionMinScore)
       return { tracing: false, event: null, score: g?.score ?? 0 };

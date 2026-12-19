@@ -5,6 +5,8 @@ import { LIMITS, type ContextPush } from '../src/nlp/protocol.ts';
 import { loadConfig, type Config } from './config.ts';
 import { RateLimiter, both, handleMessage } from './handler.ts';
 import { AnthropicProvider, FakeProvider, type SentenceProvider } from './llm.ts';
+import { ActionRelay } from './actions.ts';
+import { GazeRelay } from './gaze.ts';
 import { FRAME } from '../src/nlp/frames.ts';
 import { FrameBridge } from './frames.ts';
 import { LetterRelay } from './letters.ts';
@@ -52,6 +54,8 @@ export async function start(
 
   const presence = new PresenceStore(config.presenceTtlMs, config.presenceRateLimit, log);
   const letters = new LetterRelay(config.letterRateLimit, config.letterHoldMs, log);
+  const actions = new ActionRelay(config.actionRateLimit, log);
+  const gaze = new GazeRelay(config.gazeRateLimit, log);
 
   // ---- WebSocket (+ /health)
   const http = createServer((req, res) => {
@@ -130,6 +134,24 @@ export async function start(
       }
     return sent;
   });
+  actions.subscribe((a) => {
+    let sent = 0;
+    for (const c of wss.clients)
+      if (c.readyState === c.OPEN) {
+        c.send(JSON.stringify(a));
+        sent++;
+      }
+    return sent;
+  });
+  gaze.subscribe((g) => {
+    let sent = 0;
+    for (const c of wss.clients)
+      if (c.readyState === c.OPEN) {
+        c.send(JSON.stringify(g));
+        sent++;
+      }
+    return sent;
+  });
   const expiry = setInterval(() => presence.tick(), 1000);
   expiry.unref();
   wss.on('connection', (socket) => {
@@ -142,7 +164,7 @@ export async function start(
     if (late) socket.send(JSON.stringify(late));
     const limiter = both(new RateLimiter(config.rateLimit), globalLimiter);
     socket.on('message', (data) => {
-      void handleMessage(data.toString(), service, limiter, Date.now(), { presence, letters }).then(
+      void handleMessage(data.toString(), service, limiter, Date.now(), { presence, letters, actions, gaze }).then(
         (out) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(out)),
       );
     });
@@ -183,6 +205,8 @@ export async function start(
           void handleMessage(line, service, limiter, Date.now(), {
             presence,
             letters,
+            actions,
+            gaze,
             subscribe: loopback ? (face) => bridge.subscribe(socket, face) : undefined,
             face: loopback ? (msg) => bridge.reply(msg) : undefined,
           }).then((out) => !socket.destroyed && socket.write(JSON.stringify(out) + '\n'));
