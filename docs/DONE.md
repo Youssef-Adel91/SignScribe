@@ -484,3 +484,26 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
 - Server store: one JSON file per user under the git-ignored `server/data/content/`, atomic write; messages `content_list`, `content_put`, `content_delete`. **verified here**: `tests/content.test.ts` (restart, isolation, handler), `tools/common/test_content_link.py` (Python client against the real server).
 - Offline fallback: localStorage copy + queue of changes sent once when the server is back, no duplicate. **verified here** (`tests/content.test.ts`).
 - Gesture panel "My words" (from screen 04) and "Save my words" on screen 11; facilitator editor `/?content=1`. Logic **verified here**; with a real hand: **needs my camera** (E-4 recording).
+
+## Phase 4 course part C: YOLO picture cards, tracking (Person C)
+The frame bridge Person C first built was dropped when this branch was merged: `main` already had Person D's (docs/FRAME_BRIDGE.md). `tools/common/frame_demo.py` now reads that bridge.
+Details: docs/FRAME_BRIDGE.md, docs/CARDS.md. Status words: **verified here** (a test with generated data or a fake device proves the logic), **needs my camera** (real webcam, real cards, real laptop), **not met**.
+
+| Item | Check | Status | Evidence |
+| --- | --- | --- | --- |
+| 12 card classes (Water, Bag, Email, Food removed); fixture model regenerated; study words BAG, WATER, FOOD spell-only | C-9 | **verified here** | `src/data/contexts.json`, `tests/cards.test.ts`, `tests/study.test.ts`, `docs/STUDY.md` note for Person E |
+| Real rate on the demo laptop | C-2 | **verified** (real camera, 2026-12-19) | ThinkPad T490, Chrome 159, Integrated Camera: 65 frames in 30.1 s = 2.16 frames/s, 320x180, 0 unreadable (docs/FRAME_BRIDGE.md) | (measured with Person C's own first bridge, since replaced by the one on main: re-measure)
+| Closing the tab stops frames, off after reload, no new image files, server log counts only | C-2, C-3 | **verified** (real camera, 2026-12-19, reported by Person C) | screen recording for evidence/C/ still to do |
+| Dataset tool: ids remapped by name from the labelling tool, labels checked, split by session, DATASET.md | C-5 prep | **verified here** (made-up folders) | `ml/tests/test_cards.py` |
+| Card photos taken and labelled (>= 100 per class, several sessions) | C-5 | **not met** | needs the team: docs/CARDS.md steps 1-4 |
+| Detector trained; per-class precision, recall, mAP50 on held-out sessions | C-5 | **not met** | `notebooks/cards/train_cards_colab.ipynb`, `ml/cards/val_report.py` |
+| ONNX equals PyTorch | C-4 | **not met** (logic verified here; needs the trained weights) | `ml/cards/check_onnx.py --weights`, `ml/tests/test_cards.py` |
+| Live detection, 10 tries per card | C-6 | **needs my camera** | sheet in docs/CARDS.md |
+| Tracker at the app's timing: 20 s movement, hand passing over, removal after maxMissed, crossing cards | C-3 | **verified here** (generated boxes) | `tests/card-tracks.test.ts` |
+| Dev panel with boxes, id, class, score and an id counter | C-7 | **verified here** (builds, typechecks); **needs my camera** for the 20 s run | `src/dev/CardTracksDebug.tsx` (`?dev=1&tracks=1`, screen 10) |
+| Track feed and recorded track file for Person E (`subscribeCardTracks`, `signscribe-card-track` JSON, Python loader) | C-8 | **verified here** | `tests/card-tracks.test.ts`, `tools/common/card_track.py` |
+| Card photos, datasets, runs, `*.pt`, card tracks refused by the pre-commit hook | rules | **verified here** | `tests/forbidden-files.test.ts` |
+
+`npm run e2e:context` failed on `main` too (Windows and Linux, 2026-12-19): since the English letter model ships, the synthetic pointing hand left in view after adding the remote letter is read as a letter ("D") and the app correctly moves to screen 07, which the check did not expect. The check now reads screen 06 or 07 (both show the same message) and reads the screen text directly instead of through `locator.textContent()`, which stalled there. Verified here: 3 runs in a row pass. The Card tracks panel is opt-in (`?dev=1&tracks=1`) so the automated checks never run it.
+
+Dev jump `#14` (and any `#n` whose path ends in YES) landed one screen too far under `npm run dev`: React StrictMode ran the replay effect twice, so the last event was sent again. Fixed in `src/app/App.tsx` (the replay runs once per mount); verified here on the dev server: `#14` stays on screen 14 and the camera sharing button works (it did not on `main`).

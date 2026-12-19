@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnnouncerProvider } from '../output/announcer';
 import { MachineProvider, useSend } from '../state/MachineProvider';
 import { PATH_TO_SCREEN } from '../state/paths';
 import { DevPanel } from '../dev/DevPanel';
 import { VisionDebug } from '../dev/VisionDebug';
+import { CardTracksDebug, TRACKS_PANEL } from '../dev/CardTracksDebug';
 import { ContextBridge } from '../nlp/ContextBridge';
 import { RemoteLetterCard } from '../nlp/RemoteLetterCard';
 import { ActionNotice } from '../nlp/ActionNotice';
@@ -80,7 +81,12 @@ function initialScreen(): number {
 /** Replays the event path to a screen on mount (dev only). */
 function Replay({ screen }: { screen: number }) {
   const send = useSend();
+  // React's StrictMode runs effects twice in `npm run dev`; a second replay sent the last event again (on #14 the
+  // second YES went on to screen 04). The ref survives StrictMode's re-run, so the path is sent once per mount.
+  const done = useRef(false);
   useEffect(() => {
+    if (done.current) return;
+    done.current = true;
     for (const e of PATH_TO_SCREEN[screen] ?? []) send(e);
   }, [screen, send]);
   return null;
@@ -126,6 +132,7 @@ function Body() {
         <CardNotice />
         {DEV && <DevPanel goTo={(screen) => setBoot((b) => ({ key: b.key + 1, screen }))} />}
         {DEV && <VisionDebug />}
+        {DEV && TRACKS_PANEL && <CardTracksDebug />}
         {LETTER_DEBUG && <LetterDebug />}
       </MachineProvider>
     </>

@@ -1,0 +1,81 @@
+.panel {
+  position: fixed;
+  right: 8px;
+  top: 8px;
+  z-index: 1001;
+  width: 360px;
+  max-height: 80vh;
+  overflow: auto;
+  background: #0b1220;
+  color: #fff;
+  font:
+    500 14px/1.3 Inter,
+    sans-serif;
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.panel header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.panel header button {
+  margin-left: auto;
+}
+.view {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  overflow: hidden;
+  border-radius: 6px;
+}
+.view video {
+  width: 100%;
+  height: 100%;
+  /* the box keeps the camera's own shape (set inline), so the boxes line up with the picture */
+  object-fit: fill;
+  /* mirrored like the app's camera view */
+  transform: scaleX(-1);
+}
+.box {
+  position: absolute;
+  border: 2px solid #4ade80;
+  box-sizing: border-box;
+}
+.label {
+  position: absolute;
+  left: 0;
+  top: -18px;
+  white-space: nowrap;
+  font-size: 14px;
+  background: #4ade80;
+  color: #052e16;
+  padding: 0 4px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 4px;
+  align-items: center;
+}
+.row input {
+  width: 110px;
+}
+.list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.note {
+  color: #cbd5e1;
+  margin: 6px 0 0;
+}
+.reopen {
+  position: fixed;
+  right: 8px;
+  top: 8px;
+  z-index: 1001;
+}

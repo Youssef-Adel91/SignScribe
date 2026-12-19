@@ -5,18 +5,14 @@
     "Doctor",
     "Pain",
     "Medicine",
-    "Water",
     "Help",
     "Thank you",
     "Price",
     "Size",
     "Pay",
-    "Bag",
     "Meeting",
-    "Email",
     "Break",
     "Question",
-    "Food",
     "Family"
   ],
   "places": {
@@ -32,10 +28,6 @@
       {
         "word": "Medicine",
         "icon": "clip"
-      },
-      {
-        "word": "Water",
-        "icon": "drop"
       },
       {
         "word": "Help",
@@ -60,10 +52,6 @@
         "icon": "doc"
       },
       {
-        "word": "Bag",
-        "icon": "bag"
-      },
-      {
         "word": "Help",
         "icon": "help"
       },
@@ -76,10 +64,6 @@
       {
         "word": "Meeting",
         "icon": "briefcase"
-      },
-      {
-        "word": "Email",
-        "icon": "doc"
       },
       {
         "word": "Break",
@@ -99,14 +83,6 @@
       }
     ],
     "Home": [
-      {
-        "word": "Water",
-        "icon": "drop"
-      },
-      {
-        "word": "Food",
-        "icon": "bag"
-      },
       {
         "word": "Medicine",
         "icon": "clip"

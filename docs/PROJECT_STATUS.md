@@ -279,7 +279,7 @@ Prerequisites: Node 22 (the server runs `.ts` files by type-stripping; the verif
     npm run dev               # http://localhost:5173  (?dev=1 dev panels; vision=off | vision=mock)
     npm run check             # typecheck + lint + unit tests + production build; green on every commit
     npm run ml:test           # Python tests for ml/
-    PYTHON=/path/to/venv/bin/python npm run verify    # every automatic check in one table (13 steps)
+    PYTHON=/path/to/venv/bin/python npm run verify    # every automatic check in one table (14 steps since the Phase IV frame bridge)
     npm run server            # sentence server (.env from .env.example)
     npm run demo              # server + scanner + dollarpy + web app together, FAKE by default
     npm run hooks:install     # git pre-commit guard (refuses data and k-NN files)

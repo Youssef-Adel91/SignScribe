@@ -62,6 +62,14 @@ tools/bluetooth/devices.*.json
 # DOLLARPY: recorded movement templates are a person's data too (tools/dollarpy/README.md)
 tools/dollarpy/templates*.json
 
+# PICTURE CARDS (docs/CARDS.md, Phase IV Person C): photos, labels, YOLO runs, weights and recorded card tracks stay on the team drive
+cards-dataset/
+cards-run/
+card-tracks/
+runs/
+ml/cards/runs/
+*.pt
+signscribe-card-track-*.json
 # users' own words (content by context): personal data, never committed (docs/CONTENT.md)
 server/data/
 # GAZE: points, heatmaps and calibration are personal data (docs/GAZE.md)
