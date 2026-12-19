@@ -420,3 +420,5 @@ Details: docs/FRAME_BRIDGE.md, docs/CARDS.md. Status words: **verified here** (a
 | Card photos, datasets, runs, `*.pt`, card tracks refused by the pre-commit hook | rules | **verified here** | `tests/forbidden-files.test.ts` |
 
 `npm run e2e:context` failed on `main` too (Windows and Linux, 2026-12-19): since the English letter model ships, the synthetic pointing hand left in view after adding the remote letter is read as a letter ("D") and the app correctly moves to screen 07, which the check did not expect. The check now reads screen 06 or 07 (both show the same message) and reads the screen text directly instead of through `locator.textContent()`, which stalled there. Verified here: 3 runs in a row pass. The Card tracks panel is opt-in (`?dev=1&tracks=1`) so the automated checks never run it.
+
+Dev jump `#14` (and any `#n` whose path ends in YES) landed one screen too far under `npm run dev`: React StrictMode ran the replay effect twice, so the last event was sent again. Fixed in `src/app/App.tsx` (the replay runs once per mount); verified here on the dev server: `#14` stays on screen 14 and the camera sharing button works (it did not on `main`).
