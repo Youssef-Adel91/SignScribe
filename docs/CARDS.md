@@ -63,6 +63,19 @@ The photos, labels, runs and weights never go into git (`.gitignore` and the pre
 11. **Live check (C-6) and tracking check (C-7)** with the tables below; tune `CARD` / `SORT_DEFAULTS` only with a failing
     test first and note every change here.
 
+### Stopgap: a first model from one photo per card (2026-12-20)
+To show the YOLO path working before the real photo sessions exist: one phone photo of each card (19 photos, the cards
+shown on a screen) in `HCI project phone photos/<place>/`, with a `labels.csv` (`file,class`).
+`python ml/cards/synth_cards.py --photos "<folder>" --out cards-synth --check` finds every card's outline and draws it in
+`cards-synth/check_detection.jpg` (check it); without `--check` it writes the YOLO folder: each card cut out, flattened and
+pasted on generated backgrounds (gradients, clutter, blurred pieces of the photos with the card painted out, and your own
+card-free pictures with `--backgrounds`), with random size, rotation, tilt, finger-like covers, light, colour, blur, noise,
+JPEG quality and a few flips, plus the original photos and some pictures with no card. Train it with the Colab notebook
+(`SYNTHETIC = True`), so `cards.json` says `"synthetic": true` and screen 10 shows "trained on generated test data".
+**Its validation pictures come from the same 19 photos: the numbers are optimistic and are not a result for the report.**
+Only the live 10-try test (C-6) says something about the real camera, and the real dataset is still the session photos
+above.
+
 ### C-6: live detection sheet (real camera, real room)
 Open `/?dev=1#10` with the model installed. Each card held in front of the camera 10 times (take it out of view between
 tries). A hit = the right word is shown within about 2 s.

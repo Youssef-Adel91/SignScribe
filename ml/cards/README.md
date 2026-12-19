@@ -5,6 +5,7 @@ The browser runs a **YOLOv8-style ONNX detector** (`public/models/cards.onnx` + 
 | Script | Does |
 | ------ | ---- |
 | `prepare_dataset.py` | **Phase IV:** builds the training folder from photo sessions: maps the labelling tool's class ids onto contexts.json by name, checks labels, splits train/val by whole session, writes `cards.yaml`, `split.json`, `DATASET.md` |
+| `synth_cards.py` | **Phase IV stopgap:** one photo per card -> thousands of generated, labelled pictures (card cut out and pasted on backgrounds with random size, angle, tilt, fingers, light, noise, blur, flips). Validation comes from the same photos, so a model trained on it is exported with `--synthetic` |
 | `val_report.py` | **Phase IV:** per-class precision, recall, mAP50 on the held-out sessions ("validation photos, not live"), `VALIDATION.md` + `metrics.json` for `export_onnx.py --metrics` |
 | `make_data_yaml.py` | checks a YOLO-format photo folder against the class list in `src/data/contexts.json`, counts images and boxes per class, writes `cards.yaml` for training |
 | `export_onnx.py` | turns trained weights (`best.pt`) into `cards.onnx` + `cards.json` in the layout the app reads |

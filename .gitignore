@@ -65,6 +65,7 @@ tools/dollarpy/templates*.json
 # PICTURE CARDS (docs/CARDS.md, Phase IV Person C): photos, labels, YOLO runs, weights and recorded card tracks stay on the team drive
 cards-dataset/
 cards-run/
+cards-synth/
 card-tracks/
 runs/
 ml/cards/runs/

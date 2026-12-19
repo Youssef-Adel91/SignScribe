@@ -252,3 +252,64 @@ def test_prepare_from_one_roboflow_style_export(tmp_path):
     (exp / "train" / "labels" / "IMG_9999.txt").write_text("")
     r = run("prepare_dataset.py", "--export", str(exp), "--out", str(tmp_path / "ds2"))
     assert r.returncode == 1 and "must start with its session" in r.stderr
+
+
+# ---------- synth_cards.py (stopgap: a few photos -> generated, labelled pictures)
+def fake_card_photo(path: Path, word_dark: int = 40):
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    img = np.full((640, 480, 3), 25, np.uint8)
+    pts = np.array([[120, 180], [360, 170], [370, 430], [110, 440]], np.int32)  # a slightly tilted bright card
+    cv2.fillConvexPoly(img, pts, (235, 235, 235))
+    cv2.circle(img, (240, 270), 50, (word_dark,) * 3, 18)
+    cv2.putText(img, "Card", (170, 400), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (word_dark,) * 3, 3)
+    cv2.imwrite(str(path), img)
+    return pts
+
+
+def test_synth_finds_the_card_and_writes_a_labelled_yolo_folder(tmp_path):
+    pytest.importorskip("cv2")
+    photos = tmp_path / "photos"
+    (photos / "clinic").mkdir(parents=True)
+    pts = fake_card_photo(photos / "clinic" / "a.jpg")
+    fake_card_photo(photos / "clinic" / "b.jpg", 80)
+    # no labels.csv yet: a template is written and the run stops
+    r = run("synth_cards.py", "--photos", str(photos), "--out", str(tmp_path / "o0"))
+    assert r.returncode != 0 and (photos / "labels.csv").is_file()
+    (photos / "labels.csv").write_text(f"file,class\nclinic/a.jpg,{CLASSES[0]}\nclinic/b.jpg,{CLASSES[3]}\n")
+    sc = load("synth_cards")
+    import cv2
+
+    q = sc.find_card(cv2.imread(str(photos / "clinic" / "a.jpg")))
+    assert q is not None and abs(q[:, 0].min() - pts[:, 0].min()) < 12 and abs(q[:, 1].max() - pts[:, 1].max()) < 12
+    out = tmp_path / "ds"
+    r = run("synth_cards.py", "--photos", str(photos), "--out", str(out), "--per-class", "4", "--val-per-class", "2")
+    assert r.returncode == 0, r.stderr
+    assert (out / "check_detection.jpg").is_file()
+    info = json.loads((out / "split.json").read_text())
+    assert info["source_photos"][CLASSES[0]] == 1 and info["source_photos"][CLASSES[3]] == 1
+    assert info["pictures"]["train"] >= 2 + 2 * 4 and info["pictures"]["val"] >= 2 * 2
+    seen = set()
+    for f in (out / "labels").rglob("*.txt"):
+        for line in f.read_text().splitlines():
+            c, *v = line.split()
+            seen.add(int(c))
+            assert all(0 <= float(x) <= 1 for x in v) and len(v) == 4
+    assert seen == {0, 3}  # only cards that have a photo
+    assert "NOT a measure of the real camera" in (out / "DATASET.md").read_text()
+    assert (out / "cards.yaml").read_text().count("\n  ") == len(CLASSES)
+
+
+def test_synth_refuses_unknown_classes_and_never_overwrites(tmp_path):
+    pytest.importorskip("cv2")
+    photos = tmp_path / "p"
+    photos.mkdir()
+    fake_card_photo(photos / "a.jpg")
+    (photos / "labels.csv").write_text("file,class\na.jpg,Water\n")
+    r = run("synth_cards.py", "--photos", str(photos), "--out", str(tmp_path / "o"))
+    assert r.returncode != 0 and "'Water'" in r.stderr
+    (photos / "labels.csv").write_text(f"file,class\na.jpg,{CLASSES[0]}\n")
+    (tmp_path / "full").mkdir()
+    (tmp_path / "full" / "x").write_text("x")
+    r = run("synth_cards.py", "--photos", str(photos), "--out", str(tmp_path / "full"))
+    assert r.returncode != 0 and "not empty" in r.stderr
