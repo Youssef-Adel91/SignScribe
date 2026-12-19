@@ -103,3 +103,13 @@ the end-to-end check stays deterministic. Tests: `python -m pytest tools/dollarp
 `python tools/dollarpy/classify_live.py --no-pose --debug` prints twice a second whether a hand was seen, the fingertip speed peak, and the speed a movement needs to start. No hand seen = tracking problem; peak under the threshold = move faster or the threshold is too high for your camera.
 
 If `hand seen in 0/…` stays 0: add `--save-frame cam.png`, open the picture. Black = wrong camera, a cover on it or a privacy switch (try `--camera 1`); a good picture with your hand in it = the hand model, then tell us.
+
+## Object actions (picture-card paths, recorded in the web app)
+The path of a tracked picture card is matched with $P in the browser (`src/cards/trackActions.ts`): `swipe_right` (done, go to
+review), `circle` (add the held card now), `shake` up and down (take the last word back, undo on screen 10). The shake is vertical
+on purpose: $P compares point clouds without their order, so a left-right shake would look like a swipe.
+1. Record: `npm run dev`, open `/?objects=1&dev=1`, go to screen 10, type the person's code, pick an action, then hold the card
+   still, make the movement, hold still; 5 takes per action. "Download" gives `<person>_objects.json` (data: team drive, not git).
+2. Evaluate, one file per person: `python tools/dollarpy/evaluate_actions.py p1_objects.json p2_objects.json` (counts, not %).
+3. Live: "Load templates" in the panel, then 10 tries per action (hits out of 10) and 60 s with the card held still (false triggers).
+Until a file is loaded the app uses geometric prototypes (a drawn line, circle and zigzag), marked "Demo" in the feedback.

@@ -44,7 +44,7 @@ function PackCell({ word, icon, on }: { word: string; icon: IconName; on: boolea
 }
 
 export default function S10PictureCard() {
-  const { hand, place, words, cardCandidate } = useCtx();
+  const { hand, place, words, cardCandidate, removedWord } = useCtx();
   const strings = useStrings();
   const cand = cardCandidate;
   const def = cand ? cardFor(place, cand.word) : undefined;
@@ -138,6 +138,11 @@ export default function S10PictureCard() {
                 )}
               </ul>
             </Card>
+            {removedWord && <UndoRemove word={removedWord} />}
+            <p className={styles.moves} data-testid="object-actions-help">
+              Move the card: swipe right = done · circle = add it now · shake up and down = take the
+              last word back
+            </p>
             <Card title={`${place} cards`}>
               <ul className={styles.grid} data-adapt-list>
                 {pack.map((c) => (
@@ -154,5 +159,18 @@ export default function S10PictureCard() {
         }
       />
     </Screen>
+  );
+}
+
+/** after a shake took a word back: point and hold here to put it back (undo) */
+function UndoRemove({ word }: { word: string }) {
+  const ref = useDwellTarget({ type: 'CARD_RESTORE' });
+  return (
+    <ul className={styles.undoRow} aria-label="Undo">
+      <li ref={ref} className={styles.undo} data-testid="undo-remove">
+        <Icon name="refresh" size="var(--s-22)" />
+        Took back "{word.toLowerCase()}". Point and hold to undo
+      </li>
+    </ul>
   );
 }

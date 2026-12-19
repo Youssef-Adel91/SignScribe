@@ -121,6 +121,8 @@ export interface Ctx extends Settings {
   suggestion: Suggestion | null;
   /** picture card currently held in front of the camera, not yet added */
   cardCandidate: CardCandidate | null;
+  /** the word an object action (shake) took back, so it can be put back with undo; null = nothing to undo */
+  removedWord: string | null;
   /** where to go once a word suggestion is resolved */
   afterWord: 'spell' | 'review';
   sentence: string;
@@ -198,6 +200,10 @@ export type Ev =
   | { type: 'CARD_CANDIDATE'; candidate: CardCandidate }
   | { type: 'CARD_LOST' }
   | { type: 'CARD_ADDED'; word: string }
+  /** object actions (src/cards/trackActions.ts): circle = add the held card now, shake = take the last word back, undo */
+  | { type: 'CARD_CONFIRM' }
+  | { type: 'CARD_REMOVE_LAST' }
+  | { type: 'CARD_RESTORE' }
   | { type: 'YES' }
   | { type: 'NO' }
   | { type: 'HAND_LOST' }
@@ -435,10 +441,19 @@ export const signScribeMachine = setup({
     setGaze: assign(({ event }) => {
       if (event.type !== 'CHOOSE_GAZE') return {};
       // only the parts the event names change (a tile toggles one helper)
-      const keys = ['gazeHints', 'gazeAway', 'gazeAwaySec', 'gazeHighlight', 'gazeAdapt', 'gazeCursor', 'gazePointer'] as const;
-      return Object.fromEntries(keys.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]));
-    }
-    ),
+      const keys = [
+        'gazeHints',
+        'gazeAway',
+        'gazeAwaySec',
+        'gazeHighlight',
+        'gazeAdapt',
+        'gazeCursor',
+        'gazePointer',
+      ] as const;
+      return Object.fromEntries(
+        keys.filter((k) => event[k] !== undefined).map((k) => [k, event[k]]),
+      );
+    }),
     setPlace: assign(({ event }) =>
       event.type === 'CHOOSE_CONTEXT' ? { place: event.place, placeChosen: true } : {},
     ),
@@ -606,11 +621,30 @@ export const signScribeMachine = setup({
         : {},
     ),
     dropLastWord: assign(({ context }) => ({ words: context.words.slice(0, -1) })),
+    confirmHeldCard: assign(({ context }) =>
+      context.cardCandidate
+        ? {
+            words: [...context.words, context.cardCandidate.word.toUpperCase()],
+            cardCandidate: null,
+            removedWord: null,
+          }
+        : {},
+    ),
+    removeLastWord: assign(({ context }) => ({
+      words: context.words.slice(0, -1),
+      removedWord: context.words[context.words.length - 1] ?? null,
+    })),
+    restoreWord: assign(({ context }) =>
+      context.removedWord
+        ? { words: [...context.words, context.removedWord], removedWord: null }
+        : {},
+    ),
     clearMessage: assign({
       word: '',
       words: [],
       candidate: null,
       cardCandidate: null,
+      removedWord: null,
       suggestion: null,
       sentence: '',
       sentenceAttempt: 0,
@@ -699,6 +733,7 @@ export const signScribeMachine = setup({
     candidate: null,
     suggestion: null,
     cardCandidate: null,
+    removedWord: null,
     afterWord: 'spell',
     sentence: '',
     sentenceAttempt: 0,
@@ -933,6 +968,9 @@ export const signScribeMachine = setup({
         CARD_CANDIDATE: { guard: 'idle', actions: 'setCardCandidate' },
         CARD_LOST: { guard: 'idle', actions: 'clearCardCandidate' },
         CARD_ADDED: { guard: 'idle', actions: 'addCard' },
+        CARD_CONFIRM: { guard: 'idle', actions: 'confirmHeldCard' },
+        CARD_REMOVE_LAST: { guard: and(['idle', 'hasWords']), actions: 'removeLastWord' },
+        CARD_RESTORE: { guard: 'idle', actions: 'restoreWord' },
         YES: { guard: and(['idle', 'hasWords']), target: 'review', actions: 'computeSentence' },
         DELETE: { guard: 'idle', actions: 'dropLastWord' },
         NO: { guard: 'idle', target: 'method' },

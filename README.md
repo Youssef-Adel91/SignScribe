@@ -34,6 +34,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?perf=1`              | record 30 s of fps / model time / stalls on the real camera (`docs/PERF.md`) |
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
+| `/?objects=1`           | record picture-card movements (swipe right, circle, shake) and count live hits; tools/dollarpy/README.md |
 | `/?content=1`           | words by place and user (keyboard + mouse editor; with `&server=...` stored on the server). See `docs/CONTENT.md` |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |
 

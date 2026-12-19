@@ -5,10 +5,15 @@ import type { ActionPush } from './protocol';
  * Actions recognised by another program (Phase IV): a body movement ($P on the skeleton, tools/dollarpy) or an object
  * movement (the card tracker). Only the names below do anything; everything else is shown and ignored.
  *   skeleton "wave"  ->  help (the same as both hands up), so a person who cannot make the two-hand sign can still ask
+ *   object "swipe_right" -> next (review), "circle" -> add the held card now, "shake" -> take the last word back (undo on 10)
  * The same action cannot fire twice within REPEAT_MS, and a weak match is shown but not acted on.
  */
 export const ACTION_MAP: Record<string, Ev> = {
   'skeleton:wave': { type: 'HELP_TOGGLE' },
+  // object actions: the path of a picture card on screen 10 (src/cards/trackActions.ts); the machine ignores them elsewhere
+  'object:swipe_right': { type: 'YES' },
+  'object:circle': { type: 'CARD_CONFIRM' },
+  'object:shake': { type: 'CARD_REMOVE_LAST' },
 };
 
 /** below this a match is only shown, never acted on */

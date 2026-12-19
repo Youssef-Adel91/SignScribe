@@ -1,3 +1,5 @@
+import { objectActions, offerSegment } from '../cards/trackActions';
+import { receiveAction } from '../nlp/remoteAction';
 import { useEffect } from 'react';
 import { alphabetOfSetting } from '../config/alphabet';
 import { Machine } from '../state/MachineProvider';
@@ -40,6 +42,7 @@ export function VisionProvider() {
     // picture cards: detector (loaded the first time screen 10 is shown) -> SORT tracker -> hold-to-add
     const sort = new SortTracker();
     const cardCtl = new CardController();
+    const trackActions = objectActions;
     let detector: CardDetector | null = null;
     let cardsLoading = false;
     let cardBusy = false;
@@ -48,8 +51,17 @@ export function VisionProvider() {
     const CARD_EVERY_MS = 100;
     const runCards = (dets: Detection[], t: number) => {
       const snap = actor.getSnapshot();
-      const r = cardCtl.step(sort.update(dets, t), t, { screen: 10, place: snap.context.place });
+      const tracks = sort.update(dets, t);
+      const r = cardCtl.step(tracks, t, { screen: 10, place: snap.context.place });
       for (const e of r.events) actor.send(e);
+      // object actions: the path of the card (swipe right, circle, shake), same rules and feedback as remote actions
+      const st = trackActions.step(tracks, t);
+      if (st.segment) offerSegment(st.segment);
+      const act = st.action;
+      if (act) {
+        const e = receiveAction(act);
+        if (e) actor.send(e);
+      }
       visionStore.set({ cards: { ...visionStore.state.cards, ui: r.ui } });
     };
     const loadCards = () => {
@@ -100,6 +112,7 @@ export function VisionProvider() {
       if (!visionStore.state.cards.ui.box && !visionStore.state.cards.ui.word) return;
       cardCtl.step([], t, { screen, place }); // lets the controller reset
       sort.reset();
+      trackActions.reset();
       visionStore.set({ cards: { ...visionStore.state.cards, ui: IDLE_CARD_UI } });
     };
     /** one detector update on screen 10; `dets` come from the mock hook, or null to run the real detector */

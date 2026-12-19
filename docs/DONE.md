@@ -484,3 +484,8 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
 - Server store: one JSON file per user under the git-ignored `server/data/content/`, atomic write; messages `content_list`, `content_put`, `content_delete`. **verified here**: `tests/content.test.ts` (restart, isolation, handler), `tools/common/test_content_link.py` (Python client against the real server).
 - Offline fallback: localStorage copy + queue of changes sent once when the server is back, no duplicate. **verified here** (`tests/content.test.ts`).
 - Gesture panel "My words" (from screen 04) and "Save my words" on screen 11; facilitator editor `/?content=1`. Logic **verified here**; with a real hand: **needs my camera** (E-4 recording).
+
+## Phase IV, Person E: object actions with $P (branch phase4/E-object-actions)
+- `src/cards/trackActions.ts`: the centre path of the largest card track, cut by hold-move-hold, matched with $P; swipe right -> review, circle -> add the held card, shake (vertical) -> take the last word back with an undo target on screen 10; same repeat / weak-score rules and feedback line as the other actions. **verified here** on GENERATED paths only (`tests/track-actions.test.ts`: each action once, jitter, swipe left ignored, 60 s still = 0 actions, card brought in moving = nothing, too small / too long dropped, machine mapping and undo).
+- Recorder and live counter `?objects=1`; its files are read by `tools/dollarpy/evaluate_actions.py` (checked on generated files only).
+- Real templates from people, leave-one-person-out table, live hits out of 10, 60 s false triggers: **needs my camera** (and a trained card detector, see docs/CARDS.md).

@@ -24,6 +24,7 @@ import { ScreenHost } from './ScreenHost';
 import { CollectPanel } from '../collect/CollectPanel';
 import { LetterDebug } from '../dev/LetterDebug';
 import { WozPanel } from '../dev/WozPanel';
+import { ObjectActionsPanel } from '../dev/ObjectActionsPanel';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
 import { ContentBridge } from '../content/ContentBridge';
@@ -57,6 +58,8 @@ export const WOZ = params.get('woz') === '1';
 export const CARD_SHEET = params.get('cards') === 'print';
 /** Performance recording panel (measures fps, model time and stalls on the real camera). */
 export const PERF = params.get('perf') === '1';
+/** Recorder and live counter for picture-card movements (object actions, researcher tool). */
+export const OBJECTS = params.get('objects') === '1';
 /** Facilitator editor for the words of every place and user (keyboard and mouse). */
 export const CONTENT_EDITOR = params.get('content') === '1';
 /**
@@ -95,6 +98,7 @@ function Body() {
         {STUDY && <StudyPanel />}
         {COLLECT && <CollectPanel />}
         {WOZ && <WozPanel />}
+        {OBJECTS && <ObjectActionsPanel />}
         {PERF && <PerfPanel />}
         {sentenceClient && <SentenceBridge client={sentenceClient} />}
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}

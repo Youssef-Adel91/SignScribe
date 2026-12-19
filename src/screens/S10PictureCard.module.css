@@ -100,3 +100,23 @@
 .on span {
   color: var(--teal-ink);
 }
+
+.moves {
+  font-size: var(--fs-16);
+  color: var(--muted);
+}
+.undoRow {
+  list-style: none;
+}
+.undo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-6);
+  padding: var(--s-8) var(--s-16);
+  border-radius: var(--s-12);
+  border: 2px solid var(--amber);
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  font-size: var(--fs-18);
+  font-weight: 600;
+}
