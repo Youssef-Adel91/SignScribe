@@ -17,7 +17,7 @@ A person holds a printed card in front of the camera; holding it still for 1 s a
 
 `CARD` constants (heuristics until real data exists): a track needs mean score ≥ 0.5 and ≥ 60% of the class votes; a candidate shows after 300 ms; the card is added after being held 1000 ms moving slower than 0.35 picture heights per second (moving it restarts the hold); it is dropped 500 ms after it disappears; the same card can be added again only after it has been out of view 600 ms. One card at a time (the largest of this place's pack); a card from another place is explained on screen, not added.
 
-**Hand lost vs. cards:** a hand holding a card may not be detected by the hand model. On screen 10 a card in view counts as presence: the "hand lost" notice does not appear while a card is seen, and closes by itself when one appears.
+**Hand lost vs. cards:** a hand holding a card may not be detected by the hand model. On screen 10 a card in view counts as presence: the "hand lost" notice does not appear while a card is seen, and closes by itself when one appears. Since 2026-12-20 (`src/cards/presence.ts`) "seen" means the hold-to-add box, any tracked card (of any place), or any detection in the last 1.5 s, so a flickering first detector does not open the notice. With neither a hand nor a card in view for 1 s it still opens, as on the other screens that need a hand.
 
 ## Printing the cards
 Open `/?cards=print`, print landscape (one place per page), cut along the dashed lines. Photograph **these** cards: a detector only knows what it was shown.
