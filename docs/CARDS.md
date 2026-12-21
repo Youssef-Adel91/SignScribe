@@ -72,7 +72,9 @@ pasted on generated backgrounds (gradients, clutter, blurred pieces of the photo
 card-free pictures with `--backgrounds`), with random size, rotation, tilt, finger-like covers, light, colour, blur, noise,
 JPEG quality and a few flips, plus the original photos and some pictures with no card. Train it with the Colab notebook
 (`SYNTHETIC = True`), so `cards.json` says `"synthetic": true` and screen 10 shows "trained on generated test data".
-**Its validation pictures come from the same 19 photos: the numbers are optimistic and are not a result for the report.**
+The first such model (2026-12-20) is on branch `phase4/c-cards-experimental` in
+`models-experimental/cards-synthetic-20261220/` (outside `public/models`, so nothing ships it by accident), with a README
+for teammates who want to try it. **Its validation pictures come from the same 19 photos: the numbers are optimistic and are not a result for the report.**
 Only the live 10-try test (C-6) says something about the real camera, and the real dataset is still the session photos
 above.
 

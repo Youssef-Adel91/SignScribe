@@ -1,0 +1,1 @@
+yolo detect train data=/content/cards-dataset/cards.yaml model=yolo11n.pt imgsz=640 epochs=100 patience=20 seed=0 deterministic=True project=/content/runs name=cards exist_ok=True

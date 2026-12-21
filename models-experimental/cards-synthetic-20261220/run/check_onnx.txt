@@ -1,0 +1,22 @@
+OK
+val_001964.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001965.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001966.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001967.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001968.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001969.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001970.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001971.jpg: score diff 0.00000, box diff 0.000 px over 20 sure anchors, same top class True -> ok
+val_001972.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001973.jpg: score diff 0.00000, box diff 0.000 px over 20 sure anchors, same top class True -> ok
+val_001974.jpg: score diff 0.00000, box diff 0.000 px over 20 sure anchors, same top class True -> ok
+val_001975.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001976.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001977.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001978.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001979.jpg: score diff 0.00000, box diff 0.000 px over 20 sure anchors, same top class True -> ok
+val_001980.jpg: score diff 0.00000, box diff 0.000 px over 19 sure anchors, same top class True -> ok
+val_001981.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001982.jpg: score diff 0.00000, box diff 0.000 px over 10 sure anchors, same top class True -> ok
+val_001983.jpg: score diff 0.00000, box diff 0.000 px over 9 sure anchors, same top class True -> ok
+PASS: ONNX vs PyTorch on 20 pictures, largest score difference 0.00000 (tolerance 0.01), largest box difference 0.000 px (tolerance 1.0 px)
