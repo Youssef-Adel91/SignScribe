@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { MODE_LABEL, type Mode } from './design';
+import { modeLabel, type Mode } from './design';
+import { SECOND } from './technique';
 import {
   COMPARISON,
   ITEMS,
@@ -60,8 +61,8 @@ export function SurveyForm({ mode, onSubmit }: { mode: Mode; onSubmit: (a: Answe
         >
           <h1>About the method you just used</h1>
           <p>
-            You used: <strong>{MODE_LABEL[mode]}</strong>. For each sentence, choose the answer that
-            fits you best. There are no right or wrong answers.
+            You used: <strong>{modeLabel(mode, SECOND)}</strong>. For each sentence, choose the
+            answer that fits you best. There are no right or wrong answers.
           </p>
           {ITEMS.map((i) => (
             <Statement
@@ -104,7 +105,7 @@ export function ComparisonForm({
   onSubmit: (a: Record<string, Preference>) => void;
 }) {
   const [a, setA] = useState<Record<string, Preference>>({});
-  const options = comparisonOptions(participant);
+  const options = comparisonOptions(participant, SECOND);
   const done = COMPARISON.every((q) => a[q.id]);
   return (
     <Overlay>

@@ -6,6 +6,7 @@ import { HoldRing } from '../ui/HoldRing';
 import { Icon } from '../ui/Icon';
 import { Screen } from '../ui/Screen';
 import { useCtx } from '../state/MachineProvider';
+import { TILE_STUDY } from '../study/technique';
 import common from './common.module.css';
 import styles from './S05Method.module.css';
 import { HandChip } from '../vision/bits';
@@ -50,7 +51,7 @@ function Option({
 }
 
 export default function S05Method() {
-  const { method, place } = useCtx();
+  const { method, place, gazePointer } = useCtx();
   return (
     <Screen
       steps={['done', 'active', 'todo', 'todo']}
@@ -63,7 +64,11 @@ export default function S05Method() {
       }
       hints={
         <>
-          <Hint gesture="point" label="Point and hold: choose" suggested />
+          {TILE_STUDY && gazePointer ? (
+            <Hint gesture="up" label="Look at it to choose, then thumbs up" suggested />
+          ) : (
+            <Hint gesture="point" label="Point and hold: choose" suggested />
+          )}
           <Hint gesture="up" label="Yes" />
           <Hint gesture="down" label="Back" />
         </>

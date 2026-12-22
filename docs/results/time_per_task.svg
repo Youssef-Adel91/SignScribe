@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="260" viewBox="0 0 360 260" font-family="Inter, Arial, sans-serif" font-size="12">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<text x="180.0" y="20" text-anchor="middle" font-weight="600" fill="#0f172a">time per task (s)</text>
+<line x1="60" y1="40" x2="60" y2="220" stroke="#cbd5e1"/>
+<text x="54" y="224.0" text-anchor="end" fill="#64748b">-0.4</text>
+<line x1="60" y1="220.0" x2="330" y2="220.0" stroke="#f1f5f9"/>
+<text x="54" y="179.0" text-anchor="end" fill="#64748b">70.7</text>
+<line x1="60" y1="175.0" x2="330" y2="175.0" stroke="#f1f5f9"/>
+<text x="54" y="134.0" text-anchor="end" fill="#64748b">141.7</text>
+<line x1="60" y1="130.0" x2="330" y2="130.0" stroke="#f1f5f9"/>
+<text x="54" y="89.0" text-anchor="end" fill="#64748b">212.8</text>
+<line x1="60" y1="85.0" x2="330" y2="85.0" stroke="#f1f5f9"/>
+<text x="54" y="44.0" text-anchor="end" fill="#64748b">283.9</text>
+<line x1="60" y1="40.0" x2="330" y2="40.0" stroke="#f1f5f9"/>
+<line x1="100" y1="204.0" x2="290" y2="167.1" stroke="#94a3b8" stroke-width="1.5"/>
+<circle cx="100" cy="204.0" r="4" fill="#0f766e"/><circle cx="290" cy="167.1" r="4" fill="#7c3aed"/>
+<text x="298" y="171.1" fill="#64748b" font-size="10">P01</text>
+<line x1="100" y1="205.0" x2="290" y2="185.7" stroke="#94a3b8" stroke-width="1.5"/>
+<circle cx="100" cy="205.0" r="4" fill="#0f766e"/><circle cx="290" cy="185.7" r="4" fill="#7c3aed"/>
+<text x="298" y="189.7" fill="#64748b" font-size="10">P02</text>
+<line x1="100" y1="179.1" x2="290" y2="171.3" stroke="#94a3b8" stroke-width="1.5"/>
+<circle cx="100" cy="179.1" r="4" fill="#0f766e"/><circle cx="290" cy="171.3" r="4" fill="#7c3aed"/>
+<text x="298" y="175.3" fill="#64748b" font-size="10">P03</text>
+<line x1="100" y1="169.8" x2="290" y2="55.0" stroke="#94a3b8" stroke-width="1.5"/>
+<circle cx="100" cy="169.8" r="4" fill="#0f766e"/><circle cx="290" cy="55.0" r="4" fill="#7c3aed"/>
+<text x="298" y="59.0" fill="#64748b" font-size="10">P04</text>
+<line x1="100" y1="196.3" x2="290" y2="92.3" stroke="#94a3b8" stroke-width="1.5"/>
+<circle cx="100" cy="196.3" r="4" fill="#0f766e"/><circle cx="290" cy="92.3" r="4" fill="#7c3aed"/>
+<text x="298" y="96.3" fill="#64748b" font-size="10">P05</text>
+<line x1="100" y1="190.8" x2="290" y2="134.3" stroke="#0f172a" stroke-width="3"/>
+<text x="100" y="245" text-anchor="middle" fill="#0f766e">hand</text>
+<text x="290" y="245" text-anchor="middle" fill="#7c3aed">eyes</text>
+</svg>

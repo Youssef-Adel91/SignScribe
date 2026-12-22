@@ -1,0 +1,66 @@
+.page {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 24px 32px;
+  font-size: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 50;
+}
+.head h1 {
+  font-size: 26px;
+}
+.head p,
+.note {
+  color: var(--muted);
+}
+.error {
+  color: var(--red);
+  font-weight: 600;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.row input,
+.row select,
+.row button,
+.actions button {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+}
+.on {
+  border-color: var(--teal) !important;
+  background: var(--teal-bg) !important;
+  color: var(--teal-ink) !important;
+  font-weight: 600;
+}
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 900px;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dim {
+  opacity: 0.55;
+}

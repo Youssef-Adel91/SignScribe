@@ -7,7 +7,9 @@ import { VisionDebug } from '../dev/VisionDebug';
 import { CardTracksDebug, TRACKS_PANEL } from '../dev/CardTracksDebug';
 import { ContextBridge } from '../nlp/ContextBridge';
 import { RemoteLetterCard } from '../nlp/RemoteLetterCard';
+import { ActionNotice } from '../nlp/ActionNotice';
 import { SentenceBridge } from '../nlp/SentenceBridge';
+import { WordBridge } from '../nlp/WordBridge';
 import { WsSentenceClient, resolveSentenceUrl } from '../nlp/sentenceClient';
 import { PerfPanel } from '../perf/PerfPanel';
 import { CardSheet } from '../cards/CardSheet';
@@ -16,15 +18,35 @@ import { LetterNotice } from '../recognition/LetterNotice';
 import { ContextNotice } from '../vision/ContextNotice';
 import { PointerOverlay } from '../vision/PointerOverlay';
 import { StatusBanner } from '../vision/StatusBanner';
+import { FrameBridge } from '../vision/FrameBridge';
 import { VisionProvider } from '../vision/VisionProvider';
-import { FrameBridgeHost } from '../vision/FrameBridgeHost';
 import { LETTER_DEBUG } from '../vision/store';
 import { ScreenHost } from './ScreenHost';
 import { CollectPanel } from '../collect/CollectPanel';
 import { LetterDebug } from '../dev/LetterDebug';
 import { WozPanel } from '../dev/WozPanel';
+import { ObjectActionsPanel } from '../dev/ObjectActionsPanel';
+import { BodyActions } from '../actions/BodyActions';
+import { ActionsPage } from '../actions/ActionsPage';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
+import { ContentBridge } from '../content/ContentBridge';
+import { ContentEditor } from '../content/ContentEditor';
+import { GazeProvider } from '../gaze/GazeProvider';
+import {
+  AdaptNote,
+  AskZoom,
+  AwayNote,
+  CalibrationDots,
+  GazeAdapt,
+  GazeCursor,
+  GazePanel,
+  GazeShortcut,
+  OftenMarks,
+  GazeSpot,
+  HeatLayer,
+} from '../gaze/GazeUI';
+import { GAZE } from '../gaze/store';
 
 const params = new URLSearchParams(window.location.search);
 /** Developer simulator. Without ?dev=1 there is no mouse or keyboard navigation at all. */
@@ -39,6 +61,14 @@ export const WOZ = params.get('woz') === '1';
 export const CARD_SHEET = params.get('cards') === 'print';
 /** Performance recording panel (measures fps, model time and stalls on the real camera). */
 export const PERF = params.get('perf') === '1';
+/** Recorder and live counter for picture-card movements (object actions, researcher tool). */
+export const OBJECTS = params.get('objects') === '1';
+/** Guided recorder and live test for the body actions wave, hand on chest, raise hand (researcher tool). */
+export const BODY_ACTIONS = params.get('actions') === '1';
+/** A wave opens help, recognised by the app itself with the recordings of ?actions=1. */
+export const BODY = params.get('body') === '1' && !STUDY && !COLLECT;
+/** Facilitator editor for the words of every place and user (keyboard and mouse). */
+export const CONTENT_EDITOR = params.get('content') === '1';
 /**
  * Sentence server (Phase 6). Off unless an address is given: the build's VITE_SENTENCE_URL, or `?server=ws://localhost:8787`
  * for development. The comparison study always uses the offline rules so both methods get the same sentences.
@@ -73,6 +103,15 @@ function Replay({ screen }: { screen: number }) {
 
 function Body() {
   const [boot, setBoot] = useState({ key: 0, screen: initialScreen() });
+  // only the camera and this page: the screens of the app would react to the same movements
+  if (BODY_ACTIONS)
+    return (
+      <MachineProvider>
+        <ActionsPage />
+        <VisionProvider />
+        <StatusBanner />
+      </MachineProvider>
+    );
   return (
     <>
       <MachineProvider key={boot.key}>
@@ -80,15 +119,32 @@ function Body() {
         {STUDY && <StudyPanel />}
         {COLLECT && <CollectPanel />}
         {WOZ && <WozPanel />}
+        {OBJECTS && <ObjectActionsPanel />}
         {PERF && <PerfPanel />}
         {sentenceClient && <SentenceBridge client={sentenceClient} />}
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <RemoteLetterCard />}
+        {SENTENCE_URL && !COLLECT && <WordBridge url={SENTENCE_URL} />}
+        {(SENTENCE_URL || BODY) && !COLLECT && <ActionNotice />}
+        {BODY && <BodyActions />}
         {CARD_SHEET && <CardSheet />}
+        {!STUDY && <ContentBridge url={SENTENCE_URL} />}
+        {CONTENT_EDITOR && <ContentEditor />}
         <ScreenHost />
         <VisionProvider />
-        {/* frame bridge: never in the study or collection mode; off until switched on on screen 14 */}
-        {!STUDY && !COLLECT && <FrameBridgeHost url={SENTENCE_URL} />}
+        {GAZE && <GazeProvider />}
+        {GAZE && <HeatLayer />}
+        {GAZE && <AwayNote />}
+        {GAZE && <GazeSpot />}
+        {GAZE && <AskZoom />}
+        {GAZE && <GazeCursor />}
+        {GAZE && <GazeAdapt />}
+        {GAZE && <GazeShortcut />}
+        {GAZE && <OftenMarks />}
+        {GAZE && <AdaptNote />}
+        {GAZE && <CalibrationDots />}
+        {GAZE && !STUDY && <GazePanel />}
+        {!STUDY && !COLLECT && <FrameBridge />}
         <PointerOverlay />
         <StatusBanner />
         <ContextNotice />

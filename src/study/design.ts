@@ -1,7 +1,9 @@
 import type { Place } from '../nlp/words';
 
 /** The two interaction techniques that are compared. */
-export type Mode = 'camera' | 'keyboard';
+export type Mode = 'camera' | 'keyboard' | 'eyes';
+/** the technique the camera hand technique is compared with (src/study/technique.ts) */
+export type SecondMode = Exclude<Mode, 'camera'>;
 export type TaskSetId = 'A' | 'B';
 
 export interface Task {
@@ -47,15 +49,16 @@ export interface Plan {
  * Within-subject counterbalancing over 4 participants (a Latin square on mode order x task set):
  *   p mod 4 = 0: camera(A) then keyboard(B)     1: keyboard(A) then camera(B)
  *             2: camera(B) then keyboard(A)     3: keyboard(B) then camera(A)
+ * (with `second_` = 'eyes' the eye pointer takes the place of the keyboard)
  * Over any 4 consecutive participants each mode is first twice and each set is used with each mode twice.
  */
-export function planFor(participant: number): Plan {
+export function planFor(participant: number, second_: SecondMode = 'keyboard'): Plan {
   const p = ((Math.trunc(participant) % 4) + 4) % 4;
   const cameraFirst = p === 0 || p === 2;
   const firstSet: TaskSetId = p < 2 ? 'A' : 'B';
   const secondSet: TaskSetId = firstSet === 'A' ? 'B' : 'A';
-  const first: Mode = cameraFirst ? 'camera' : 'keyboard';
-  const second: Mode = cameraFirst ? 'keyboard' : 'camera';
+  const first: Mode = cameraFirst ? 'camera' : second_;
+  const second: Mode = cameraFirst ? second_ : 'camera';
   return {
     participant,
     blocks: [
@@ -74,4 +77,9 @@ export function isSuccess(task: Task, sentence: string): boolean {
 export const MODE_LABEL: Record<Mode, string> = {
   camera: 'Camera hand signs',
   keyboard: 'Keyboard and mouse',
+  eyes: 'Eye pointing',
 };
+
+/** next to the eye pointer the camera method is named by what differs: choosing by hand */
+export const modeLabel = (mode: Mode, second: SecondMode): string =>
+  mode === 'camera' && second === 'eyes' ? 'Hand pointing' : MODE_LABEL[mode];

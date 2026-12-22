@@ -6,10 +6,13 @@ import { Screen } from '../ui/Screen';
 import { Tile } from '../ui/Tile';
 import { useCtx } from '../state/MachineProvider';
 import type { Place } from '../nlp/words';
+import { TILE_STUDY } from '../study/technique';
 import common from './common.module.css';
 import styles from './S04Context.module.css';
 import { HandChip } from '../vision/bits';
 import { Demo } from '../vision/bits';
+import { MyWordsButton } from '../content/WordsScreen';
+import { usePlaceWords } from '../content/store';
 
 const PLACES: { key: Place; sub: string; icon: IconName }[] = [
   { key: 'Clinic', sub: 'doctor · pain · medicine', icon: 'cross' },
@@ -19,7 +22,8 @@ const PLACES: { key: Place; sub: string; icon: IconName }[] = [
 ];
 
 export default function S04Context() {
-  const { place } = useCtx();
+  const { place, gazePointer } = useCtx();
+  const mine = usePlaceWords(place);
   return (
     <Screen
       steps={['active', 'todo', 'todo', 'todo']}
@@ -32,18 +36,24 @@ export default function S04Context() {
       }
       hints={
         <>
-          <Hint gesture="point" label="Point and hold: choose" suggested />
+          {TILE_STUDY && gazePointer ? (
+            <Hint gesture="up" label="Look at it to choose, then thumbs up" suggested />
+          ) : (
+            <Hint gesture="point" label="Point and hold: choose" suggested />
+          )}
           <Hint gesture="up" label="Yes" />
           <Hint gesture="down" label="Back" />
         </>
       }
     >
-      <div className={common.center}>
+      <div className={`${common.center} ${TILE_STUDY ? styles.study : ''}`}>
         <h1 className={common.h1}>Where are you today?</h1>
-        <p className={common.lede}>
-          SignScribe prepares words, picture cards and sentence styles for this place.
-        </p>
-        <ul className={`${common.row} ${styles.row}`} aria-label="Places">
+        {!TILE_STUDY && (
+          <p className={common.lede}>
+            SignScribe prepares words, picture cards and sentence styles for this place.
+          </p>
+        )}
+        <ul className={`${common.row} ${styles.row}`} aria-label="Places" data-adapt-list>
           {PLACES.map((p) => {
             const on = p.key === place;
             return (
@@ -72,6 +82,16 @@ export default function S04Context() {
             );
           })}
         </ul>
+        {!TILE_STUDY && (
+          <>
+            <ul className={common.row} aria-label="Your words">
+              <MyWordsButton />
+            </ul>
+            <p className={styles.mine} data-testid="place-words">
+              {place}: {mine.map((w) => w.word.toLowerCase()).join(' · ')}
+            </p>
+          </>
+        )}
       </div>
     </Screen>
   );

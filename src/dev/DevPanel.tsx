@@ -76,8 +76,6 @@ export function DevPanel({ goTo }: { goTo: (screen: number) => void }) {
         {b('Text extra large', { type: 'CHOOSE_TEXT_SIZE', textSize: 'xlarge' })}
         {b('Contrast standard', { type: 'CHOOSE_CONTRAST', contrast: 'standard' })}
         {b('Contrast high', { type: 'CHOOSE_CONTRAST', contrast: 'high' })}
-        {b('Camera sharing on (screen 14)', { type: 'CHOOSE_FRAME_SHARING', on: true })}
-        {b('Camera sharing off', { type: 'CHOOSE_FRAME_SHARING', on: false })}
         {b('Hold auto', { type: 'CHOOSE_DWELL', dwell: 'auto' })}
         {b('Hold slow', { type: 'CHOOSE_DWELL', dwell: 'slow' })}
         {b('Hold fast', { type: 'CHOOSE_DWELL', dwell: 'fast' })}
@@ -89,6 +87,35 @@ export function DevPanel({ goTo }: { goTo: (screen: number) => void }) {
         {b('Spell', { type: 'CHOOSE_METHOD', method: 'spell' })}
         {b('Picture cards', { type: 'CHOOSE_METHOD', method: 'card' })}
       </fieldset>
+      {screen === 14 && (
+        <fieldset>
+          <legend>Local camera</legend>
+          {b('Camera tools', { type: 'CAMERA_PANEL' })}
+          {ctx.cameraPanel &&
+            (ctx.sharing ? (
+              <>
+                {b('Stop sharing', { type: 'STOP_SHARING' })}
+                {(
+                  [
+                    'identify',
+                    'expressions',
+                    'indicator',
+                    'offers',
+                    'enroll',
+                    'forget',
+                    'agree',
+                    'cancel',
+                  ] as const
+                ).map((choice) => b(choice, { type: 'FACE_OPTION', choice }))}
+              </>
+            ) : (
+              b('Share locally', { type: 'START_SHARING' })
+            ))}
+        </fieldset>
+      )}
+      {ctx.face.options.expressions && ctx.face.showGuess && (
+        <p>Camera guess: {ctx.face.guess ?? 'waiting'}</p>
+      )}
       <fieldset>
         <legend>Bluetooth context (simulated)</legend>
         {b('Detect youssef · Clinic', {

@@ -8,3 +8,6 @@ onnx
 onnxruntime
 # optional: lets the study-report tests cross-check our Wilcoxon test against scipy
 scipy
+# optional: lets the ANOVA tests cross-check our repeated-measures ANOVA against statsmodels AnovaRM
+statsmodels
+pandas

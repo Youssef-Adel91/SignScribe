@@ -1,3 +1,6 @@
+import { objectActions, offerSegment, PATH_TRACKER } from '../cards/trackActions';
+import { receiveAction } from '../nlp/remoteAction';
+import { eyesOnly, TILE_STUDY } from '../study/technique';
 import { useEffect } from 'react';
 import { alphabetOfSetting } from '../config/alphabet';
 import { Machine } from '../state/MachineProvider';
@@ -17,13 +20,13 @@ import { LetterController } from '../recognition/letterController';
 import { letterLog, rowOf } from '../recognition/letterLog';
 import { commandState, dropLettersWithCommand } from '../recognition/priority';
 import { onTuningSaved, resolveTuning } from '../recognition/tuning';
+import { ownMovingLetters } from '../actions/storage';
 import { loadModels, type LoadedModels } from '../recognition/models';
 import { createHandTracker, ModelMissingError, type HandTracker } from './hands';
 import { getTargets, setHot } from './targets';
 import { LETTER_DEBUG, VISION_MODE as MODE, visionStore } from './store';
 import { getMockCards } from './mock';
 import type { HandFrame } from './types';
-import { setCurrentVideo } from './videoSource';
 
 /**
  * Owns the whole camera -> gestures -> machine pipeline. Renders nothing.
@@ -43,6 +46,8 @@ export function VisionProvider() {
     // picture cards: detector (loaded the first time screen 10 is shown) -> SORT tracker -> hold-to-add
     const sort = new SortTracker();
     const cardCtl = new CardController();
+    const trackActions = objectActions;
+    const pathSort = new SortTracker(PATH_TRACKER);
     let detector: CardDetector | null = null;
     let cardsLoading = false;
     let cardBusy = false;
@@ -58,6 +63,15 @@ export function VisionProvider() {
       publishCardTracks(tracks, t); // numbers only: dev panel boxes and Person E's object actions
       const r = cardCtl.step(tracks, t, { screen: 10, place: snap.context.place });
       for (const e of r.events) actor.send(e);
+      // object actions: the path of the card (swipe right, circle, shake), same rules and feedback as remote actions
+      const aspect = video?.videoWidth ? video.videoWidth / video.videoHeight : 4 / 3;
+      const st = trackActions.step(pathSort.update(dets, t), t, aspect);
+      if (st.segment) offerSegment(st.segment);
+      const act = st.action;
+      if (act) {
+        const e = receiveAction(act);
+        if (e) actor.send(e);
+      }
       visionStore.set({ cards: { ...visionStore.state.cards, ui: r.ui } });
     };
     const loadCards = () => {
@@ -108,6 +122,8 @@ export function VisionProvider() {
       if (!visionStore.state.cards.ui.box && !visionStore.state.cards.ui.word) return;
       cardCtl.step([], t, { screen, place }); // lets the controller reset
       sort.reset();
+      pathSort.reset();
+      trackActions.reset();
       publishCardTracks([], t);
       lastCardAt = null;
       visionStore.set({ cards: { ...visionStore.state.cards, ui: IDLE_CARD_UI } });
@@ -164,7 +180,8 @@ export function VisionProvider() {
       const tuning = tuningFor(m.letters.recognizer?.id);
       letters = new LetterController(
         m.letters.recognizer,
-        m.motion.recognizer,
+        (alphabetOfSetting(loadedFor).id === 'asl' ? ownMovingLetters() : null) ??
+          m.motion.recognizer,
         tuning,
         alphabetOfSetting(loadedFor).controls,
       );
@@ -199,18 +216,25 @@ export function VisionProvider() {
       const snap = actor.getSnapshot();
       const screen = screenOf(snap.value, snap.context);
       // on the card screen a hand holds the card and the camera may not see it: a card in view counts as presence
+      // study block with the eye pointer: the hand may rest, so its absence is not "hand lost"
+      const eyes = eyesOnly();
       const needsHand =
-        snap.matches('spell') ||
-        snap.matches('wordSuggestion') ||
-        (snap.matches('cards') &&
-          !cardPresent(
-            !!visionStore.state.cards.ui.box,
-            latestCardTracks().tracks.length,
-            lastCardAt,
-            performance.now(),
-          ));
+        !eyes &&
+        (snap.matches('spell') ||
+          snap.matches('wordSuggestion') ||
+          (snap.matches('cards') &&
+            !cardPresent(
+              !!visionStore.state.cards.ui.box,
+              latestCardTracks().tracks.length,
+              lastCardAt,
+              performance.now(),
+            )));
       const checks = evaluateChecks(visionStore.state.luma, frame);
+      const calm = (screen === 6 || screen === 7) && snap.context.face.calm.phase === 'active';
       const { events, ui } = controller.step(frame, {
+        calm,
+        pointerOff: eyes,
+        thumbsAnywhere: TILE_STUDY,
         screen,
         signingHand: snap.context.hand,
         dwell: snap.context.dwell,
@@ -225,7 +249,15 @@ export function VisionProvider() {
         snap.context.hand,
         window.innerWidth,
       );
-      const lr = letters.step(frame, { screen, signingHand: snap.context.hand, command });
+      const lr = letters.step(frame, { screen, signingHand: snap.context.hand, command, calm });
+      if (
+        snap.context.face.offers &&
+        lr.ui.debug.state === 'rejected' &&
+        lr.ui.debug.rejectedBecause &&
+        visionStore.state.letters.ui?.debug.state !== 'rejected'
+      ) {
+        actor.send({ type: 'FACE_MISS' });
+      }
       // a command given while a letter is held must not let that letter come straight back
       if (events.some((e) => e.type === 'NO' || e.type === 'DELETE' || e.type === 'SPACE'))
         letters.notifyCommand();
@@ -347,7 +379,6 @@ export function VisionProvider() {
 
         let lastVideoTime = -1;
         video = cam.video;
-        setCurrentVideo(cam.video); // read-only, for the frame bridge
         const vid = cam.video;
         cardTimer = window.setInterval(() => cardTick(performance.now(), null), CARD_EVERY_MS);
         const loop = () => {
@@ -373,7 +404,6 @@ export function VisionProvider() {
 
     return () => {
       disposed = true;
-      setCurrentVideo(null);
       alphabetSub.unsubscribe();
       tuningSub();
       cancelAnimationFrame(raf);

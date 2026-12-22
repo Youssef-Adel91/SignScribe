@@ -1,3 +1,6 @@
+import { ArLayer } from '../ar/ArLayer';
+import { useVision } from '../vision/store';
+import { LETTER } from '../recognition/letterController';
 import { CamPill, CameraView } from '../ui/CameraView';
 import { Card } from '../ui/Card';
 import { Chip } from '../ui/Chip';
@@ -19,7 +22,9 @@ import { useStrings } from '../output/strings';
 import { alphabetOfSetting, spokenLetterOf } from '../config/alphabet';
 
 export default function S07SpellRecognizing() {
-  const { hand, place, words, word, candidate, alphabet } = useCtx();
+  const { hand, place, words, word, candidate, alphabet, face } = useCtx();
+  const calm = face.calm.phase === 'active';
+  const hold = useVision((s) => s.letters.tuning?.holdMs ?? LETTER.holdMs) + (calm ? 500 : 0);
   const { rtl, glyph } = useAlphabet();
   const strings = useStrings();
   const text = [...words, word].filter(Boolean).join(' ');
@@ -40,7 +45,7 @@ export default function S07SpellRecognizing() {
   const guesses = candidate
     ? [
         { letter: candidate.letter, confidence: candidate.confidence },
-        ...candidate.alternatives,
+        ...(calm ? [] : candidate.alternatives),
       ].map((g) => ({ ...g, key: g.letter, letter: glyph(g.letter).text }))
     : [];
   return (
@@ -86,6 +91,7 @@ export default function S07SpellRecognizing() {
             </Demo>
             <LiveLetterRing />
             <CamPill style={{ bottom: '11.3%', top: 'auto' }}>{caption}</CamPill>
+            <ArLayer />
           </CameraView>
         }
         side={
@@ -93,7 +99,7 @@ export default function S07SpellRecognizing() {
             <Card title="Your message">
               <Message text={text} candidate={letter} caret rtl={rtl} />
             </Card>
-            <Card title="Not right? Other guesses">
+            <Card title={calm ? 'Best guess' : 'Not right? Other guesses'}>
               <ul className={styles.guesses}>
                 {guesses.map((g, i) => (
                   <li key={g.key} className={`${styles.guess} ${i === 0 ? styles.top : ''}`}>
@@ -107,9 +113,11 @@ export default function S07SpellRecognizing() {
             </Card>
             <Card title="Confirm time">
               <div className={styles.time}>
-                <p className={styles.big}>0.8 s</p>
+                <p className={styles.big}>{Number((hold / 1000).toFixed(2))} s</p>
                 <p className={styles.note}>
-                  Adapts to you: shorter when you are accurate, longer after mistakes.
+                  {calm
+                    ? 'Calm mode gives you an extra half second.'
+                    : 'Hold your sign steady until the ring fills.'}
                 </p>
               </div>
             </Card>

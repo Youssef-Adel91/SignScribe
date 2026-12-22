@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { alphabetOfSetting } from '../config/alphabet';
 import { useCtx, useScreenNumber, useSend } from '../state/MachineProvider';
-import { MODE_LABEL, TASK_SETS, isSuccess, type Task } from './design';
+import { modeLabel, TASK_SETS, isSuccess, type Task } from './design';
 import { TASKS_PER_BLOCK } from './flow';
 import {
   comparisonCsv,
@@ -22,6 +22,9 @@ import { ProfileForm } from './ProfileForm';
 import type { SessionMeta } from './profile';
 import { useCtx as useSettings } from '../state/MachineProvider';
 import { Outside } from '../ui/Overlay';
+import { SECOND, setChooser, setFaceNeeded } from './technique';
+import { gazeStore, useGaze } from '../gaze/store';
+import { startRun } from '../gaze/session';
 import styles from './Study.module.css';
 
 const fmtMs = (ms: number | null) => (ms === null ? 'n/a' : `${(ms / 1000).toFixed(1)} s`);
@@ -100,7 +103,34 @@ export function StudyPanel() {
   const plan = study?.state.plan ?? null;
   const running = phase?.kind === 'running';
   const block = phase && 'block' in phase ? plan?.blocks[phase.block] : undefined;
-  const cameraRunning = running && block?.mode === 'camera';
+  // both the hand and the eye technique use the app itself; the keyboard has its own form
+  const cameraRunning = running && !!block && block.mode !== 'keyboard';
+  const gaze = useGaze((g) => g);
+  const [gazeNote, setGazeNote] = useState('');
+  // the technique of the block chooses, the other one does not; also between tasks, so the person can practise
+  const active = phase?.kind === 'ready' || phase?.kind === 'running';
+  // until the eyes are calibrated the hand still chooses, or nobody could get through the setup screens
+  const eyesNow = active && block?.mode === 'eyes' && gaze.hasModel;
+  const eyeBlock = active && block?.mode === 'eyes';
+  useEffect(() => {
+    if (SECOND === 'eyes') setFaceNeeded(eyeBlock);
+  }, [eyeBlock]);
+  useEffect(() => {
+    if (SECOND !== 'eyes') return;
+    setChooser(eyesNow ? 'eyes' : 'hand');
+    // no drift correction learned from the hand: the hand block must not change how the eye block works
+    gazeStore.set({ learn: false });
+    send({
+      type: 'CHOOSE_GAZE',
+      gazePointer: eyesNow,
+      gazeCursor: eyesNow,
+      gazeHints: false,
+      gazeAway: false,
+      gazeHighlight: false,
+      gazeAdapt: false,
+    });
+    return () => setChooser('both');
+  }, [eyesNow, send]);
   const rec = useTrialRecorder(cameraRunning);
   const camStats = useCameraStats(cameraRunning);
   const settings = useSettings();
@@ -119,7 +149,8 @@ export function StudyPanel() {
   useEffect(() => {
     if (!cameraRunning) return;
     armed.current = false;
-    send({ type: 'STUDY_RESTART' });
+    // the task words are English, also when an earlier person left the app in Arabic
+    send({ type: 'STUDY_RESTART', alphabet: SECOND === 'eyes' ? 'english' : undefined });
   }, [cameraRunning, startedAt, send]);
 
   // camera trial ends by itself when the person confirms the sentence (screen 12)
@@ -142,10 +173,22 @@ export function StudyPanel() {
         endedBy: 'done',
         finalText: sentence,
         alphabet: alphabetOfSetting(settings.alphabet).id,
+        gazeErrorPx: block?.mode === 'eyes' ? (gazeStore.state.report?.medianPx ?? null) : null,
         ...camStats(),
       },
     });
-  }, [study, phase, cameraRunning, screen, task, sentence, rec, camStats, settings.alphabet]);
+  }, [
+    study,
+    phase,
+    cameraRunning,
+    block?.mode,
+    screen,
+    task,
+    sentence,
+    rec,
+    camStats,
+    settings.alphabet,
+  ]);
 
   if (!study) return null;
   const { state, dispatch } = study;
@@ -161,8 +204,9 @@ export function StudyPanel() {
         success: false,
         endedBy: 'gaveup',
         finalText: sentence,
-        alphabet: block?.mode === 'camera' ? alphabetOfSetting(settings.alphabet).id : '',
-        ...(block?.mode === 'camera' ? camStats() : NO_CAMERA_STATS),
+        alphabet: block?.mode === 'keyboard' ? '' : alphabetOfSetting(settings.alphabet).id,
+        gazeErrorPx: block?.mode === 'eyes' ? (gazeStore.state.report?.medianPx ?? null) : null,
+        ...(block?.mode === 'keyboard' ? NO_CAMERA_STATS : camStats()),
       },
     });
   };
@@ -207,6 +251,33 @@ export function StudyPanel() {
       />
     );
 
+  // while a task runs only the time and the way out: the full console would cover the tiles (the task is at the top)
+  if (SECOND === 'eyes' && running)
+    return (
+      <Outside>
+        <aside
+          className={`${styles.panel} ${styles.small}`}
+          aria-label="Study console"
+          data-testid="study-panel"
+        >
+          Time: {fmtMs(Math.max(0, now - (phase?.kind === 'running' ? phase.startedAt : now)))}{' '}
+          <button type="button" onClick={giveUp}>
+            Participant gave up
+          </button>
+        </aside>
+        {task && (
+          <div className={`${styles.task} ${styles.note}`} role="note">
+            Your task: at the <strong>{task.place}</strong>, say{' '}
+            <strong>{task.words.join(' and ').toLowerCase()}</strong>.
+            {eyesNow && gaze.moved && ' (Your head moved: sit as you did before.)'}
+          </div>
+        )}
+      </Outside>
+    );
+
+  // the calibration dots go to every corner: nothing of the study may lie on top of them
+  if (gaze.phase === 'calibrating' || gaze.phase === 'testing') return null;
+
   return (
     <>
       {running && block?.mode === 'keyboard' && task && (
@@ -250,7 +321,13 @@ export function StudyPanel() {
               </label>
               <button
                 type="button"
-                onClick={() => dispatch({ type: 'START', participant: Number(participant) || 0 })}
+                onClick={() =>
+                  dispatch({
+                    type: 'START',
+                    participant: Number(participant) || 0,
+                    second: SECOND,
+                  })
+                }
               >
                 Start session
               </button>
@@ -269,7 +346,7 @@ export function StudyPanel() {
               <>
                 <p>
                   Participant {plan.participant}: block {phase.block + 1} of 2,{' '}
-                  <strong>{MODE_LABEL[block.mode]}</strong>, task {phase.task + 1} of{' '}
+                  <strong>{modeLabel(block.mode, SECOND)}</strong>, task {phase.task + 1} of{' '}
                   {TASKS_PER_BLOCK}
                 </p>
                 <div className={styles.task}>
@@ -279,12 +356,44 @@ export function StudyPanel() {
                 {phase.kind === 'ready' && (
                   <>
                     <p>
-                      {block.mode === 'camera'
-                        ? 'Camera: the app restarts at the context screen (04). Setup and settings are kept.'
-                        : 'Keyboard: a plain form opens over the app.'}
+                      {block.mode === 'keyboard'
+                        ? 'Keyboard: a plain form opens over the app.'
+                        : 'Camera: the app restarts at the context screen (04). Setup and settings are kept.'}
                     </p>
+                    {block.mode === 'eyes' && (
+                      <>
+                        <p data-testid="study-gaze">
+                          Eyes:{' '}
+                          {gaze.status !== 'running'
+                            ? `${gaze.status}. ${gaze.message}`
+                            : !gaze.hasModel
+                              ? `not calibrated yet. ${gaze.message}`
+                              : gaze.moved
+                                ? 'the person moved: sit as before, or calibrate again'
+                                : gaze.report
+                                  ? `error about ${Math.round(gaze.report.medianPx)} px${gaze.report.medianPx > 250 ? ' (high: more light on the face, sit still, calibrate again)' : ' (good)'}`
+                                  : 'calibrated. Now do the accuracy test'}{' '}
+                          {gazeNote}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setGazeNote(startRun('calibrating') ?? '')}
+                        >
+                          Calibrate the eyes
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!gaze.hasModel}
+                          onClick={() => setGazeNote(startRun('testing') ?? '')}
+                        >
+                          Accuracy test
+                        </button>
+                        <p>Choose by looking. Thumbs up = next, thumbs down = back.</p>
+                      </>
+                    )}
                     <button
                       type="button"
+                      disabled={block.mode === 'eyes' && !(gaze.hasModel && gaze.report)}
                       onClick={() => dispatch({ type: 'BEGIN', now: Date.now() })}
                     >
                       Start task
@@ -315,7 +424,7 @@ export function StudyPanel() {
                   </tr>
                 </thead>
                 <tbody>
-                  {summarize(state.data).map((m) => (
+                  {summarize(state.data, SECOND).map((m) => (
                     <tr key={m.mode}>
                       <td>{m.mode}</td>
                       <td>{m.trials}</td>
@@ -344,6 +453,7 @@ export function StudyPanel() {
         >
           Your task: at the <strong>{task.place}</strong>, say{' '}
           <strong>{task.words.join(' and ').toLowerCase()}</strong>.
+          {eyesNow && gaze.moved && ' (Your head moved: sit as you did before.)'}
         </div>
       )}
     </>

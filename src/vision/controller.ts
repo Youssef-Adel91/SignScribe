@@ -37,6 +37,11 @@ export interface ControllerInput {
   checks: Checks | null;
   /** hold-time setting from screen 14; absent = automatic */
   dwell?: DwellSetting;
+  calm?: boolean;
+  /** study block with the eye pointer: a pointing hand chooses nothing */
+  pointerOff?: boolean;
+  /** screen 10 of the tile study: thumbs up / down count anywhere, a fist (a resting hand) does nothing */
+  thumbsAnywhere?: boolean;
 }
 
 export interface HandView {
@@ -44,6 +49,8 @@ export interface HandView {
   gesture: GestureLabel;
   confidence: number;
   inZone: boolean;
+  /** wrist, normalised like the landmarks: lets a view be matched to its hand in the frame (the AR tag uses it) */
+  wrist?: { x: number; y: number };
 }
 
 export interface VisionUI {
@@ -51,7 +58,7 @@ export interface VisionUI {
   handViews: HandView[];
   /** viewport px, filtered, or null when nobody is pointing */
   pointer: Pt | null;
-  dwell: { id: string | null; progress: number; ms: number };
+  dwell: { id: string | null; progress: number; ms: number; releasing?: boolean };
   wake: number;
   help: number;
   command: { label: GestureLabel | null; progress: number };
@@ -250,26 +257,35 @@ export class GestureController {
     }
 
     // --- pointer + dwell (not while both hands are up for help, or while the hand is lost)
-    const pointing = hands.find((h) => h.g.label === 'point');
+    const pointing = inp.pointerOff ? undefined : hands.find((h) => h.g.label === 'point');
     let pointer: Pt | null = null;
     if (pointing && !bothOpen && !this.lost) {
       const tip = pointing.obs.landmarks[LM.INDEX_TIP];
       pointer = this.filter.filter(cameraToScreen(tip, inp.viewport.w, inp.viewport.h), t);
       this.lastPointer = pointer;
       this.lastPointerT = t;
-    } else if (t - this.lastPointerT <= POINTER_GRACE_MS && !bothOpen && !this.lost) {
+    } else if (
+      !inp.pointerOff &&
+      t - this.lastPointerT <= POINTER_GRACE_MS &&
+      !bothOpen &&
+      !this.lost
+    ) {
       pointer = this.lastPointer;
     } else {
       this.filter.reset();
       this.lastPointer = null;
     }
-    const d = this.dwell.update(pointer, this.getTargets(), t);
+    const duration = inp.calm ? 1600 : undefined;
+    const d = this.dwell.update(pointer, this.getTargets(), t, duration);
     if (d.fired) events.push(d.fired.event);
 
     // --- command gestures
     const zoneOnly = ZONE_ONLY_SCREENS.has(inp.screen);
-    const candidates = hands.filter(
-      (h) => COMMAND_LABELS.includes(h.g.label) && (!zoneOnly || h.inZone),
+    const tiles = !!inp.thumbsAnywhere && inp.screen === 10;
+    const candidates = hands.filter((h) =>
+      tiles
+        ? h.g.label === 'up' || h.g.label === 'down'
+        : COMMAND_LABELS.includes(h.g.label) && (!zoneOnly || h.inZone),
     );
     const cmdHand = candidates.find((h) => h.inZone) ?? candidates[0] ?? null;
     const label = !bothOpen && !this.lost && cmdHand ? cmdHand.g.label : null;
@@ -311,9 +327,15 @@ export class GestureController {
         gesture: h.g.label,
         confidence: h.conf,
         inZone: h.inZone,
+        wrist: { x: h.obs.landmarks[0].x, y: h.obs.landmarks[0].y },
       })),
       pointer,
-      dwell: { id: d.fired ? null : d.targetId, progress: d.progress, ms: this.dwell.adaptive.ms },
+      dwell: {
+        id: d.fired ? null : d.targetId,
+        progress: d.progress,
+        ms: duration ?? this.dwell.adaptive.ms,
+        releasing: this.dwell.waitingForRelease,
+      },
       wake,
       help,
       command: { label: cmd && label !== this.blockedLabel ? label : null, progress: cmdProgress },

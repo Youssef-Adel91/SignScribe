@@ -1,0 +1,148 @@
+.page {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: 14px 20px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 15px;
+}
+.h1 {
+  font-size: 22px;
+  margin-bottom: 10px;
+}
+.body {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.left {
+  flex: 1;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+}
+.cam {
+  position: relative;
+  width: min(100%, calc((100vh - 150px) * 4 / 3));
+  aspect-ratio: 4 / 3;
+  margin: 0 auto;
+}
+.cam > section {
+  position: absolute;
+  inset: 0;
+}
+.guide {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px 16px;
+  text-align: center;
+  color: #fff;
+  background: rgba(11, 18, 32, 0.88);
+  font-size: 19px;
+  border-radius: 0 0 14px 14px;
+}
+.guide strong {
+  font-size: clamp(30px, 5vw, 58px);
+  line-height: 1.1;
+}
+.go {
+  background: rgba(21, 128, 61, 0.92);
+}
+.lower {
+  background: rgba(30, 58, 138, 0.92);
+}
+.show,
+.hold {
+  background: rgba(11, 18, 32, 0.88);
+}
+.bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 8px;
+  background: #5eead4;
+}
+.note {
+  margin-top: 10px;
+  padding: 10px 14px;
+  text-align: center;
+  font-size: 19px;
+  font-weight: 600;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+}
+.good {
+  background: var(--green-bg);
+  color: var(--green-ink);
+}
+.bad {
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+}
+.side {
+  flex: none;
+  width: 400px;
+  display: grid;
+  gap: 12px;
+}
+.card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+.card h2 {
+  font-size: 17px;
+}
+.card button,
+.card input {
+  padding: 5px 12px;
+  border: 1.5px solid var(--line-3);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+.card button:disabled {
+  opacity: 0.45;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.name {
+  flex: 1;
+  font-weight: 600;
+}
+.card table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.card th,
+.card td {
+  border: 1px solid var(--line-2);
+  padding: 4px 6px;
+  text-align: center;
+}
+.diag {
+  background: var(--teal-bg);
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .body {
+    flex-direction: column;
+  }
+  .side,
+  .left {
+    width: 100%;
+    position: static;
+  }
+}

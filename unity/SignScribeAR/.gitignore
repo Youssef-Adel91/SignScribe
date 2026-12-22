@@ -1,0 +1,19 @@
+# Unity generates these when the project is opened: never commit them
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+*.csproj
+*.sln
+*.pidb
+*.booproj
+*.unityproj
+*.apk
+*.aab
+*.unitypackage
+# Vuforia: your license key lives in Assets/Resources/VuforiaConfiguration.asset after you paste it: keep it local
+/Assets/Resources/VuforiaConfiguration.asset*

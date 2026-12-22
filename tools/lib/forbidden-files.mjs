@@ -34,6 +34,14 @@ function knnProblem(file, read) {
 
 const RULES = [
   {
+    test: (p) =>
+      /(^|\/)faces\/|\.embeddings/i.test(p) ||
+      /^tools\/face\/(?:(?:out|data|calibration|test|enroll)\/|.*\.(?:jpe?g|png|webp|mp4|avi|mov|webm|npy|npz|pkl|h5|zip)$)/i.test(
+        p,
+      ),
+    why: 'face samples, gallery files and individual results must stay on the local computer',
+  },
+  {
     test: (p) => p.startsWith('ml/data/'),
     why: 'ml/data/ holds imported takes / landmarks: data is never committed',
   },

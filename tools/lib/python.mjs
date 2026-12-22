@@ -1,4 +1,5 @@
-// Which Python the tools use, decided in ONE place: PYTHON env, then the repo's .venv, then `python` on Windows / `python3` elsewhere.
+// Which Python the tools use, decided in ONE place: PYTHON env, then the repo's .venv, then the team's .venv one folder above the
+// repo (the team setup: ..\.venv), then `python` on Windows / `python3` elsewhere.
 // Used by tools/verify-all.mjs, tools/demo-all.mjs and the e2e launchers that start Python scripts.
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,11 +10,11 @@ export function resolvePython(
   { platform = process.platform, env = process.env, exists = existsSync } = {},
 ) {
   if (env.PYTHON) return env.PYTHON;
-  const venv = resolve(
-    root,
-    platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python',
-  );
-  if (exists(venv)) return venv;
+  const exe = platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python';
+  for (const dir of [root, resolve(root, '..')]) {
+    const venv = resolve(dir, exe);
+    if (exists(venv)) return venv;
+  }
   return platform === 'win32' ? 'python' : 'python3';
 }
 

@@ -170,12 +170,14 @@ def build_report(dir_: Path, exclude_flagged: bool = False) -> str:
     comps = read_csv(find(dir_, "comparison"))
     profiles = read_csv(find(dir_, "profile"))
     sessions = read_csv(find(dir_, "session"))
-    out = ["# Comparison study: camera hand signs vs keyboard and mouse", ""]
+    second = "eyes" if any(t["mode"] == "eyes" for t in trials) else "keyboard"
+    title = "hand pointing (camera) vs eye pointing (eyes)" if second == "eyes" else "camera hand signs vs keyboard and mouse"
+    out = [f"# Comparison study: {title}", ""]
     if not trials:
         return "\n".join(out + ["No trials found in this folder. Export the CSV files from the study console first."]) + "\n"
 
     pp = per_participant(trials)
-    complete = sorted(p for p in pp if {"camera", "keyboard"} <= set(pp[p]) and all(len(pp[p][m]["seconds"]) >= 1 for m in ("camera", "keyboard")))
+    complete = sorted(p for p in pp if {"camera", second} <= set(pp[p]) and all(len(pp[p][m]["seconds"]) >= 1 for m in ("camera", second)))
     left_out = sorted(set(pp) - set(complete))
     out += [
         f"- files read from `{dir_}`; trials: {len(trials)}, participants with both methods: **{len(complete)}**"
@@ -205,34 +207,34 @@ def build_report(dir_: Path, exclude_flagged: bool = False) -> str:
 
     # task measures: per participant the median of their trials per method
     out += ["", "## Task measures (median of each person's trials, then median over people)", "",
-            "Paired Wilcoxon signed-rank, camera vs keyboard. r = matched-pairs rank-biserial (positive: camera larger). `n used` = pairs with a difference.", "",
-            "| measure | pairs | camera | keyboard | p | r | n used |", "| --- | --- | --- | --- | --- | --- | --- |"]
+            f"Paired Wilcoxon signed-rank, camera vs {second}. r = matched-pairs rank-biserial (positive: camera larger). `n used` = pairs with a difference.", "",
+            f"| measure | pairs | camera | {second} | p | r | n used |", "| --- | --- | --- | --- | --- | --- | --- |"]
     def pairs_for(key, agg=statistics.median):
-        return [(agg(pp[p]["camera"][key]), agg(pp[p]["keyboard"][key])) for p in complete]
+        return [(agg(pp[p]["camera"][key]), agg(pp[p][second][key])) for p in complete]
     out.append(paired_row("time per task (s)", pairs_for("seconds"), " s", 1))
     out.append(paired_row("errors per task", pairs_for("errors"), "", 1))
     out.append(paired_row("attempts per task", pairs_for("attempts"), "", 1))
     out.append(paired_row("success rate", pairs_for("success", statistics.mean), "", 2))
-    gave = {m: sum(sum(pp[p][m]["gaveup"]) for p in pp) for m in ("camera", "keyboard")}
-    out += ["", f"Trials where the participant gave up: camera {int(gave['camera'])}, keyboard {int(gave['keyboard'])}."]
+    gave = {m: sum(sum(pp[p][m]["gaveup"]) for p in pp) for m in ("camera", second)}
+    out += ["", f"Trials where the participant gave up: camera {int(gave['camera'])}, {second} {int(gave[second])}."]
 
     # survey
     if scores:
         by = defaultdict(dict)
         for r in scores:
             by[r["participant"]][r["mode"]] = r
-        both = [p for p in complete if {"camera", "keyboard"} <= set(by.get(p, {}))]
+        both = [p for p in complete if {"camera", second} <= set(by.get(p, {}))]
         if exclude_flagged:
-            both = [p for p in both if (p, "camera") not in flagged and (p, "keyboard") not in flagged]
+            both = [p for p in both if (p, "camera") not in flagged and (p, second) not in flagged]
         out += ["", "## Survey", "",
                 "Dimensions: mean of the items of each dimension, 1 = strongly disagree, 5 = strongly agree; the two reverse-worded items are flipped first. SUS: System Usability Scale, 0 to 100 (Brooke, 1996).", "",
-                "| measure | pairs | camera | keyboard | p | r | n used |", "| --- | --- | --- | --- | --- | --- | --- |"]
+                f"| measure | pairs | camera | {second} | p | r | n used |", "| --- | --- | --- | --- | --- | --- | --- |"]
         for d in DIMENSIONS:
-            pairs = [(f(by[p]["camera"][d]), f(by[p]["keyboard"][d])) for p in both]
+            pairs = [(f(by[p]["camera"][d]), f(by[p][second][d])) for p in both]
             pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
             out.append(paired_row(d, pairs, "", 2))
         if any("sus" in by[p]["camera"] for p in both):
-            pairs = [(f(by[p]["camera"].get("sus")), f(by[p]["keyboard"].get("sus"))) for p in both]
+            pairs = [(f(by[p]["camera"].get("sus")), f(by[p][second].get("sus"))) for p in both]
             pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
             out.append(paired_row("SUS (0-100)", pairs, "", 1))
         out += ["", ("Surveys with careless-looking answers were EXCLUDED from this table (--exclude-flagged)." if exclude_flagged else "All surveys are included in this table (use --exclude-flagged to leave out the ones listed below).")]
@@ -241,11 +243,11 @@ def build_report(dir_: Path, exclude_flagged: bool = False) -> str:
             out += ["", "A flag is a reason to look at the survey, not proof. Decide before reading the results whether flagged surveys are excluded, and say which you chose."]
     # direct comparison
     if comps:
-        out += ["", "## Direct comparison (asked once, after both methods)", "", "| question | camera | no difference | keyboard | sign test p (camera vs keyboard) |", "| --- | --- | --- | --- | --- |"]
+        out += ["", "## Direct comparison (asked once, after both methods)", "", f"| question | camera | no difference | {second} | sign test p (camera vs {second}) |", "| --- | --- | --- | --- | --- |"]
         labels = {"cmp_easier": "easier to use", "cmp_enjoy": "enjoyed more", "cmp_choose": "would choose next time"}
         for key, label in labels.items():
             c = Counter(r.get(key, "") for r in comps)
-            out.append(f"| {label} | {c['camera']} | {c['same']} | {c['keyboard']} | {sign_test(c['camera'], c['keyboard']):.3f} |")
+            out.append(f"| {label} | {c['camera']} | {c['same']} | {c[second]} | {sign_test(c['camera'], c[second]):.3f} |")
     # camera performance
     fps = [f(t["camera_fps"]) for t in trials if t["mode"] == "camera" and t.get("camera_fps")]
     infer = [f(t["model_ms_mean"]) for t in trials if t["mode"] == "camera" and t.get("model_ms_mean")]

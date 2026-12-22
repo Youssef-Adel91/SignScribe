@@ -11,7 +11,9 @@ const root = resolve(import.meta.dirname, '..');
 const python = resolvePython(root);
 const hasCv2 = spawnSync(python, ['-c', 'import cv2, numpy'], { stdio: 'ignore' }).status === 0;
 const hasPytest = spawnSync(python, ['-c', 'import pytest'], { stdio: 'ignore' }).status === 0;
+const hasGazeLibs = spawnSync(python, ['-c', 'import numpy, scipy, PIL'], { stdio: 'ignore' }).status === 0;
 const hasDollarpy = spawnSync(python, ['-c', 'import dollarpy'], { stdio: 'ignore' }).status === 0;
+const hasCv = spawnSync(python, ['-c', 'import cv2, numpy'], { stdio: 'ignore' }).status === 0;
 const hasModels =
   existsSync(resolve(root, 'public/models/hand_landmarker.task')) &&
   existsSync(resolve(root, 'public/models/ort/ort-wasm-simd-threaded.wasm'));
@@ -29,6 +31,8 @@ const steps = [
     skip: hasModels ? null : 'run `npm run models` first',
   },
   { name: 'sentence server + app', cmd: ['npm', ['run', 'e2e:server']] },
+  { name: 'finished words to the AR app (socket)', cmd: ['npm', ['run', 'e2e:words']] },
+  { name: 'gaze mode + body actions in a browser', cmd: ['npm', ['run', 'e2e:gaze']] },
   {
     name: 'Python tools (ml/)',
     cmd: [python, ['-m', 'pytest', '-q'], { cwd: resolve(root, 'ml') }],
@@ -52,12 +56,22 @@ const steps = [
         : 'needs pytest and dollarpy: pip install -r tools/dollarpy/requirements.txt',
   },
   {
-    name: 'Python tools (tools/common, frame bridge)',
-    cmd: [python, ['-m', 'pytest', '-q', 'tools/common']],
+    name: 'Python tools (tools/gaze)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/gaze']],
     skip:
-      hasPytest && hasCv2
+      hasPytest && hasGazeLibs
         ? null
-        : 'needs pytest and opencv-python: pip install -r tools/dollarpy/requirements.txt',
+        : 'needs pytest, numpy, scipy and pillow: pip install -r tools/gaze/requirements.txt',
+    },
+    {
+    name: 'Local camera bridge (tools/common)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/common']],
+    skip: hasPytest && hasCv ? null : 'needs pytest, numpy and OpenCV',
+  },
+  {
+    name: 'Local face logic (generated data, tools/face)',
+    cmd: [python, ['-m', 'pytest', '-q', 'tools/face']],
+    skip: hasPytest && hasCv ? null : 'needs pytest, numpy and OpenCV',
   },
   {
     name: 'Python tools (tools/bluetooth)',

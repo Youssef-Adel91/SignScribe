@@ -1,4 +1,4 @@
-import { planFor, type Plan } from './design';
+import { planFor, type Plan, type SecondMode } from './design';
 import type { Answers, Preference } from './survey';
 import { emptyData, type ComparisonLog, type StudyData, type TrialLog } from './log';
 import type { ProfileAnswers, SessionMeta } from './profile';
@@ -25,7 +25,7 @@ export interface StudyState {
 export const TASKS_PER_BLOCK = 3;
 
 export type Action =
-  | { type: 'START'; participant: number }
+  | { type: 'START'; participant: number; second?: SecondMode }
   | { type: 'PROFILE'; answers: ProfileAnswers; session: SessionMeta; at: string }
   | { type: 'BEGIN'; now: number }
   | {
@@ -46,7 +46,7 @@ export function studyReducer(s: StudyState, a: Action): StudyState {
   const { plan, phase } = s;
   switch (a.type) {
     case 'START':
-      return { ...s, plan: planFor(a.participant), phase: { kind: 'profile' } };
+      return { ...s, plan: planFor(a.participant, a.second), phase: { kind: 'profile' } };
     case 'PROFILE': {
       if (phase.kind !== 'profile' || !plan) return s;
       return {
