@@ -159,15 +159,31 @@ def read_csv(path: Path):
         return list(csv.DictReader(fh))
 
 
-def read_all(folder: Path, stem: str, participant=None):
-    """every signscribe-<stem>-*.csv in the folder, rows tagged with the participant id when given"""
-    rows = []
-    for p in sorted(folder.glob(f"signscribe-{stem}*.csv")):
-        for r in read_csv(p):
-            if participant is not None:
-                r["participant"] = participant
-            rows.append(r)
-    return rows
+def read_all(folder: Path, stem: str):
+    """the rows of every signscribe-<stem>-*.csv in the folder"""
+    return [r for p in sorted(folder.glob(f"signscribe-{stem}*.csv")) for r in read_csv(p)]
+
+
+def from_test_browser(dir_: Path) -> bool:
+    """True when a session was recorded by the automatic checks (headless browser): test data, not a person"""
+    return any("Headless" in p.read_text(encoding="utf-8") for p in dir_.rglob("signscribe-session*.csv"))
+
+
+def own_rows(folder: Path, trials, scores):
+    """The app keeps every session in the browser, so the second export of a laptop also holds the first person's rows.
+    A folder is ONE person: with several participant numbers in it, keep the number of the folder (P02 -> 2) or stop."""
+    numbers = {r["participant"] for r in trials}
+    if len(numbers) > 1:
+        digits = "".join(ch for ch in folder.name if ch.isdigit())
+        mine = next((n for n in numbers if digits and n.isdigit() and int(n) == int(digits)), None)
+        if mine is None:
+            raise SystemExit(f"error: {folder} holds participants {', '.join(sorted(numbers))} and none of them matches the folder name. "
+                             "Name the folder after the number typed in the study console (P02 for participant 2).")
+        trials = [r for r in trials if r["participant"] == mine]
+        scores = [r for r in scores if r["participant"] == mine]
+    for r in trials + scores:
+        r["participant"] = folder.name
+    return trials, scores
 
 
 def load(dir_: Path):
@@ -176,10 +192,10 @@ def load(dir_: Path):
     trials, scores, sources = [], [], []
     if subs and any(d.glob("signscribe-trials*.csv") for d in subs):
         for d in subs:
-            t = read_all(d, "trials", d.name)
+            t, sc = own_rows(d, read_all(d, "trials"), read_all(d, "scores"))
             if t:
                 trials += t
-                scores += read_all(d, "scores", d.name)
+                scores += sc
                 sources.append(d.name)
     else:
         trials, scores, sources = read_all(dir_, "trials"), read_all(dir_, "scores"), [dir_.name]
@@ -289,6 +305,10 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
     out += [f"- sources read: {', '.join(sources)}",
             f"- participants with both techniques: **{len(complete)}**" + (f"; left out (a technique is missing): {', '.join(left_out)}" if left_out else ""),
             f"- order: " + ", ".join(f"{m} first: {sum(1 for p in complete if firsts.get(p) == m)}" for m in MODES), ""]
+    if from_test_browser(dir_):
+        out += ["> **WARNING: some sessions were recorded in a headless test browser. That is test data, not people. Do not quote this report.**", ""]
+    gave_up = {m: sum(1 for t in trials if t["participant"] in complete and t["mode"] == m and t.get("ended_by") == "gaveup") for m in MODES}
+    out += ["- tasks given up (their time until giving up is included in the time measure): " + ", ".join(f"{m} {k}" for m, k in gave_up.items()), ""]
     n = len(complete)
     out += ["## Design", "",
             "Within-subject: every participant used both techniques on two different task sets (3 tasks each). Each person's",

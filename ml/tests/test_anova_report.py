@@ -142,6 +142,29 @@ def test_missing_technique_is_left_out_and_said(tmp_path):
     assert "both techniques: **2**" in r and "left out (a technique is missing): P03" in r
 
 
+def test_second_export_of_one_laptop_does_not_mix_people(tmp_path):
+    """the browser keeps all sessions: the P02 export also holds participant 1. Only participant 2 may count as P02."""
+    def trial(p, block, mode, secs):
+        return [p, block, mode, "A", "A1", f"2026-12-22T0{p}:0{block}:00Z", secs * 1000, 0, 0, 0, 0, 0, 1, "true", "done", "", "", "", "x"]
+    one = [trial(1, 0, "keyboard", 10), trial(1, 1, "camera", 20)]
+    two = [trial(2, 0, "camera", 90), trial(2, 1, "keyboard", 50)]
+    for name, rows in (("P01", one), ("P02", one + two)):
+        (tmp_path / name).mkdir()
+        write(tmp_path / name / "signscribe-trials-2026-12-22.csv", TRIAL_HEAD, rows)
+    r = ar.build_report(tmp_path)
+    assert "| P01 | keyboard | 20.00 | 10.00 |" in r and "| P02 | camera | 90.00 | 50.00 |" in r
+    (tmp_path / "P02").rename(tmp_path / "P07")
+    with pytest.raises(SystemExit, match="P07"):
+        ar.build_report(tmp_path)
+
+
+def test_warns_about_test_browser_data_and_counts_given_up_tasks(tmp_path):
+    session_folder(tmp_path / "P01", 1, True)
+    assert "WARNING" not in ar.build_report(tmp_path) and "camera 0, keyboard 0" in ar.build_report(tmp_path)
+    write(tmp_path / "P01" / "signscribe-session-2026-12-22.csv", ["participant", "user_agent"], [[0, "HeadlessChrome/140"]])
+    assert "test data, not people" in ar.build_report(tmp_path)
+
+
 def test_empty_folder(tmp_path):
     assert "No trials found" in ar.build_report(tmp_path)
 

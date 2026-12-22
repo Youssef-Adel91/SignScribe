@@ -47,8 +47,9 @@ def evaluate(people: dict, min_score: float):
 def report(conf, n, unknown, mode) -> str:
     labels = sorted(conf)
     preds = sorted({p for c in conf.values() for p in c} | set(labels))
-    w = max(len(x) for x in preds + labels + ["true \\ predicted"])
-    lines = [f"{mode}: {n} templates tested", "", f"{'true \\ predicted':<{w}}  " + "  ".join(f"{p:>{w}}" for p in preds)]
+    corner = "true \\ predicted"  # not inside the f-string: a backslash there needs Python 3.12
+    w = max(len(x) for x in preds + labels + [corner])
+    lines = [f"{mode}: {n} templates tested", "", f"{corner:<{w}}  " + "  ".join(f"{p:>{w}}" for p in preds)]
     for l in labels:
         lines.append(f"{l:<{w}}  " + "  ".join(f"{conf[l][p]:>{w}}" for p in preds))
     lines.append("")

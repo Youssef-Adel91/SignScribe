@@ -61,6 +61,13 @@ tools/bluetooth/devices.*.json
 !tools/bluetooth/devices.example.json
 # DOLLARPY: recorded movement templates are a person's data too (tools/dollarpy/README.md)
 tools/dollarpy/templates*.json
+# body actions and picture-card movements, one file per person (Phase IV, Person E), and the videos they are cut from
+*_actions.json
+*_objects.json
+movement-videos/
+# signed consent and session notes
+consent/
+*.bundle
 
 # PICTURE CARDS (docs/CARDS.md, Phase IV Person C): photos, labels, YOLO runs, weights and recorded card tracks stay on the team drive
 cards-dataset/
