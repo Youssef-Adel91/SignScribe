@@ -38,6 +38,8 @@ export interface ControllerInput {
   /** hold-time setting from screen 14; absent = automatic */
   dwell?: DwellSetting;
   calm?: boolean;
+  /** study block with the eye pointer: a pointing hand chooses nothing */
+  pointerOff?: boolean;
 }
 
 export interface HandView {
@@ -253,14 +255,19 @@ export class GestureController {
     }
 
     // --- pointer + dwell (not while both hands are up for help, or while the hand is lost)
-    const pointing = hands.find((h) => h.g.label === 'point');
+    const pointing = inp.pointerOff ? undefined : hands.find((h) => h.g.label === 'point');
     let pointer: Pt | null = null;
     if (pointing && !bothOpen && !this.lost) {
       const tip = pointing.obs.landmarks[LM.INDEX_TIP];
       pointer = this.filter.filter(cameraToScreen(tip, inp.viewport.w, inp.viewport.h), t);
       this.lastPointer = pointer;
       this.lastPointerT = t;
-    } else if (t - this.lastPointerT <= POINTER_GRACE_MS && !bothOpen && !this.lost) {
+    } else if (
+      !inp.pointerOff &&
+      t - this.lastPointerT <= POINTER_GRACE_MS &&
+      !bothOpen &&
+      !this.lost
+    ) {
       pointer = this.lastPointer;
     } else {
       this.filter.reset();

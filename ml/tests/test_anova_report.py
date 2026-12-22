@@ -175,6 +175,19 @@ def test_team_members_among_the_participants_are_named(tmp_path):
         ar.build_report(tmp_path, team=["P09"])
 
 
+def test_eye_pointer_as_the_second_technique(tmp_path):
+    for i in range(1, 6):
+        session_folder(tmp_path / f"P0{i}", i, i % 2 == 0)
+        for f in (tmp_path / f"P0{i}").glob("*.csv"):
+            f.write_text(f.read_text().replace("keyboard", "eyes"))
+    r = ar.build_report(tmp_path)
+    assert "hand pointing vs eye pointing" in r and "| hand mean | eyes mean |" in r and "hand first: 2, eyes first: 3" in r
+    f = next((tmp_path / "P03").glob("signscribe-trials*.csv"))
+    f.write_text(f.read_text().replace("eyes", "keyboard"))
+    with pytest.raises(SystemExit, match="different studies"):
+        ar.build_report(tmp_path)
+
+
 def test_empty_folder(tmp_path):
     assert "No trials found" in ar.build_report(tmp_path)
 

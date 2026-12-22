@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TASK_SETS, isSuccess, planFor } from '../src/study/design';
+import { secondFrom } from '../src/study/technique';
 import {
   COMPARISON,
   ITEMS,
@@ -31,7 +32,7 @@ const fill = (v: 1 | 2 | 3 | 4 | 5): Answers =>
   Object.fromEntries([...ITEMS, ...SUS_ITEMS].map((i) => [i.id, v])) as Answers;
 
 describe('counterbalancing', () => {
-  const plans = [0, 1, 2, 3].map(planFor);
+  const plans = [0, 1, 2, 3].map((p) => planFor(p));
   it('each mode is first for exactly half of any 4 participants', () => {
     expect(plans.filter((p) => p.blocks[0].mode === 'camera')).toHaveLength(2);
     expect(plans.filter((p) => p.blocks[0].mode === 'keyboard')).toHaveLength(2);
@@ -51,6 +52,28 @@ describe('counterbalancing', () => {
     for (const p of plans) expect(new Set(p.blocks.map((b) => b.mode)).size).toBe(2);
     expect(planFor(4).blocks).toEqual(planFor(0).blocks);
     expect(planFor(-1).blocks).toEqual(planFor(3).blocks);
+  });
+});
+
+describe('eye pointer as the second technique (no keyboard in the study)', () => {
+  it('takes the place of the keyboard in the same balanced order', () => {
+    for (const p of [1, 2, 3, 4, 5]) {
+      const kb = planFor(p).blocks;
+      const eyes = planFor(p, 'eyes').blocks;
+      expect(eyes.map((b) => b.set)).toEqual(kb.map((b) => b.set));
+      expect(eyes.map((b) => b.mode)).toEqual(
+        kb.map((b) => (b.mode === 'keyboard' ? 'eyes' : 'camera')),
+      );
+    }
+  });
+  it('is chosen only by ?second=eyes, and the comparison question names the two techniques', () => {
+    expect(secondFrom('?study=1')).toBe('keyboard');
+    expect(secondFrom('?study=1&second=eyes')).toBe('eyes');
+    expect(comparisonOptions(0, 'eyes').map((o) => o.label)).toEqual([
+      'Hand pointing',
+      'No difference',
+      'Eye pointing',
+    ]);
   });
 });
 

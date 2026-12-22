@@ -1,4 +1,4 @@
-import type { Mode, TaskSetId } from './design';
+import type { Mode, SecondMode, TaskSetId } from './design';
 import { ITEMS, SUS_ITEMS, scores, susScore, type Answers, type Preference } from './survey';
 import { PROFILE, type ProfileAnswers, type SessionMeta } from './profile';
 
@@ -29,6 +29,8 @@ export interface TrialLog {
   delegate: 'GPU' | 'CPU' | null;
   /** camera trials: the sign alphabet that was active ('asl' | 'arsl'); '' for keyboard trials and for data saved before this field existed */
   alphabet?: string;
+  /** eye trials: the median error (px) of the accuracy test after the last calibration; null when it was not done */
+  gazeErrorPx?: number | null;
 }
 
 export interface ProfileLog {
@@ -99,6 +101,7 @@ export function trialsCsv(d: StudyData): string {
     'model_ms_mean',
     'delegate',
     'alphabet',
+    'gaze_error_px',
     'final_text',
   ];
   const lines = d.trials.map((t) =>
@@ -122,6 +125,7 @@ export function trialsCsv(d: StudyData): string {
       t.inferMsMean === null ? '' : t.inferMsMean.toFixed(2),
       t.delegate ?? '',
       t.alphabet ?? '',
+      t.gazeErrorPx == null ? '' : Math.round(t.gazeErrorPx),
       t.finalText,
     ]),
   );
@@ -231,8 +235,8 @@ export interface ModeSummary {
 }
 
 /** per-mode means over all participants; numbers come only from logged trials, never from assumptions */
-export function summarize(d: StudyData): ModeSummary[] {
-  return (['camera', 'keyboard'] as const).map((mode) => {
+export function summarize(d: StudyData, second: SecondMode = 'keyboard'): ModeSummary[] {
+  return (['camera', second] as const).map((mode) => {
     const t = d.trials.filter((x) => x.mode === mode);
     const mean = (f: (x: TrialLog) => number) =>
       t.length ? t.reduce((s, x) => s + f(x), 0) / t.length : null;

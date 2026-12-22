@@ -1,4 +1,4 @@
-import type { Mode } from './design';
+import { modeLabel, type Mode, type SecondMode } from './design';
 
 /**
  * Post-task survey. Rules followed (Lab 3): every question is closed, asks about one thing, is worded
@@ -196,9 +196,12 @@ export const COMPARISON = [
 ] as const;
 
 /** The two real choices swap sides for every second participant, so position does not favour one method. */
-export function comparisonOptions(participant: number): { value: Preference; label: string }[] {
-  const camera = { value: 'camera' as const, label: 'Camera hand signs' };
-  const keyboard = { value: 'keyboard' as const, label: 'Keyboard and mouse' };
+export function comparisonOptions(
+  participant: number,
+  second: SecondMode = 'keyboard',
+): { value: Preference; label: string }[] {
+  const camera = { value: 'camera' as const, label: modeLabel('camera', second) };
+  const other = { value: second, label: modeLabel(second, second) };
   const same = { value: 'same' as const, label: 'No difference' };
-  return participant % 2 === 0 ? [camera, same, keyboard] : [keyboard, same, camera];
+  return participant % 2 === 0 ? [camera, same, other] : [other, same, camera];
 }

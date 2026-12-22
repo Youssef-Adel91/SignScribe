@@ -127,7 +127,7 @@ function Body() {
         {GAZE && <OftenMarks />}
         {GAZE && <AdaptNote />}
         {GAZE && <CalibrationDots />}
-        {GAZE && <GazePanel />}
+        {GAZE && !STUDY && <GazePanel />}
         {!STUDY && !COLLECT && <FrameBridge />}
         <PointerOverlay />
         <StatusBanner />

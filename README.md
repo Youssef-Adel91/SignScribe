@@ -29,6 +29,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?dev=1#7`             | jump to screen 7                                                                                   |
 | `/?dev=1&vision=off`    | no camera at all (layout work, screenshots)                                                        |
 | `/?study=1`             | comparison study console (facilitator): camera vs keyboard + mouse, surveys, CSV export. See `docs/STUDY.md` |
+| `/?study=1&second=eyes` | the same study without a keyboard: pointing by hand vs choosing by looking (docs/STUDY_SCRIPT.md) |
 | `/?collect=1`           | data collection for the letter model (researcher tool): guided run (5 takes per letter by default, automatic), per-letter gaps. See `docs/MODEL_HANDOFF.md` |
 | `/?woz=1`               | Wizard of Oz: a facilitator types the letters (no model needed) |
 | `/?perf=1`              | record 30 s of fps / model time / stalls on the real camera (`docs/PERF.md`) |

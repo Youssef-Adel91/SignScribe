@@ -24,6 +24,7 @@
     "check:staged": "node tools/check-staged.mjs",
     "hooks:install": "node tools/install-hooks.mjs",
     "e2e:study": "node tools/e2e/study.mjs",
+    "e2e:study-eyes": "node tools/e2e/study-eyes.mjs",
     "e2e:collect": "node tools/e2e/collect.mjs",
     "ml:test": "cd ml && python3 -m pytest -q",
     "e2e:cards": "node tools/e2e/cards.mjs",

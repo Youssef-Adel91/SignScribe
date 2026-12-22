@@ -1,5 +1,6 @@
 import { objectActions, offerSegment, PATH_TRACKER } from '../cards/trackActions';
 import { receiveAction } from '../nlp/remoteAction';
+import { eyesOnly } from '../study/technique';
 import { useEffect } from 'react';
 import { alphabetOfSetting } from '../config/alphabet';
 import { Machine } from '../state/MachineProvider';
@@ -208,14 +209,18 @@ export function VisionProvider() {
       const snap = actor.getSnapshot();
       const screen = screenOf(snap.value, snap.context);
       // on the card screen a hand holds the card and the camera may not see it: a card in view counts as presence
+      // study block with the eye pointer: the hand may rest, so its absence is not "hand lost"
+      const eyes = eyesOnly();
       const needsHand =
-        snap.matches('spell') ||
-        snap.matches('wordSuggestion') ||
-        (snap.matches('cards') && !visionStore.state.cards.ui.box);
+        !eyes &&
+        (snap.matches('spell') ||
+          snap.matches('wordSuggestion') ||
+          (snap.matches('cards') && !visionStore.state.cards.ui.box));
       const checks = evaluateChecks(visionStore.state.luma, frame);
       const calm = (screen === 6 || screen === 7) && snap.context.face.calm.phase === 'active';
       const { events, ui } = controller.step(frame, {
         calm,
+        pointerOff: eyes,
         screen,
         signingHand: snap.context.hand,
         dwell: snap.context.dwell,
