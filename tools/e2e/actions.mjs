@@ -158,6 +158,60 @@ try {
     await s.play([], 900);
   });
   check('app: a 3 s wave without a hold opens help, once', (await help()) === 1);
+  // the moving letters: record J and Z, then write a Z on the spelling screen with these recordings
+  await page.goto(`${base}?dev=1&vision=mock&actions=1&letters=1`);
+  await page.waitForFunction(() => window.__signscribe !== undefined);
+  const draw = (letter, k = 1, before = 1300, after = 600) =>
+    page.evaluate(
+      async ([letter, k, before, after]) => {
+        const s = window.__signscribe;
+        const at = (u) => {
+          if (letter === 'J') {
+            const a = Math.PI * Math.max(0, (u - 0.6) / 0.4);
+            return [
+              0.4 - 0.05 * k * (1 - Math.cos(a)),
+              0.4 + 0.25 * k * Math.min(1, u / 0.6) + 0.04 * Math.sin(a),
+            ];
+          }
+          const c = [
+            [0.2, 0.4],
+            [0.2 + 0.15 * k, 0.4],
+            [0.2, 0.4 + 0.25 * k],
+            [0.2 + 0.15 * k, 0.4 + 0.25 * k],
+          ];
+          const i = Math.min(2, Math.floor(u * 3));
+          const v = u * 3 - i;
+          return [c[i][0] + (c[i + 1][0] - c[i][0]) * v, c[i][1] + (c[i + 1][1] - c[i][1]) * v];
+        };
+        const hand = (u) => [{ pose: 'point', cx: at(u)[0], cy: at(u)[1], size: 0.16 }];
+        await s.play(hand(0), before);
+        for (let i = 0; i <= 42; i++) await s.play(hand(i / 42), 33);
+        await s.play(hand(1), after);
+        await s.play([], 900);
+      },
+      [letter, k, before, after],
+    );
+  for (const l of ['J', 'Z']) {
+    await rec(l).getByRole('button').click();
+    for (let i = 0; i < 5; i++) await draw(l, 1 - i * 0.05);
+    check(`letters: five of ${l}`, /●●●●●/.test(await rec(l).innerText()), await note());
+  }
+  const tz = page.getByTestId('test-Z');
+  await tz.getByRole('button').click();
+  for (let i = 0; i < 2; i++) await draw('Z', 0.9);
+  check('letters: the live test counts', /2 of 2/.test(await tz.innerText()), await tz.innerText());
+  await page.goto(`${base}?dev=1&vision=mock&jz=1#6`);
+  await page.waitForSelector('[data-screen="6"]');
+  await page.waitForTimeout(1500);
+  // a short hold: one finger held up for longer is written as the letter D
+  await draw('Z', 0.9, 800, 400);
+  const spelt = await page.locator('main').first().innerText();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-z.png') });
+  check(
+    'app: the drawn Z is written while spelling',
+    /\bZ\b/.test(spelt),
+    spelt.slice(0, 160).replace(/\n/g, ' '),
+  );
   check('no page errors', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();

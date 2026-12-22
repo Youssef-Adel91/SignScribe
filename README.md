@@ -37,6 +37,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?cards=print`         | printable sheet of the picture cards |
 | `/?objects=1`           | record picture-card movements (swipe right, circle, shake) and count live hits; tools/dollarpy/README.md |
 | `/?actions=1` | record and test the body actions (wave, hand on chest, raise hand) with live guidance; the files are data, never in git |
+| `/?actions=1&letters=1` | the same page for the moving letters J and Z; `/?jz=1` then uses these recordings on the spelling screens of this browser |
 | `/?body=1` | a wave opens and closes help, recognised by the app with the recordings made at `/?actions=1` in this browser |
 | `/?dev=1&tracks=1#10`   | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
 | `/?content=1`           | words by place and user (keyboard + mouse editor; with `&server=...` stored on the server). See `docs/CONTENT.md` |

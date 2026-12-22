@@ -19,6 +19,7 @@ import { LetterController } from '../recognition/letterController';
 import { letterLog, rowOf } from '../recognition/letterLog';
 import { commandState, dropLettersWithCommand } from '../recognition/priority';
 import { onTuningSaved, resolveTuning } from '../recognition/tuning';
+import { ownMovingLetters } from '../actions/storage';
 import { loadModels, type LoadedModels } from '../recognition/models';
 import { createHandTracker, ModelMissingError, type HandTracker } from './hands';
 import { getTargets, setHot } from './targets';
@@ -174,7 +175,8 @@ export function VisionProvider() {
       const tuning = tuningFor(m.letters.recognizer?.id);
       letters = new LetterController(
         m.letters.recognizer,
-        m.motion.recognizer,
+        (alphabetOfSetting(loadedFor).id === 'asl' ? ownMovingLetters() : null) ??
+          m.motion.recognizer,
         tuning,
         alphabetOfSetting(loadedFor).controls,
       );

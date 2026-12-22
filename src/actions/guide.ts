@@ -12,8 +12,11 @@ import type { HandFrame, HandObs, Pt } from '../vision/types';
  * Pure: fed with hand frames, so the rules are tested without a camera (tests/actions-guide.test.ts).
  */
 export const ACTIONS = ['wave', 'hand_on_chest', 'raise_hand'] as const;
-export type Action = (typeof ACTIONS)[number];
-export const isAction = (v: unknown): v is Action => ACTIONS.includes(v as Action);
+/** the two moving letters use the same guide, cutter and $P (`/?actions=1&letters=1`) */
+export const LETTERS = ['J', 'Z'] as const;
+export type Action = (typeof ACTIONS)[number] | (typeof LETTERS)[number];
+export const isAction = (v: unknown): v is Action =>
+  ([...ACTIONS, ...LETTERS] as readonly unknown[]).includes(v);
 
 export interface Take {
   label: Action;
@@ -52,6 +55,7 @@ export const ADVICE: Record<Problem, string> = {
 
 /** Does the path do what the label says? Only protects the label of a recording; it is NOT used in the live test. */
 export function plausible(label: Action, path: Pt[], palm: number): Problem | null {
+  if (label === 'J' || label === 'Z') return null; // the person reads the letter on the screen
   const a = path[0]!;
   const b = path[path.length - 1]!;
   const up = (a.y - b.y) / palm;
@@ -329,14 +333,14 @@ export const actionsFile = (takes: Take[], synthetic = false) => ({
   })),
 });
 
-export function parseActionsFile(raw: unknown): Take[] {
+export function parseActionsFile(raw: unknown, set: readonly Action[] = ACTIONS): Take[] {
   const f = raw as { format?: string; templates?: Take[] } | null;
   if (f?.format !== 'signscribe-dollarpy-templates' || !Array.isArray(f.templates))
     throw new Error('this is not a SignScribe templates file');
   const takes = f.templates.filter(
-    (t) => isAction(t.label) && Array.isArray(t.points) && t.points.length >= 5,
+    (t) => set.includes(t.label) && Array.isArray(t.points) && t.points.length >= 5,
   );
-  if (!takes.length) throw new Error('no body actions in this file');
+  if (!takes.length) throw new Error(`no ${set.join(', ')} in this file`);
   return takes.map((t) => ({ label: t.label, points: t.points }));
 }
 
@@ -372,19 +376,25 @@ export interface Confusion {
   tested: number;
   /** below the live threshold */
   weak: number;
-  counts: Record<Action, Record<Action | 'none', number>>;
+  counts: Partial<Record<Action, Partial<Record<Action | 'none', number>>>>;
 }
 
 /** Each person is tested with templates of the OTHER people only (like evaluate_actions.py). Needs two people. */
-export function leaveOnePersonOut(people: Record<string, Take[]>): Confusion | null {
+export function leaveOnePersonOut(
+  people: Record<string, Take[]>,
+  set: readonly Action[] = ACTIONS,
+): Confusion | null {
   const names = Object.keys(people).filter((n) => people[n]!.length > 0);
   if (names.length < 2) return null;
-  const row = () => ({ wave: 0, hand_on_chest: 0, raise_hand: 0, none: 0 });
+  const row = () =>
+    Object.fromEntries([...set, 'none' as const].map((a) => [a, 0])) as Partial<
+      Record<Action | 'none', number>
+    >;
   const out: Confusion = {
     people: names.length,
     tested: 0,
     weak: 0,
-    counts: { wave: row(), hand_on_chest: row(), raise_hand: row() },
+    counts: Object.fromEntries(set.map((a) => [a, row()])),
   };
   for (const name of names) {
     const rec = recognizerOf(names.filter((n) => n !== name).flatMap((n) => people[n]!))!;
@@ -392,7 +402,9 @@ export function leaveOnePersonOut(people: Record<string, Take[]>): Confusion | n
       const c = classify(rec, take.points);
       out.tested++;
       if (!c.accepted) out.weak++;
-      out.counts[take.label][c.best ?? 'none']++;
+      const r = out.counts[take.label]!;
+      const k = c.best ?? 'none';
+      r[k] = (r[k] ?? 0) + 1;
     }
   }
   return out;

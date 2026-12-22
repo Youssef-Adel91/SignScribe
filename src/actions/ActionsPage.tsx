@@ -3,10 +3,11 @@ import { CameraView } from '../ui/CameraView';
 import { useVision, visionStore } from '../vision/store';
 import { download } from '../study/download';
 import {
-  ACTIONS,
+  ACTIONS as BODY,
   ADVICE,
   FreeWatch,
   Guide,
+  LETTERS,
   actionsFile,
   classify,
   leaveOnePersonOut,
@@ -16,14 +17,20 @@ import {
   type Action,
   type Phase,
 } from './guide';
-import { loadPeople, savePeople, type People } from './storage';
+import { LETTERS_KEY, loadPeople, savePeople, type People } from './storage';
 import styles from './ActionsPage.module.css';
 
 /**
  * `/?actions=1` (researcher tool; the buttons are for the mouse, the movements for the hand): 1. records 5 repeats of each
  * body action with live guidance, 2. compares the people, 3. runs the live test (10 tries per action, 60 s of sitting).
+ * `&letters=1`: the same for the letters J and Z, which are drawn in the air.
  * The recordings are movement data of a person: they stay in this browser and in the downloaded files, never in git.
  */
+const LETTER_SET = new URLSearchParams(window.location.search).get('letters') === '1';
+const ACTIONS: readonly Action[] = LETTER_SET ? LETTERS : BODY;
+const STORE = LETTER_SET ? LETTERS_KEY : undefined;
+const FILE = LETTER_SET ? 'letters' : 'actions';
+const TITLE = LETTER_SET ? 'Moving letters J and Z' : 'Body actions';
 const TAKES = 5;
 const TRIES = 10;
 const SIT_MS = 60_000;
@@ -47,14 +54,23 @@ const INFO: Record<Action, { name: string; start: string; move: string; go: stri
     move: 'Raise it above your head, still in the picture, then stop',
     go: 'RAISE IT!',
   },
+  J: {
+    name: 'Letter J',
+    start: 'Only the little finger up, palm to the camera',
+    move: 'Draw a J: down, then a hook to the side, then stop',
+    go: 'DRAW J!',
+  },
+  Z: {
+    name: 'Letter Z',
+    start: 'Only the first finger up, palm to the camera',
+    move: 'Draw a Z: across, slanted down, across, then stop',
+    go: 'DRAW Z!',
+  },
 };
 
 type Tally = Record<Action, { hits: number; tries: number; seen: string[] }>;
-const emptyTally = (): Tally => ({
-  wave: { hits: 0, tries: 0, seen: [] },
-  hand_on_chest: { hits: 0, tries: 0, seen: [] },
-  raise_hand: { hits: 0, tries: 0, seen: [] },
-});
+const emptyTally = () =>
+  Object.fromEntries(ACTIONS.map((a) => [a, { hits: 0, tries: 0, seen: [] }])) as unknown as Tally;
 
 type Job = { kind: 'record' | 'test'; action: Action } | { kind: 'sit'; until: number } | null;
 
@@ -79,7 +95,7 @@ export function ActionsPage() {
   const status = useVision((s) => s.status);
   const message = useVision((s) => s.message);
   const [person, setPerson] = useState('mohamed');
-  const [people, setPeople] = useState<People>(loadPeople);
+  const [people, setPeople] = useState<People>(() => loadPeople(STORE));
   const [job, setJob] = useState<Job>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'show' });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -93,7 +109,7 @@ export function ActionsPage() {
 
   const save = useCallback((next: People) => {
     setPeople(next);
-    if (!savePeople(next))
+    if (!savePeople(next, STORE))
       setFileNote('This browser cannot keep the recordings: download the file before you leave.');
   }, []);
 
@@ -189,8 +205,8 @@ export function ActionsPage() {
   const dropTakes = (a: Action) => save({ ...people, [person]: mine.filter((t) => t.label !== a) });
   const loadFile = async (file: File) => {
     try {
-      const takes = parseActionsFile(JSON.parse(await file.text()));
-      const name = file.name.replace(/(_actions)?( ?\(\d+\))?\.json$/i, '') || 'person';
+      const takes = parseActionsFile(JSON.parse(await file.text()), ACTIONS);
+      const name = file.name.replace(/(_actions|_letters)?( ?\(\d+\))?\.json$/i, '') || 'person';
       save({ ...people, [name]: takes });
       setFileNote(`Loaded ${takes.length} takes of ${name}.`);
     } catch (err) {
@@ -198,10 +214,10 @@ export function ActionsPage() {
     }
   };
 
-  const table = leaveOnePersonOut(people);
+  const table = leaveOnePersonOut(people, ACTIONS);
   const ready = status === 'running';
   const results = () => {
-    const lines = [`Body actions, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, ''];
+    const lines = [`${TITLE}, ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`, ''];
     lines.push(
       `Recordings: ${Object.entries(people)
         .map(([n, t]) => `${n} ${t.length}`)
@@ -213,7 +229,8 @@ export function ActionsPage() {
         `Leave-one-person-out, ${table.people} people, ${table.tested} movements (counts):`,
         `true \\ predicted: ${ACTIONS.join(', ')}, none`,
         ...ACTIONS.map(
-          (a) => `${a}: ${[...ACTIONS, 'none' as const].map((b) => table.counts[a][b]).join(', ')}`,
+          (a) =>
+            `${a}: ${[...ACTIONS, 'none' as const].map((b) => table.counts[a]?.[b]).join(', ')}`,
         ),
         `below the live threshold (0.6): ${table.weak}`,
         '',
@@ -227,7 +244,11 @@ export function ActionsPage() {
         ? `False triggers in 60 s of sitting: ${sit.seen.length} ${sit.seen.join(', ')}`
         : 'False triggers in 60 s of sitting: not measured',
     );
-    download(`${person}_results.txt`, lines.join('\n'), 'text/plain');
+    download(
+      `${person}_${LETTER_SET ? 'letters_' : ''}results.txt`,
+      lines.join('\n'),
+      'text/plain',
+    );
   };
 
   const guided = job && job.kind !== 'sit' ? job : null;
@@ -252,7 +273,7 @@ export function ActionsPage() {
 
   return (
     <main className={styles.page}>
-      <h1 className={styles.h1}>Body actions: record and test</h1>
+      <h1 className={styles.h1}>{TITLE}: record and test</h1>
       <div className={styles.body}>
         <div className={styles.left}>
           <div className={styles.cam}>
@@ -273,7 +294,10 @@ export function ActionsPage() {
             {job?.kind === 'sit' && (
               <div className={`${styles.guide} ${styles.hold}`} role="status">
                 <strong>Sit normally: {left} s</strong>
-                <span>Talk, move, touch your face. Do not do the three actions.</span>
+                <span>
+                  Talk, move, touch your face.{' '}
+                  {LETTER_SET ? 'Do not draw J or Z.' : 'Do not do the three actions.'}
+                </span>
               </div>
             )}
           </div>
@@ -328,13 +352,13 @@ export function ActionsPage() {
                 disabled={!mine.length || !!job}
                 onClick={() =>
                   download(
-                    `${person}_actions.json`,
+                    `${person}_${FILE}.json`,
                     JSON.stringify(actionsFile(mine, visionStore.state.source === 'mock')),
                     'application/json',
                   )
                 }
               >
-                Download {person}_actions.json
+                Download {person}_{FILE}.json
               </button>
               {job && <button onClick={() => setJob(null)}>Stop</button>}
             </div>
@@ -372,7 +396,7 @@ export function ActionsPage() {
                         <th>{INFO[a].name}</th>
                         {ACTIONS.map((b) => (
                           <td key={b} className={a === b ? styles.diag : ''}>
-                            {table.counts[a][b]}
+                            {table.counts[a]?.[b]}
                           </td>
                         ))}
                       </tr>

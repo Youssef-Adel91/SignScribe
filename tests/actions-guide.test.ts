@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  LETTERS,
   Guide,
   FreeWatch,
   WaveWatch,
@@ -13,6 +14,8 @@ import {
   type GuideEvent,
   type Take,
 } from '../src/actions/guide';
+import { LETTERS_KEY, ownMovingLetters, savePeople } from '../src/actions/storage';
+import { LetterController } from '../src/recognition/letterController';
 import { makeFrame, makeHand } from '../src/vision/testing/fixtures';
 
 /** SYNTHETIC hands on made-up paths: proves the logic, not how well real people are recognised */
@@ -21,10 +24,24 @@ const ease = (u: number) => 0.5 - 0.5 * Math.cos(Math.PI * u);
 const line =
   (a: P, b: P) =>
   (u: number): P => [a[0] + (b[0] - a[0]) * ease(u), a[1] + (b[1] - a[1]) * ease(u)];
-const PATHS: Record<Action, (u: number, k?: number) => P> = {
+const PATHS: Record<Exclude<Action, 'J' | 'Z'>, (u: number, k?: number) => P> = {
   wave: (u, k = 1) => [0.3 + 0.07 * k * Math.sin(2 * Math.PI * 2.5 * u), 0.5],
   hand_on_chest: (u, k = 1) => line([0.28, 0.45], [0.48, 0.45 + 0.27 * k])(u),
   raise_hand: (u, k = 1) => line([0.45, 0.72], [0.4, 0.72 - 0.45 * k])(u),
+};
+/** a drawn Z, inside the signing side of the picture */
+const zPath = (k: number): P[] => {
+  const c: P[] = [
+    [0.2, 0.4],
+    [0.2 + 0.15 * k, 0.4],
+    [0.2, 0.4 + 0.25 * k],
+    [0.2 + 0.15 * k, 0.4 + 0.25 * k],
+  ];
+  return Array.from({ length: 31 }, (_, n) => {
+    const i = Math.min(2, Math.floor(n / 10));
+    const v = (n - i * 10) / 10;
+    return [c[i]![0] + (c[i + 1]![0] - c[i]![0]) * v, c[i]![1] + (c[i + 1]![1] - c[i]![1]) * v];
+  });
 };
 class Sim {
   t = 1000;
@@ -182,6 +199,79 @@ describe('compare and test', () => {
       expect(run(3200, (u) => [0.3, 0.5 + 0.1 * Math.sin(6 * Math.PI * u)])).toBe(0);
       expect(run(3200, (u) => [0.3 + 0.07 * Math.sin(2 * Math.PI * u), 0.5])).toBe(0);
     });
+  });
+  describe('the moving letters J and Z', () => {
+    const J = (k: number): [number, number][] =>
+      Array.from({ length: 30 }, (_, i) => {
+        const u = i / 29;
+        const a = Math.PI * Math.max(0, (u - 0.6) / 0.4);
+        return [
+          0.5 - 0.06 * k * (1 - Math.cos(a)) * 0.5,
+          0.3 + 0.25 * k * Math.min(1, u / 0.6) + 0.04 * Math.sin(a),
+        ];
+      });
+    const Z = (k: number): [number, number][] => {
+      const c: P[] = [
+        [0.4, 0.3],
+        [0.4 + 0.15 * k, 0.3],
+        [0.4, 0.3 + 0.25 * k],
+        [0.4 + 0.15 * k, 0.3 + 0.25 * k],
+      ];
+      return Array.from({ length: 31 }, (_, i) => {
+        const s = Math.min(2, Math.floor(i / 10));
+        const v = (i - s * 10) / 10;
+        return [c[s]![0] + (c[s + 1]![0] - c[s]![0]) * v, c[s]![1] + (c[s + 1]![1] - c[s]![1]) * v];
+      });
+    };
+    const takes = (k: number): Take[] => [
+      { label: 'J', points: J(k) },
+      { label: 'Z', points: Z(k) },
+    ];
+    it('are told apart between two people and kept out of the body actions', () => {
+      const r = leaveOnePersonOut({ a: takes(1), b: takes(0.8) }, LETTERS)!;
+      expect(r.tested).toBe(4);
+      expect(r.counts.J?.J).toBe(2);
+      expect(r.counts.Z?.Z).toBe(2);
+      expect(parseActionsFile(actionsFile(takes(1)), LETTERS)).toHaveLength(2);
+      expect(() => parseActionsFile(actionsFile(takes(1)))).toThrow();
+    });
+    it('?jz=1 gives the spelling screens these recordings, only with both letters', () => {
+      const kept = new Map<string, string>();
+      vi.stubGlobal('localStorage', {
+        getItem: (k: string) => kept.get(k) ?? null,
+        setItem: (k: string, v: string) => void kept.set(k, v),
+      });
+      savePeople({ a: takes(1).slice(0, 1) }, LETTERS_KEY);
+      expect(ownMovingLetters('?jz=1')).toBeNull();
+      savePeople({ a: takes(1) }, LETTERS_KEY);
+      expect(ownMovingLetters('')).toBeNull();
+      const rec = ownMovingLetters('?jz=1')!;
+      const g = rec.recognize(Z(0.8).map(([x, y]) => ({ x: x * 1280, y: y * 720 })));
+      expect(g?.letter).toBe('Z');
+      vi.unstubAllGlobals();
+    });
+  });
+  it('a Z is written although the spelling screen goes 6 -> 7 -> 6 while it is drawn', () => {
+    const own = recognizerOf([
+      { label: 'Z', points: zPath(1).map(([x, y]) => [x * 1280, y * 720]) },
+    ]);
+    const c = new LetterController(null, own);
+    const written: string[] = [];
+    let t = 0;
+    const go = ([cx, cy]: P, screen: number) => {
+      const r = c.step(makeFrame((t += 33), [makeHand('point', { cx, cy, size: 0.16 })]), {
+        screen,
+        signingHand: 'right',
+        dwell: 'auto',
+      } as unknown as Parameters<LetterController['step']>[1]);
+      for (const e of r.events) if (e.type === 'LETTER_CONFIRMED') written.push(e.letter);
+    };
+    const z = zPath(0.9);
+    // the guess "D" opens screen 7 while the hand rests, and the first movement closes it
+    for (let i = 0; i < 24; i++) go(z[0]!, i < 12 ? 6 : 7);
+    for (let i = 0; i < 42; i++) go(z[Math.round((i / 41) * 30)]!, i < 3 ? 7 : 6);
+    for (let i = 0; i < 14; i++) go(z[30]!, 6);
+    expect(written).toEqual(['Z']);
   });
   it('the file is the one of the Python tools and can be read back', () => {
     const f = actionsFile(person(1));
