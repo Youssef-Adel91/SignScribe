@@ -17,7 +17,7 @@ A person holds a printed card in front of the camera; holding it still for 1 s a
 
 `CARD` constants (heuristics until real data exists): a track needs mean score ≥ 0.5 and ≥ 60% of the class votes; a candidate shows after 300 ms; the card is added after being held 1000 ms moving slower than 0.35 picture heights per second (moving it restarts the hold); it is dropped 500 ms after it disappears; the same card can be added again only after it has been out of view 600 ms. One card at a time (the largest of this place's pack); a card from another place is explained on screen, not added.
 
-**Hand lost vs. cards:** a hand holding a card may not be detected by the hand model. On screen 10 a card in view counts as presence: the "hand lost" notice does not appear while a card is seen, and closes by itself when one appears.
+**Hand lost vs. cards:** a hand holding a card may not be detected by the hand model. On screen 10 a card in view counts as presence: the "hand lost" notice does not appear while a card is seen, and closes by itself when one appears. Since 2026-12-20 (`src/cards/presence.ts`) "seen" means the hold-to-add box, any tracked card (of any place), or any detection in the last 1.5 s, so a flickering first detector does not open the notice. With neither a hand nor a card in view for 1 s it still opens, as on the other screens that need a hand.
 
 ## Printing the cards
 Open `/?cards=print`, print landscape (one place per page), cut along the dashed lines. Photograph **these** cards: a detector only knows what it was shown.
@@ -62,6 +62,21 @@ The photos, labels, runs and weights never go into git (`.gitignore` and the pre
     `cards-run/run-<date>/` inside the repository folder: it is git-ignored and refused by the pre-commit hook.
 11. **Live check (C-6) and tracking check (C-7)** with the tables below; tune `CARD` / `SORT_DEFAULTS` only with a failing
     test first and note every change here.
+
+### Stopgap: a first model from one photo per card (2026-12-20)
+To show the YOLO path working before the real photo sessions exist: one phone photo of each card (19 photos, the cards
+shown on a screen) in `HCI project phone photos/<place>/`, with a `labels.csv` (`file,class`).
+`python ml/cards/synth_cards.py --photos "<folder>" --out cards-synth --check` finds every card's outline and draws it in
+`cards-synth/check_detection.jpg` (check it); without `--check` it writes the YOLO folder: each card cut out, flattened and
+pasted on generated backgrounds (gradients, clutter, blurred pieces of the photos with the card painted out, and your own
+card-free pictures with `--backgrounds`), with random size, rotation, tilt, finger-like covers, light, colour, blur, noise,
+JPEG quality and a few flips, plus the original photos and some pictures with no card. Train it with the Colab notebook
+(`SYNTHETIC = True`), so `cards.json` says `"synthetic": true` and screen 10 shows "trained on generated test data".
+The first such model (2026-12-20) is on branch `phase4/c-cards-experimental` in
+`models-experimental/cards-synthetic-20261220/` (outside `public/models`, so nothing ships it by accident), with a README
+for teammates who want to try it. **Its validation pictures come from the same 19 photos: the numbers are optimistic and are not a result for the report.**
+Only the live 10-try test (C-6) says something about the real camera, and the real dataset is still the session photos
+above.
 
 ### C-6: live detection sheet (real camera, real room)
 Open `/?dev=1#10` with the model installed. Each card held in front of the camera 10 times (take it out of view between

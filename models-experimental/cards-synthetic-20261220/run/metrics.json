@@ -1,0 +1,101 @@
+{
+  "kind": "validation photos, not live",
+  "weights": "/content/runs/cards/weights/best.pt",
+  "data": "/content/cards-dataset/cards.yaml",
+  "date": "2026-12-20",
+  "overall": {
+    "precision": 0.9966733873331686,
+    "recall": 1.0,
+    "map50": 1.0,
+    "map50_95": 0.997906721475719
+  },
+  "perClass": {
+    "Doctor": {
+      "precision": 0.9970292582377951,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Pain": {
+      "precision": 0.9988634404076171,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 0.9950495049504952
+    },
+    "Medicine": {
+      "precision": 0.9964269577348499,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Help": {
+      "precision": 0.9968930824521571,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 0.996039603960396
+    },
+    "Thank you": {
+      "precision": 0.9961595367799353,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Price": {
+      "precision": 0.9959587162442852,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Size": {
+      "precision": 0.9966134011812073,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Pay": {
+      "precision": 0.9967716232542901,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Meeting": {
+      "precision": 0.996318159339884,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    },
+    "Break": {
+      "precision": 0.9966290479540507,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 0.9953898514851485
+    },
+    "Question": {
+      "precision": 0.9966786724157615,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 0.9884016973125884
+    },
+    "Family": {
+      "precision": 0.9957387519961902,
+      "recall": 1.0,
+      "map50": 1.0,
+      "map50_95": 1.0
+    }
+  },
+  "valBoxes": {
+    "Doctor": 32,
+    "Pain": 30,
+    "Medicine": 29,
+    "Help": 28,
+    "Thank you": 28,
+    "Price": 30,
+    "Size": 30,
+    "Pay": 29,
+    "Meeting": 29,
+    "Break": 32,
+    "Question": 29,
+    "Family": 28
+  },
+  "weak": []
+}

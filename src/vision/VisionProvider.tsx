@@ -13,7 +13,8 @@ import { palmFraction } from './landmarks';
 import { CardController, IDLE_CARD_UI } from '../cards/controller';
 import { OnnxCardDetector } from '../cards/onnx';
 import { SortTracker } from '../cards/sort';
-import { publishCardTracks } from '../cards/trackFeed';
+import { cardPresent } from '../cards/presence';
+import { latestCardTracks, publishCardTracks } from '../cards/trackFeed';
 import type { CardDetector, Detection } from '../cards/types';
 import { LetterController } from '../recognition/letterController';
 import { letterLog, rowOf } from '../recognition/letterLog';
@@ -53,9 +54,12 @@ export function VisionProvider() {
     let lastCardRun = -Infinity;
     let video: HTMLVideoElement | null = null;
     const CARD_EVERY_MS = 100;
+    /** when the detector last saw any card (performance.now), for the hand-lost rule on screen 10 */
+    let lastCardAt: number | null = null;
     const runCards = (dets: Detection[], t: number) => {
       const snap = actor.getSnapshot();
       const tracks = sort.update(dets, t);
+      if (dets.length > 0 || tracks.length > 0) lastCardAt = performance.now(); // presence on screen 10
       publishCardTracks(tracks, t); // numbers only: dev panel boxes and Person E's object actions
       const r = cardCtl.step(tracks, t, { screen: 10, place: snap.context.place });
       for (const e of r.events) actor.send(e);
@@ -121,6 +125,7 @@ export function VisionProvider() {
       pathSort.reset();
       trackActions.reset();
       publishCardTracks([], t);
+      lastCardAt = null;
       visionStore.set({ cards: { ...visionStore.state.cards, ui: IDLE_CARD_UI } });
     };
     /** one detector update on screen 10; `dets` come from the mock hook, or null to run the real detector */
@@ -217,7 +222,13 @@ export function VisionProvider() {
         !eyes &&
         (snap.matches('spell') ||
           snap.matches('wordSuggestion') ||
-          (snap.matches('cards') && !visionStore.state.cards.ui.box));
+          (snap.matches('cards') &&
+            !cardPresent(
+              !!visionStore.state.cards.ui.box,
+              latestCardTracks().tracks.length,
+              lastCardAt,
+              performance.now(),
+            )));
       const checks = evaluateChecks(visionStore.state.luma, frame);
       const calm = (screen === 6 || screen === 7) && snap.context.face.calm.phase === 'active';
       const { events, ui } = controller.step(frame, {

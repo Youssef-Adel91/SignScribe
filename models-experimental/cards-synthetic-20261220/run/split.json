@@ -1,0 +1,90 @@
+{
+  "kind": "SYNTHETIC stopgap: cards cut from photos and pasted on generated backgrounds",
+  "classes": [
+    "Doctor",
+    "Pain",
+    "Medicine",
+    "Help",
+    "Thank you",
+    "Price",
+    "Size",
+    "Pay",
+    "Meeting",
+    "Break",
+    "Question",
+    "Family"
+  ],
+  "source_photos": {
+    "Doctor": 1,
+    "Pain": 1,
+    "Medicine": 2,
+    "Help": 4,
+    "Thank you": 4,
+    "Price": 1,
+    "Size": 1,
+    "Pay": 1,
+    "Meeting": 1,
+    "Break": 1,
+    "Question": 1,
+    "Family": 1
+  },
+  "pictures": {
+    "train": 1963,
+    "val": 324
+  },
+  "no_card_pictures": {
+    "train": 144,
+    "val": 24
+  },
+  "boxes": {
+    "train": {
+      "Doctor": 177,
+      "Pain": 184,
+      "Medicine": 185,
+      "Help": 188,
+      "Thank you": 173,
+      "Price": 182,
+      "Size": 168,
+      "Pay": 184,
+      "Meeting": 175,
+      "Break": 178,
+      "Question": 184,
+      "Family": 179
+    },
+    "val": {
+      "Doctor": 32,
+      "Pain": 30,
+      "Medicine": 29,
+      "Help": 28,
+      "Thank you": 28,
+      "Price": 30,
+      "Size": 30,
+      "Pay": 29,
+      "Meeting": 29,
+      "Break": 32,
+      "Question": 29,
+      "Family": 28
+    }
+  },
+  "settings": {
+    "photos": "HCI project phone photos",
+    "out": "cards-dataset",
+    "check": false,
+    "per_class": 150,
+    "val_per_class": 25,
+    "backgrounds": null,
+    "width": 960,
+    "height": 540,
+    "empty_share": 0.08,
+    "two_share": 0.2,
+    "finger_share": 0.4,
+    "flip_prob": 0.1,
+    "seed": 0
+  },
+  "val_sessions": [
+    "synthetic"
+  ],
+  "train_sessions": [
+    "synthetic"
+  ]
+}
