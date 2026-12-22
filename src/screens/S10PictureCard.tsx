@@ -44,14 +44,76 @@ function PackCell({ word, icon, on }: { word: string; icon: IconName; on: boolea
   );
 }
 
+/** a tile that takes the last word back: chosen like every other tile, so a resting fist deletes nothing */
+function TakeBack() {
+  const ref = useDwellTarget({ type: 'DELETE' });
+  return (
+    <ul className={styles.undoRow} aria-label="Correct">
+      <li ref={ref} className={styles.takeBack} data-testid="take-back">
+        <Icon name="refresh" size="var(--s-26)" />
+        Delete last word
+      </li>
+    </ul>
+  );
+}
+
+/**
+ * Screen 10 of the hand-against-eyes study: the words fill the page, because the eyes can only be followed to within a
+ * few hundred pixels. The same page for both techniques. No picture cards and no command zone (docs/STUDY.md).
+ */
+function StudyWords() {
+  const { place, words } = useCtx();
+  const pack = usePlaceWords(place);
+  return (
+    <Screen
+      steps={['done', 'active', 'todo', 'todo']}
+      chips={<Chip kind="gray">Context: {place}</Chip>}
+      hints={
+        <>
+          <Hint gesture="up" label="Done" suggested={words.length > 0} />
+          <Hint gesture="down" label="Back" />
+        </>
+      }
+    >
+      <div className={styles.study}>
+        <h1 className="sr-only">Choose your words</h1>
+        <ul className={styles.studyGrid} aria-label={`${place} words`}>
+          {pack.map((c) => (
+            <PackCell key={c.word} word={c.word} icon={c.icon as IconName} on={false} />
+          ))}
+        </ul>
+        <div className={styles.studySide}>
+          <Card title="Your message">
+            <ul className={styles.msg}>
+              {group(words).map((w, i) => (
+                <li key={`${w}-${i}`} className={styles.chip}>
+                  {w}
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <div className={styles.studyCam}>
+            <CameraView label="Camera preview">{null}</CameraView>
+          </div>
+          {words.length > 0 && <TakeBack />}
+        </div>
+      </div>
+    </Screen>
+  );
+}
+
 export default function S10PictureCard() {
+  return TILE_STUDY ? <StudyWords /> : <PictureCards />;
+}
+
+function PictureCards() {
   const { hand, place, words, cardCandidate, removedWord } = useCtx();
   const strings = useStrings();
   const cand = cardCandidate;
   const def = cand ? cardFor(place, cand.word) : undefined;
   const pct = cand ? Math.round(cand.confidence * 100) : 0;
   const caption = cand ? strings.pictureCardHold(cand.word.toLowerCase()) : strings.pictureCardShow;
-  useAnnounceOnChange(TILE_STUDY ? null : caption);
+  useAnnounceOnChange(caption);
   // the place's cards for this person: built-ins they did not hide, plus their own words (My words)
   const pack = usePlaceWords(place);
   return (
@@ -61,24 +123,22 @@ export default function S10PictureCard() {
         <>
           <Chip kind="gray">Context: {place}</Chip>
           <Chip kind="gray">Mode: Picture cards</Chip>
-          {!TILE_STUDY && (
-            <Chip kind={cand ? 'green' : 'amber'}>
-              {cand ? 'Card detected' : 'Waiting for a card'}
-            </Chip>
-          )}
+          <Chip kind={cand ? 'green' : 'amber'}>
+            {cand ? 'Card detected' : 'Waiting for a card'}
+          </Chip>
           <Chip kind="gray">Both hands up: Help</Chip>
         </>
       }
       hints={
         <>
-          {!TILE_STUDY && <Hint gesture="open" label="Hold a card: add" suggested />}
-          <Hint gesture="up" label="Done" suggested={TILE_STUDY && words.length > 0} />
+          <Hint gesture="open" label="Hold a card: add" suggested />
+          <Hint gesture="up" label="Done" />
           <Hint gesture="down" label="Cancel" />
         </>
       }
     >
       <BuilderBody
-        title={TILE_STUDY ? 'Choose your words' : 'Show a picture card'}
+        title="Show a picture card"
         camera={
           <CameraView
             label={
@@ -119,9 +179,7 @@ export default function S10PictureCard() {
               </Demo>
             )}
             <LiveCardOverlay />
-            {!TILE_STUDY && (
-              <CamPill style={{ left: '56%', bottom: '3.3%', top: 'auto' }}>{caption}</CamPill>
-            )}
+            <CamPill style={{ left: '56%', bottom: '3.3%', top: 'auto' }}>{caption}</CamPill>
             <ArLayer />
           </CameraView>
         }
@@ -145,11 +203,10 @@ export default function S10PictureCard() {
             </Card>
             {removedWord && <UndoRemove word={removedWord} />}
             <p className={styles.moves} data-testid="object-actions-help">
-              {TILE_STUDY
-                ? 'Choose each word below. When both are in your message: thumbs up.'
-                : 'Move the card: swipe right = done · circle = add it now · shake up and down = take the last word back'}
+              Move the card: swipe right = done · circle = add it now · shake up and down = take the
+              last word back
             </p>
-            <Card title={TILE_STUDY ? `${place} words` : `${place} cards`}>
+            <Card title={`${place} cards`}>
               <ul className={styles.grid} data-adapt-list>
                 {pack.map((c) => (
                   <PackCell

@@ -188,6 +188,19 @@ def test_eye_pointer_as_the_second_technique(tmp_path):
         ar.build_report(tmp_path)
 
 
+def test_a_task_given_up_is_not_a_fast_task(tmp_path):
+    session_folder(tmp_path / "P01", 1, True)
+    f = tmp_path / "P01" / "signscribe-trials-2026-12-0.csv"
+    rows = list(csv.reader(f.open()))
+    for r in rows[1:]:
+        if r[2] == "keyboard":
+            r[6], r[13], r[14] = "18000", "false", "gaveup"  # gave up after 18 s
+    write(f, rows[0], rows[1:])
+    r = ar.build_report(tmp_path)
+    assert "| 180.00 |" in r and "camera 0, keyboard 3" in r
+    assert "| P01 | camera | 1.00 | 0.00 | +1.00 |" in r  # tasks done correctly
+
+
 def test_empty_folder(tmp_path):
     assert "No trials found" in ar.build_report(tmp_path)
 

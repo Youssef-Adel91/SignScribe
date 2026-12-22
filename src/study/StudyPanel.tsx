@@ -251,6 +251,30 @@ export function StudyPanel() {
       />
     );
 
+  // while a task runs only the time and the way out: the full console would cover the tiles (the task is at the top)
+  if (SECOND === 'eyes' && running)
+    return (
+      <Outside>
+        <aside
+          className={`${styles.panel} ${styles.small}`}
+          aria-label="Study console"
+          data-testid="study-panel"
+        >
+          Time: {fmtMs(Math.max(0, now - (phase?.kind === 'running' ? phase.startedAt : now)))}{' '}
+          <button type="button" onClick={giveUp}>
+            Participant gave up
+          </button>
+        </aside>
+        {task && (
+          <div className={`${styles.task} ${styles.note}`} role="note">
+            Your task: at the <strong>{task.place}</strong>, say{' '}
+            <strong>{task.words.join(' and ').toLowerCase()}</strong>.
+            {eyesNow && gaze.moved && ' (Your head moved: sit as you did before.)'}
+          </div>
+        )}
+      </Outside>
+    );
+
   // the calibration dots go to every corner: nothing of the study may lie on top of them
   if (gaze.phase === 'calibrating' || gaze.phase === 'testing') return null;
 
@@ -346,7 +370,9 @@ export function StudyPanel() {
                               ? `not calibrated yet. ${gaze.message}`
                               : gaze.moved
                                 ? 'the person moved: sit as before, or calibrate again'
-                                : `calibrated${gaze.report ? `, error about ${Math.round(gaze.report.medianPx)} px` : ''}`}{' '}
+                                : gaze.report
+                                  ? `error about ${Math.round(gaze.report.medianPx)} px${gaze.report.medianPx > 250 ? ' (high: more light on the face, sit still, calibrate again)' : ' (good)'}`
+                                  : 'calibrated. Now do the accuracy test'}{' '}
                           {gazeNote}
                         </p>
                         <button
@@ -367,7 +393,7 @@ export function StudyPanel() {
                     )}
                     <button
                       type="button"
-                      disabled={block.mode === 'eyes' && !gaze.hasModel}
+                      disabled={block.mode === 'eyes' && !(gaze.hasModel && gaze.report)}
                       onClick={() => dispatch({ type: 'BEGIN', now: Date.now() })}
                     >
                       Start task

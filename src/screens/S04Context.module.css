@@ -47,3 +47,23 @@
   max-width: 70em;
   text-align: center;
 }
+
+/* hand-against-eyes study: one place per quarter of the page (docs/STUDY.md) */
+.study {
+  padding: var(--s-20) var(--s-48);
+  align-items: stretch;
+  text-align: center;
+}
+.study .row {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: var(--s-36) calc(var(--u) * 80);
+}
+.study .tile {
+  width: auto;
+  height: auto;
+  min-height: 0;
+}

@@ -37,7 +37,8 @@ def modes_of(trials):
 
 
 TITLE = {"keyboard": "camera hand signs vs keyboard and mouse", "eyes": "hand pointing vs eye pointing"}
-TASK_MEASURES = [("time per task (s)", "seconds"), ("errors per task", "errors"), ("attempts per task", "attempts")]
+LIMIT_S = 180  # the facilitator's limit (docs/STUDY_SCRIPT.md): a task given up counts as at least this long
+TASK_MEASURES = [("time per task (s)", "seconds"), ("errors per task", "errors"), ("attempts per task", "attempts"), ("tasks done correctly (0-1)", "success")]
 SURVEY_MEASURES = [("satisfaction (1-5)", "satisfaction"), ("engagement (1-5)", "engagement"), ("usability (1-5)", "usability"), ("SUS (0-100)", "sus")]
 
 
@@ -230,7 +231,10 @@ def per_participant(trials):
     first = {}
     for t in trials:
         p, m = t["participant"], t["mode"]
-        out[p][m]["seconds"].append(float(t["duration_ms"]) / 1000)
+        secs = float(t["duration_ms"]) / 1000
+        # giving up after 20 s is not a fast task: without this rule the technique people give up on would look quicker
+        out[p][m]["seconds"].append(max(secs, LIMIT_S) if t.get("ended_by") == "gaveup" else secs)
+        out[p][m]["success"].append(1.0 if t.get("success") == "true" else 0.0)
         out[p][m]["errors"].append(float(t["errors"]))
         out[p][m]["attempts"].append(float(t["attempts"]))
         if str(t["block"]) == "0":
@@ -321,7 +325,7 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
     if from_test_browser(dir_):
         out += ["> **WARNING: some sessions were recorded in a headless test browser. That is test data, not people. Do not quote this report.**", ""]
     gave_up = {m: sum(1 for t in trials if t["participant"] in complete and t["mode"] == m and t.get("ended_by") == "gaveup") for m in MODES}
-    out += ["- tasks given up (their time until giving up is included in the time measure): " + ", ".join(f"{name(m)} {k}" for m, k in gave_up.items()), ""]
+    out += [f"- tasks given up (a task given up counts as {LIMIT_S} s, the time limit, or longer if it took longer; rule fixed before the first session): " + ", ".join(f"{name(m)} {k}" for m, k in gave_up.items()), ""]
     insiders = [p for p in complete if p in set(team)]
     if unknown := sorted(set(team) - set(pp)):
         raise SystemExit(f"error: --team names {', '.join(unknown)}, but there is no such session")
@@ -339,7 +343,7 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
     n = len(complete)
     out += ["## Design", "",
             "Within-subject: every participant used both techniques on two different task sets (3 tasks each). Each person's",
-            "value per technique is the median of their trials (survey measures: one value per technique). Factor **technique**",
+            "value per technique is the median of their trials (tasks done correctly: the share of the three tasks; survey measures: one value per technique). Factor **technique**",
             "has 2 levels, so the repeated-measures F equals the square of the paired t (checked by the script for every measure),",
             "and sphericity does not apply. The mixed ANOVA adds **order** (which technique came first) as a between-subjects factor.", ""]
     if n < 10:
@@ -351,7 +355,8 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
 
     rows_by_measure = []
     for label, key in TASK_MEASURES:
-        rows_by_measure.append((label, [(p, statistics.median(pp[p]["camera"][key]), statistics.median(pp[p][second][key])) for p in complete]))
+        agg = statistics.mean if key == "success" else statistics.median
+        rows_by_measure.append((label, [(p, agg(pp[p]["camera"][key]), agg(pp[p][second][key])) for p in complete]))
     sc = defaultdict(dict)
     for r in scores:
         sc[r["participant"]][r["mode"]] = r

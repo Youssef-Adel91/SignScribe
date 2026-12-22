@@ -120,3 +120,59 @@
   font-size: var(--fs-18);
   font-weight: 600;
 }
+
+/* hand-against-eyes study: the words fill the page */
+.study {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: calc(var(--u) * 90);
+  padding: var(--s-28) var(--s-28);
+}
+.studyGrid {
+  list-style: none;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 1fr;
+  gap: var(--s-36);
+}
+.studyGrid .cell {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  font-size: var(--fs-26);
+}
+.studySide {
+  flex: none;
+  width: calc(var(--u) * 270);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-20);
+}
+.studySide .msg {
+  min-height: calc(var(--u) * 130);
+  align-content: flex-start;
+}
+.studyCam {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+.studyCam > :global(section) {
+  position: absolute;
+  inset: 0;
+}
+.takeBack {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-8);
+  min-height: calc(var(--u) * 90);
+  border-radius: var(--s-14);
+  border: 2px solid var(--amber);
+  background: var(--amber-bg);
+  color: var(--amber-ink);
+  font-size: var(--fs-18);
+  font-weight: 700;
+}

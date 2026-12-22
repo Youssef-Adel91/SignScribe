@@ -38,7 +38,7 @@ const browser = await chromium.launch({
 });
 try {
   const ctx = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
+    viewport: { width: 1280, height: 640 },
     reducedMotion: 'reduce',
     acceptDownloads: true,
   });
@@ -129,7 +129,12 @@ try {
   const panel = page.locator('[data-testid="study-panel"]');
   const clickPanel = (name) => panel.getByRole('button', { name }).click();
   const words = () =>
-    page.evaluate(() => document.querySelector('[data-screen="10"]')?.innerText ?? '');
+    page.evaluate(
+      () =>
+        document.querySelector(
+          '[data-screen="10"] section[class*=card] ul, [data-screen="10"] [class*=msg]',
+        )?.innerText ?? '',
+    );
   const radios = async () => {
     const n = await page.locator('form fieldset').count();
     for (let i = 0; i < n; i++)
@@ -155,9 +160,15 @@ try {
     if (!(await waitScreen(10))) return false;
     if (/Move the card|Waiting for a card/.test(await words())) return false;
     if ((await page.getByTestId('card-notice').count()) > 0) return false;
-    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await choose(a);
     await choose(b);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    const cut = await page.evaluate(() => {
+      const b = document.querySelector('[data-testid=take-back]')?.getBoundingClientRect();
+      const f = document.querySelector('footer')?.getBoundingClientRect();
+      return !b || b.bottom > (f ? f.top : innerHeight) + 1;
+    });
+    if (cut) return false; // the delete tile must fit on a 1280x640 page
     await yes(0.5); // not in the command zone
     await waitScreen(11);
     await yes();
@@ -188,6 +199,8 @@ try {
       );
       return /selected/i.test(el?.textContent ?? '');
     }, t);
+  if (process.env.SHOT)
+    await page.screenshot({ path: process.env.SHOT.replace('.png', '-04.png') });
   const before = await selected('Work');
   await look('Work');
   check('hand block: looking at a place does not choose it', !before && !(await selected('Work')));

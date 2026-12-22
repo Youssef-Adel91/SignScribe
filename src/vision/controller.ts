@@ -40,7 +40,7 @@ export interface ControllerInput {
   calm?: boolean;
   /** study block with the eye pointer: a pointing hand chooses nothing */
   pointerOff?: boolean;
-  /** thumbs up / down count anywhere in the picture on screen 10 (nothing is spelt there); the fist stays in the zone */
+  /** screen 10 of the tile study: thumbs up / down count anywhere, a fist (a resting hand) does nothing */
   thumbsAnywhere?: boolean;
 }
 
@@ -281,14 +281,11 @@ export class GestureController {
 
     // --- command gestures
     const zoneOnly = ZONE_ONLY_SCREENS.has(inp.screen);
-    const candidates = hands.filter(
-      (h) =>
-        COMMAND_LABELS.includes(h.g.label) &&
-        (!zoneOnly ||
-          h.inZone ||
-          (inp.thumbsAnywhere &&
-            inp.screen === 10 &&
-            (h.g.label === 'up' || h.g.label === 'down'))),
+    const tiles = !!inp.thumbsAnywhere && inp.screen === 10;
+    const candidates = hands.filter((h) =>
+      tiles
+        ? h.g.label === 'up' || h.g.label === 'down'
+        : COMMAND_LABELS.includes(h.g.label) && (!zoneOnly || h.inZone),
     );
     const cmdHand = candidates.find((h) => h.inZone) ?? candidates[0] ?? null;
     const label = !bothOpen && !this.lost && cmdHand ? cmdHand.g.label : null;

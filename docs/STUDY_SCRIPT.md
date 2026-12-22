@@ -22,8 +22,8 @@ the information sheet: `docs/STUDY.md`. **Never put exports, consent sheets or n
    as `guest`. Use the same browser and the same address (port 4173) for the session: the words are kept per address.
 3. Open `http://localhost:4173/?study=1&second=eyes`. Nothing else in the address. Make the window full screen (F11). No screen recorder, no Python
    camera tool, no other tab that uses the camera.
-4. Do one practice run yourself with participant number **98** (hand first) to the end of the first eye task.
-   Reload the page. Never use the export of 98.
+4. Do one practice run yourself with participant number **97** (eyes first) to the end of the first eye task.
+   Reload the page. Never use the exports of 97 and 98.
 
 ## B. Before the participant starts (5 minutes)
 1. The participant is 18 or older. **P01 to P04 are team members, P05 is the person from outside** (docs/STUDY.md says what this
@@ -57,7 +57,8 @@ The app chooses the order from the number. Do not change it.
 ### Before the eye block (3 minutes)
 1. In the Study console press **Calibrate the eyes**. They keep the head still and look at each of the 16 dots until it moves (about 40 s).
 2. Press **Accuracy test** and let them look at the 9 dots. The console then shows "error about ... px". Do it for everybody: the number goes
-   into the export. Above about 350 px: better light, sit still, calibrate once more. Then go on, whatever the number is.
+   into the export. It must be done, or Start task stays
+   grey. Above 250 px: better light on the face, sit still, calibrate **once** more. Then go on, whatever the number is.
 3. Explain: *"Look at the word you want until it is chosen. If two or three words come up big, look at the right one. Your hand cannot
    choose now, but thumbs up still means next and thumbs down means back. Keep your head where it is."*
 4. "The person moved": sit as before. If it does not clear, calibrate again before the next task.
@@ -77,8 +78,8 @@ Read each sentence aloud, then press **Start task**. The time runs from that cli
 - Both techniques: choose the place, thumbs up, *Show a picture card*, thumbs up, choose both words, thumbs up, check the
   sentence, thumbs up. (No printed cards are used: the words are tiles on the screen.) Keep the thumb up for a second, away from
   the face, with the other fingers closed. The trial ends by itself on the share screen.
-- Do not help while the clock runs. If they ask, say once: *"Do what you think is right."* If they are stuck for 3 minutes or
-  want to stop the task, press **Participant gave up**. That is a valid result.
+- Do not help while the clock runs. If they ask, say once: *"Do what you think is right."* If they are stuck for 3 minutes, press
+  **Participant gave up** (earlier only if they ask to stop). That is a valid result.
 
 ## E. The questionnaires
 The form opens after each block; at the end there are three comparison questions. The participant fills them in alone. Do not
@@ -98,8 +99,8 @@ One laptop for several people: its later exports also contain the earlier people
 | Problem | Do |
 | --- | --- |
 | "The camera gave no picture" | Close every other program and tab that uses the camera, reload, start the session again with the same number; note it |
-| The eyes choose the wrong word | That is a result. Thumbs down goes back; the wrong word can stay. Do not recalibrate during a timed task |
-| The Start task button stays grey in the eye block | Calibrate the eyes first. "nomodel": run `npm run models`, build again |
+| The eyes choose the wrong word | That is a result. The tile "Delete last word" takes it back. Do not recalibrate during a timed task |
+| The Start task button stays grey in the eye block | Calibrate the eyes and do the accuracy test first. "nomodel": run `npm run models`, build again |
 | The hand is not followed | More light from the front, closer, sleeve up. Do not change the settings during a timed task |
 | The page was closed or reloaded in the middle | Export what is there, note it, keep it. Do not repeat the session with the same person as if it were the first |
 | Wrong number typed | Before the first task: reload and type it again. Later: finish, export, and write the real order in the notes |

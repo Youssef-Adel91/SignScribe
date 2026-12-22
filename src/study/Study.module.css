@@ -116,3 +116,17 @@
   padding: 6px 8px;
   margin: 6px 0;
 }
+
+/* one line in the empty corner of the hint bar */
+.small {
+  width: auto;
+  max-width: 300px;
+  padding: 6px 10px;
+}
+.note {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 1400;
+  max-width: 380px;
+}
