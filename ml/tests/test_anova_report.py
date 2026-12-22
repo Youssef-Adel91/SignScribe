@@ -165,6 +165,16 @@ def test_warns_about_test_browser_data_and_counts_given_up_tasks(tmp_path):
     assert "test data, not people" in ar.build_report(tmp_path)
 
 
+def test_team_members_among_the_participants_are_named(tmp_path):
+    for i in range(1, 6):
+        session_folder(tmp_path / f"P0{i}", i, i % 2 == 0)
+    r = ar.build_report(tmp_path, team=["P01", "P02", "P03", "P04"])
+    assert "4 of 5 participants are members of the project team** (P01, P02, P03, P04)" in r
+    assert "project team" not in ar.build_report(tmp_path)
+    with pytest.raises(SystemExit, match="P09"):
+        ar.build_report(tmp_path, team=["P09"])
+
+
 def test_empty_folder(tmp_path):
     assert "No trials found" in ar.build_report(tmp_path)
 

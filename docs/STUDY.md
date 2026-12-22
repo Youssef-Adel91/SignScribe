@@ -7,7 +7,7 @@ Course requirement: compare two different interaction techniques and evaluate th
 ## Problem and target users (defined first, as Lab 3 asks)
 - **Problem:** writing a short message when speech or a keyboard is not an option. SignScribe lets a person build the message with hand signs and picture cards in front of a camera.
 - **Target users of the product:** people who communicate with signs (deaf or hard of hearing) and who need to write messages in everyday places (clinic, shop, work, home).
-- **Participants of this study:** MSA students and acquaintances of the team. They are NOT the target users, so results say something about the interaction techniques for first-time users, not about signers. This limit must be written in the report.
+- **Participants of this study (Phase IV):** four members of the project team (P01 to P04) and one person from outside (P05). They are NOT the target users, so results say something about the interaction techniques, not about signers. **Bias, to be written in the report:** the team members built the app, already know its gestures and want it to do well, so the camera times are likely shorter and the camera ratings higher than those of new users. P05 is shown separately in the tables; one person cannot stand for new users.
 
 ## Participant information sheet
 Give this to every participant (or read it out) before the session. Fill in the two places marked `<…>`.

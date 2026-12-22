@@ -22,7 +22,9 @@ the information sheet: `docs/STUDY.md`. **Never put exports, consent sheets or n
    Reload the page. Never use the export of 99.
 
 ## B. Before the participant starts (5 minutes)
-1. The participant is 18 or older and not in the team. Give them the information sheet and let them read it.
+1. The participant is 18 or older. **P01 to P04 are team members, P05 is the person from outside** (docs/STUDY.md says what this
+   means for the results). Give them the information sheet and let them read it. A team member may not run their own session:
+   somebody else is the facilitator.
 2. They sign the consent sheet. Write only the participant number on it (P01 to P05).
 3. Say: *"We are testing the program, not you. You will write three short messages with your hand in front of the camera
    and three with the keyboard. After each method there is a questionnaire. You can stop at any time."*
@@ -91,4 +93,4 @@ Participant number, facilitator, date and time, computer, light, anything that w
 
 ## I. After the fifth session
 
-    python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md
+    python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md --team P01 P02 P03 P04
