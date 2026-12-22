@@ -502,6 +502,7 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
   - Leave one person out (2 people, so only 2 folds): wave 10 of 10, hand on chest 10 of 10, raise hand 10 of 10 named correctly; 6 of the 30 (5 waves, 1 hand on chest) were below the live threshold of 0.6, so the live app would have ignored them.
   - Live test by one of the two people, with templates of both, so his own recordings were among them: wave 8 of 10 (2 unknown), hand on chest 7 of 10 (3 not judged: 2 too small, 1 too short), raise hand 10 of 10; 0 false triggers in 60 s of sitting.
   - One person recorded the wave again before the comparison, because his first five differed too much from each other. The recordings are not in git. Two people say very little about others.
+- `/?body=1`: the wave opens help in the app itself (one camera, no Python). `classify_live.py` was too slow on one laptop to cut out a wave (it skipped most camera pictures). **verified here** with generated hands (`npm run e2e:actions`); with a real person: **needs my camera**.
 - Heuristic evaluation of S13 and S14: `docs/heuristic/S13-S14.md`, draft by inspection; the pass with a real hand: **needs my camera**.
 
 ## Phase 4 course part C: YOLO picture cards, tracking (Person C)

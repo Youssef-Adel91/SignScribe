@@ -26,6 +26,7 @@ import { CollectPanel } from '../collect/CollectPanel';
 import { LetterDebug } from '../dev/LetterDebug';
 import { WozPanel } from '../dev/WozPanel';
 import { ObjectActionsPanel } from '../dev/ObjectActionsPanel';
+import { BodyActions } from '../actions/BodyActions';
 import { ActionsPage } from '../actions/ActionsPage';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
@@ -64,6 +65,8 @@ export const PERF = params.get('perf') === '1';
 export const OBJECTS = params.get('objects') === '1';
 /** Guided recorder and live test for the body actions wave, hand on chest, raise hand (researcher tool). */
 export const BODY_ACTIONS = params.get('actions') === '1';
+/** A wave opens help, recognised by the app itself with the recordings of ?actions=1. */
+export const BODY = params.get('body') === '1' && !STUDY && !COLLECT;
 /** Facilitator editor for the words of every place and user (keyboard and mouse). */
 export const CONTENT_EDITOR = params.get('content') === '1';
 /**
@@ -122,7 +125,8 @@ function Body() {
         {SENTENCE_URL && !COLLECT && <ContextBridge url={SENTENCE_URL} />}
         {SENTENCE_URL && !COLLECT && <RemoteLetterCard />}
         {SENTENCE_URL && !COLLECT && <WordBridge url={SENTENCE_URL} />}
-        {SENTENCE_URL && !COLLECT && <ActionNotice />}
+        {(SENTENCE_URL || BODY) && !COLLECT && <ActionNotice />}
+        {BODY && <BodyActions />}
         {CARD_SHEET && <CardSheet />}
         {!STUDY && <ContentBridge url={SENTENCE_URL} />}
         {CONTENT_EDITOR && <ContentEditor />}

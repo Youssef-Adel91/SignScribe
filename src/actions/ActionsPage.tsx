@@ -15,8 +15,8 @@ import {
   recognizerOf,
   type Action,
   type Phase,
-  type Take,
 } from './guide';
+import { loadPeople, savePeople, type People } from './storage';
 import styles from './ActionsPage.module.css';
 
 /**
@@ -27,7 +27,6 @@ import styles from './ActionsPage.module.css';
 const TAKES = 5;
 const TRIES = 10;
 const SIT_MS = 60_000;
-const KEY = 'signscribe.actions.v1';
 
 const INFO: Record<Action, { name: string; start: string; move: string; go: string }> = {
   wave: {
@@ -48,15 +47,6 @@ const INFO: Record<Action, { name: string; start: string; move: string; go: stri
     move: 'Raise it above your head, still in the picture, then stop',
     go: 'RAISE IT!',
   },
-};
-
-type People = Record<string, Take[]>;
-const load = (): People => {
-  try {
-    return (JSON.parse(localStorage.getItem(KEY) ?? '{}') as People) ?? {};
-  } catch {
-    return {};
-  }
 };
 
 type Tally = Record<Action, { hits: number; tries: number; seen: string[] }>;
@@ -89,7 +79,7 @@ export function ActionsPage() {
   const status = useVision((s) => s.status);
   const message = useVision((s) => s.message);
   const [person, setPerson] = useState('mohamed');
-  const [people, setPeople] = useState<People>(load);
+  const [people, setPeople] = useState<People>(loadPeople);
   const [job, setJob] = useState<Job>(null);
   const [phase, setPhase] = useState<Phase>({ kind: 'show' });
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -103,11 +93,8 @@ export function ActionsPage() {
 
   const save = useCallback((next: People) => {
     setPeople(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
+    if (!savePeople(next))
       setFileNote('This browser cannot keep the recordings: download the file before you leave.');
-    }
   }, []);
 
   const live = useRef({ job, people, person, tally });

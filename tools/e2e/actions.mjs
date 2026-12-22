@@ -116,6 +116,30 @@ try {
   await page.reload();
   await page.waitForFunction(() => window.__signscribe !== undefined);
   check('the recordings survive a reload', (await page.getByTestId('confusion').count()) === 1);
+  // the app itself: a wave opens help, a second one closes it, pointing does nothing
+  await page.goto(`${base}?dev=1&vision=mock&body=1#4`);
+  await page.waitForSelector('[data-screen="4"]');
+  const help = () => page.locator('[data-screen="13"]').count();
+  await page.evaluate(async () => {
+    const s = window.__signscribe;
+    const a = s.pointAt(900, 500);
+    const b = s.pointAt(300, 300);
+    await s.play([a], 700);
+    for (let i = 0; i <= 25; i++)
+      await s.play(
+        [{ ...a, cx: a.cx + ((b.cx - a.cx) * i) / 25, cy: a.cy + ((b.cy - a.cy) * i) / 25 }],
+        33,
+      );
+    await s.play([b], 600);
+    await s.play([], 900);
+  });
+  check('app: a pointing hand does not open help', (await help()) === 0);
+  await repeat('wave');
+  check('app: a wave opens help', (await help()) === 1);
+  check('app: and says so', /Body action: wave/.test(await page.locator('body').innerText()));
+  await page.waitForTimeout(2600);
+  await repeat('wave');
+  check('app: a second wave closes it', (await help()) === 0);
   check('no page errors', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();
