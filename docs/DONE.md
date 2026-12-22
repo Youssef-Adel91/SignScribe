@@ -490,6 +490,13 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
 - Recorder and live counter `?objects=1`; its files are read by `tools/dollarpy/evaluate_actions.py` (checked on generated files only).
 - Real templates from people, leave-one-person-out table, live hits out of 10, 60 s false triggers: **needs my camera** (and a trained card detector, see docs/CARDS.md).
 
+## Phase IV, Person E: study protocol, script and analysis fixes
+- `docs/STUDY.md`: the information sheet says that face, gaze and emotion are off; assignment and imbalance for 5 participants; BAG, WATER and FOOD added as own words before the sessions. `docs/STUDY_SCRIPT.md`: facilitator script. **written**; review by Person D: **not met**.
+- `ml/analysis/anova_report.py`: when one laptop ran several people, a session folder now keeps only its own participant (before, everybody in the export was counted as that participant); warns about test-browser data; counts tasks given up. **verified here**: `ml/tests/test_anova_report.py`.
+- `tools/dollarpy/evaluate_actions.py` did not start on Python older than 3.12 (a backslash inside an f-string). Fixed. **verified here** by compiling it with Python 3.11.
+- Five sessions with participants and `docs/RESULTS.md`: **not met** until the sessions are run.
+- Heuristic evaluation of S13 and S14: `docs/heuristic/S13-S14.md`, draft by inspection; the pass with a real hand: **needs my camera**.
+
 ## Phase 4 course part C: YOLO picture cards, tracking (Person C)
 The frame bridge Person C first built was dropped when this branch was merged: `main` already had Person D's (docs/FRAME_BRIDGE.md). `tools/common/frame_demo.py` now reads that bridge.
 Details: docs/FRAME_BRIDGE.md, docs/CARDS.md. Status words: **verified here** (a test with generated data or a fake device proves the logic), **needs my camera** (real webcam, real cards, real laptop), **not met**.
