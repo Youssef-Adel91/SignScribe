@@ -140,6 +140,24 @@ try {
   await page.waitForTimeout(2600);
   await repeat('wave');
   check('app: a second wave closes it', (await help()) === 0);
+  await page.waitForTimeout(2600);
+  await page.evaluate(async () => {
+    const s = window.__signscribe;
+    for (let i = 0; i <= 64; i++)
+      await s.play(
+        [
+          {
+            pose: 'open',
+            cx: 0.3 + 0.07 * Math.sin((2 * Math.PI * 3 * i) / 64),
+            cy: 0.5,
+            size: 0.16,
+          },
+        ],
+        50,
+      );
+    await s.play([], 900);
+  });
+  check('app: a 3 s wave without a hold opens help, once', (await help()) === 1);
   check('no page errors', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();

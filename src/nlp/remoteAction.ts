@@ -38,13 +38,16 @@ const listeners = new Set<Listener>();
 let current: RemoteAction | null = null;
 const lastFired = new Map<string, number>();
 
-/** the app event for an action, or null; also tells listeners (the notice) what happened and why */
-export function receiveAction(p: ActionPush, now = Date.now()): Ev | null {
+/**
+ * The app event for an action, or null; also tells listeners (the notice) what happened and why.
+ * `confirmed`: another rule already decided (the turns of a long wave, src/actions/guide.ts), so a low score does not stop it.
+ */
+export function receiveAction(p: ActionPush, now = Date.now(), confirmed = false): Ev | null {
   const key = `${p.kind}:${p.name}`;
   const ev = ACTION_MAP[key] ?? null;
   let note: RemoteAction['note'] = '';
   if (!ev) note = 'unmapped';
-  else if (p.score < ACTION_MIN_SCORE) note = 'weak';
+  else if (!confirmed && p.score < ACTION_MIN_SCORE) note = 'weak';
   else if (now - (lastFired.get(key) ?? -Infinity) < REPEAT_MS) note = 'repeat';
   const acted = ev !== null && note === '';
   if (acted) lastFired.set(key, now);

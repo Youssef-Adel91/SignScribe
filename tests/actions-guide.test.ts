@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   Guide,
   FreeWatch,
+  WaveWatch,
   actionsFile,
   classify,
   leaveOnePersonOut,
@@ -154,6 +155,33 @@ describe('compare and test', () => {
     feed(1400, (u) => PATHS.wave(u));
     feed(600, () => PATHS.wave(1));
     expect(seen).toEqual(['wave']);
+  });
+  describe('a natural wave (seen on camera: 3 s long, the hand goes down right after it)', () => {
+    const run = (ms: number, at: (u: number) => P, pose: 'open' | 'point' = 'open', fps = 20) => {
+      const w = new WaveWatch(recognizerOf([...person(1), ...person(0.85)])!);
+      let hits = 0;
+      let t = 0;
+      for (; t < ms; t += 1000 / fps) {
+        const [cx, cy] = at(t / ms);
+        if (w.step(makeFrame(t, [makeHand(pose, { cx, cy, size: 0.16 })]))) hits++;
+      }
+      for (const end = t + 900; t < end; t += 1000 / fps) if (w.step(makeFrame(t, []))) hits++;
+      return hits;
+    };
+    const long = (u: number): P => [0.3 + 0.07 * Math.sin(2 * Math.PI * 3 * u), 0.5];
+    it('fires once, without a hold, also at 8 pictures per second', () => {
+      expect(run(3200, long)).toBe(1);
+      expect(run(3200, long, 'open', 8)).toBe(1);
+    });
+    it('a wave that goes on for 8 s still counts once', () => {
+      expect(run(8000, (u) => long(u * 2.5))).toBe(1);
+    });
+    it('not for a pointing hand, a still hand, an up-and-down hand or one swing', () => {
+      expect(run(3200, long, 'point')).toBe(0);
+      expect(run(3200, () => [0.3, 0.5])).toBe(0);
+      expect(run(3200, (u) => [0.3, 0.5 + 0.1 * Math.sin(6 * Math.PI * u)])).toBe(0);
+      expect(run(3200, (u) => [0.3 + 0.07 * Math.sin(2 * Math.PI * u), 0.5])).toBe(0);
+    });
   });
   it('the file is the one of the Python tools and can be read back', () => {
     const f = actionsFile(person(1));

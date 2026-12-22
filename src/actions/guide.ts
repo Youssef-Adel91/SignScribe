@@ -1,6 +1,7 @@
 import { MOTION_CONFIG } from '../recognition/letterController';
 import { MotionSegmenter, type MotionReject } from '../recognition/motionSegment';
 import { DollarRecognizer, type DollarModel } from '../recognition/dollarP';
+import { classify as pose } from '../vision/gestures';
 import { LM, dist, fullyInFrame, palmSize, px } from '../vision/landmarks';
 import type { HandFrame, HandObs, Pt } from '../vision/types';
 
@@ -195,6 +196,121 @@ export class FreeWatch {
     const tip = px(hand, LM.INDEX_TIP, f.width, f.height);
     const s = this.seg.feed(f.t, tip.x, tip.y, palmSize(hand, f.width, f.height)).segment;
     return s ? s.path.map((p) => [p.x / f.width, p.y / f.height]) : null;
+  }
+}
+
+export const WAVE = {
+  /** a change of direction counts when the hand came back by this much (palm sizes) */
+  turn: 0.45,
+  /** right, left, right, left = three changes of direction */
+  turns: 3,
+  /** the turns must fall in this time; only this last part is compared with the recordings */
+  windowMs: 2200,
+  /** a wave goes sideways: its height is at most this part of its width */
+  flat: 0.7,
+  /** after a wave the hand must rest (or leave) this long, so one long wave cannot open help and close it again */
+  restMs: 500,
+} as const;
+
+export interface Wave {
+  by: 'score' | 'turns';
+  /** $P score, 0..1 */
+  score: number;
+}
+
+/**
+ * A natural wave for the app. The hold-move-hold rule of `FreeWatch` drops a wave longer than 2 s and one that ends with the
+ * hand going down, and both happened with a real person (docs/DONE.md). So there are two ways to a wave:
+ *  - short, ending with a hold: $P with the usual minimum score, as in the measured test, and at least two turns;
+ *  - longer: ONE OPEN hand that changes its sideways direction three times. Here the turns decide, because the $P score of a
+ *    long wave jumps with the part of it that is compared. $P only has a veto: a path nearer to another action is no wave.
+ */
+export class WaveWatch {
+  private readonly short = new FreeWatch();
+  private path: { t: number; x: number; y: number }[] = [];
+  private turnsAt: number[] = [];
+  private dir = 0;
+  private far = 0;
+  private lastSeen = -Infinity;
+  private waitRest = false;
+  private restFrom: { t: number; x: number; y: number } | null = null;
+
+  constructor(private readonly rec: DollarRecognizer) {}
+
+  get turns(): number {
+    return this.turnsAt.length;
+  }
+
+  private clear(): void {
+    this.path = [];
+    this.turnsAt = [];
+    this.dir = 0;
+  }
+
+  /** a wave that was just recognised, or null */
+  step(f: HandFrame): Wave | null {
+    const hand = f.hands[0];
+    const segment = this.short.step(f);
+    if (!hand) {
+      if (f.t - this.lastSeen > GUIDE.goneMs) {
+        this.clear();
+        this.waitRest = false;
+        this.restFrom = null;
+      }
+      return null;
+    }
+    this.lastSeen = f.t;
+    const p = { t: f.t, ...px(hand, LM.INDEX_TIP, f.width, f.height) };
+    const palm = palmSize(hand, f.width, f.height) || 1;
+    if (this.waitRest) {
+      if (!this.restFrom || dist(p, this.restFrom) > palm * WAVE.turn) this.restFrom = p;
+      if (p.t - this.restFrom.t < WAVE.restMs) return null;
+      this.waitRest = false;
+      this.restFrom = null;
+      this.clear();
+      return null;
+    }
+    if (segment) {
+      const c = classify(this.rec, segment);
+      const path = segment.map(([x, y]) => ({ x: x * f.width, y: y * f.height }));
+      if (c.accepted === 'wave' && !plausible('wave', path, palm))
+        return this.fire({ by: 'score', score: c.score });
+    }
+    if (f.hands.length > 1 || pose(hand, f.width, f.height).label !== 'open') {
+      // a blurred picture may lose the pose for a moment; it is only skipped, a real change runs out of the window
+      this.turnsAt = this.turnsAt.filter((t) => p.t - t <= WAVE.windowMs);
+      return null;
+    }
+    this.path.push(p);
+    while (p.t - this.path[0]!.t > WAVE.windowMs) this.path.shift();
+    this.turnsAt = this.turnsAt.filter((t) => p.t - t <= WAVE.windowMs);
+    if (this.path.length === 1) this.far = p.x;
+    if (this.dir === 0) {
+      if (Math.abs(p.x - this.far) < palm * WAVE.turn) return null;
+      this.dir = Math.sign(p.x - this.far);
+      this.far = p.x;
+      return null;
+    }
+    if ((p.x - this.far) * this.dir > 0) this.far = p.x;
+    if ((this.far - p.x) * this.dir < palm * WAVE.turn) return null;
+    this.dir = -this.dir;
+    this.far = p.x;
+    this.turnsAt.push(p.t);
+    if (this.turnsAt.length < WAVE.turns) return null;
+    const size = (v: number[]) => Math.max(...v) - Math.min(...v);
+    if (size(this.path.map((q) => q.y)) > WAVE.flat * size(this.path.map((q) => q.x))) return null;
+    const c = classify(
+      this.rec,
+      this.path.map((q) => [q.x / f.width, q.y / f.height]),
+    );
+    return c.best === null || c.best === 'wave' ? this.fire({ by: 'turns', score: c.score }) : null;
+  }
+
+  private fire(wave: Wave): Wave {
+    this.clear();
+    this.waitRest = true;
+    this.restFrom = null;
+    return wave;
   }
 }
 
