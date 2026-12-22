@@ -22,7 +22,7 @@ import { ProfileForm } from './ProfileForm';
 import type { SessionMeta } from './profile';
 import { useCtx as useSettings } from '../state/MachineProvider';
 import { Outside } from '../ui/Overlay';
-import { SECOND, setChooser } from './technique';
+import { SECOND, setChooser, setFaceNeeded } from './technique';
 import { gazeStore, useGaze } from '../gaze/store';
 import { startRun } from '../gaze/session';
 import styles from './Study.module.css';
@@ -111,6 +111,10 @@ export function StudyPanel() {
   const active = phase?.kind === 'ready' || phase?.kind === 'running';
   // until the eyes are calibrated the hand still chooses, or nobody could get through the setup screens
   const eyesNow = active && block?.mode === 'eyes' && gaze.hasModel;
+  const eyeBlock = active && block?.mode === 'eyes';
+  useEffect(() => {
+    if (SECOND === 'eyes') setFaceNeeded(eyeBlock);
+  }, [eyeBlock]);
   useEffect(() => {
     if (SECOND !== 'eyes') return;
     setChooser(eyesNow ? 'eyes' : 'hand');
@@ -145,7 +149,8 @@ export function StudyPanel() {
   useEffect(() => {
     if (!cameraRunning) return;
     armed.current = false;
-    send({ type: 'STUDY_RESTART' });
+    // the task words are English, also when an earlier person left the app in Arabic
+    send({ type: 'STUDY_RESTART', alphabet: SECOND === 'eyes' ? 'english' : undefined });
   }, [cameraRunning, startedAt, send]);
 
   // camera trial ends by itself when the person confirms the sentence (screen 12)

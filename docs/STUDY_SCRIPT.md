@@ -75,7 +75,8 @@ Read each sentence aloud, then press **Start task**. The time runs from that cli
 | B3 | "You are at work. Say something about the meeting and a break." (MEETING, BREAK) |
 
 - Both techniques: choose the place, thumbs up, *Show a picture card*, thumbs up, choose both words, thumbs up, check the
-  sentence, thumbs up. The trial ends by itself on the share screen.
+  sentence, thumbs up. (No printed cards are used: the words are tiles on the screen.) Keep the thumb up for a second, away from
+  the face, with the other fingers closed. The trial ends by itself on the share screen.
 - Do not help while the clock runs. If they ask, say once: *"Do what you think is right."* If they are stuck for 3 minutes or
   want to stop the task, press **Participant gave up**. That is a valid result.
 

@@ -13,6 +13,7 @@ import { useAnnounceOnChange } from '../output/announcer';
 import { useCtx } from '../state/MachineProvider';
 import { cardFor } from './cardPack';
 import { usePlaceWords } from '../content/store';
+import { TILE_STUDY } from '../study/technique';
 import styles from './S10PictureCard.module.css';
 import { useDwellTarget } from '../vision/targets';
 import { Demo } from '../vision/bits';
@@ -50,7 +51,7 @@ export default function S10PictureCard() {
   const def = cand ? cardFor(place, cand.word) : undefined;
   const pct = cand ? Math.round(cand.confidence * 100) : 0;
   const caption = cand ? strings.pictureCardHold(cand.word.toLowerCase()) : strings.pictureCardShow;
-  useAnnounceOnChange(caption);
+  useAnnounceOnChange(TILE_STUDY ? null : caption);
   // the place's cards for this person: built-ins they did not hide, plus their own words (My words)
   const pack = usePlaceWords(place);
   return (
@@ -60,22 +61,24 @@ export default function S10PictureCard() {
         <>
           <Chip kind="gray">Context: {place}</Chip>
           <Chip kind="gray">Mode: Picture cards</Chip>
-          <Chip kind={cand ? 'green' : 'amber'}>
-            {cand ? 'Card detected' : 'Waiting for a card'}
-          </Chip>
+          {!TILE_STUDY && (
+            <Chip kind={cand ? 'green' : 'amber'}>
+              {cand ? 'Card detected' : 'Waiting for a card'}
+            </Chip>
+          )}
           <Chip kind="gray">Both hands up: Help</Chip>
         </>
       }
       hints={
         <>
-          <Hint gesture="open" label="Hold a card: add" suggested />
-          <Hint gesture="up" label="Done" />
+          {!TILE_STUDY && <Hint gesture="open" label="Hold a card: add" suggested />}
+          <Hint gesture="up" label="Done" suggested={TILE_STUDY && words.length > 0} />
           <Hint gesture="down" label="Cancel" />
         </>
       }
     >
       <BuilderBody
-        title="Show a picture card"
+        title={TILE_STUDY ? 'Choose your words' : 'Show a picture card'}
         camera={
           <CameraView
             label={
@@ -116,7 +119,9 @@ export default function S10PictureCard() {
               </Demo>
             )}
             <LiveCardOverlay />
-            <CamPill style={{ left: '56%', bottom: '3.3%', top: 'auto' }}>{caption}</CamPill>
+            {!TILE_STUDY && (
+              <CamPill style={{ left: '56%', bottom: '3.3%', top: 'auto' }}>{caption}</CamPill>
+            )}
             <ArLayer />
           </CameraView>
         }
@@ -140,10 +145,11 @@ export default function S10PictureCard() {
             </Card>
             {removedWord && <UndoRemove word={removedWord} />}
             <p className={styles.moves} data-testid="object-actions-help">
-              Move the card: swipe right = done · circle = add it now · shake up and down = take the
-              last word back
+              {TILE_STUDY
+                ? 'Choose each word below. When both are in your message: thumbs up.'
+                : 'Move the card: swipe right = done · circle = add it now · shake up and down = take the last word back'}
             </p>
-            <Card title={`${place} cards`}>
+            <Card title={TILE_STUDY ? `${place} words` : `${place} cards`}>
               <ul className={styles.grid} data-adapt-list>
                 {pack.map((c) => (
                   <PackCell

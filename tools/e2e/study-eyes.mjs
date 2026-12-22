@@ -59,6 +59,11 @@ try {
     await editor.locator('form').nth(1).locator('button[type=submit]').click();
   }
 
+  await page.evaluate(() => {
+    const k = 'signscribe.settings.v2';
+    const old = JSON.parse(localStorage.getItem(k) ?? '{}');
+    localStorage.setItem(k, JSON.stringify({ ...old, alphabet: 'arabic' }));
+  });
   await page.goto(`${base}?dev=1&study=1&second=eyes&vision=mock`);
   await page.waitForFunction(
     () => window.__signscribe !== undefined && window.__gaze !== undefined,
@@ -148,9 +153,12 @@ try {
     await choose('Show a picture card');
     await yes();
     if (!(await waitScreen(10))) return false;
+    if (/Move the card|Waiting for a card/.test(await words())) return false;
+    if ((await page.getByTestId('card-notice').count()) > 0) return false;
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await choose(a);
     await choose(b);
-    await yes(0.8);
+    await yes(0.5); // not in the command zone
     await waitScreen(11);
     await yes();
     await page.waitForTimeout(500);
@@ -280,6 +288,11 @@ try {
           `${r[col('task')]} ${r[col('success')]} ${r[col('ended_by')]} "${r.slice(col('final_text')).join(',')}"`,
       )
       .join('; '),
+  );
+  check(
+    'the app is in English, also when it was left in Arabic',
+    rows.slice(1).every((r) => r[col('alphabet')] === 'asl'),
+    [...new Set(rows.slice(1).map((r) => r[col('alphabet')]))].join(),
   );
   check('no page errors', errors.length === 0, errors.join(' | '));
 } finally {

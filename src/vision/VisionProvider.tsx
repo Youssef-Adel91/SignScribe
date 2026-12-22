@@ -1,6 +1,6 @@
 import { objectActions, offerSegment, PATH_TRACKER } from '../cards/trackActions';
 import { receiveAction } from '../nlp/remoteAction';
-import { eyesOnly } from '../study/technique';
+import { eyesOnly, TILE_STUDY } from '../study/technique';
 import { useEffect } from 'react';
 import { alphabetOfSetting } from '../config/alphabet';
 import { Machine } from '../state/MachineProvider';
@@ -221,6 +221,7 @@ export function VisionProvider() {
       const { events, ui } = controller.step(frame, {
         calm,
         pointerOff: eyes,
+        thumbsAnywhere: TILE_STUDY,
         screen,
         signingHand: snap.context.hand,
         dwell: snap.context.dwell,

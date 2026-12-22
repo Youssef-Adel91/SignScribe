@@ -235,7 +235,7 @@ export type Ev =
   /** the sentence server answered; accepted only if it is still the sentence being waited for and passes the safety rule */
   | { type: 'SENTENCE_SERVER'; sentence: string; words: string[]; attempt: number }
   /** study mode only: start the next trial from the context screen, keeping the settings */
-  | { type: 'STUDY_RESTART' }
+  | { type: 'STUDY_RESTART'; alphabet?: Alphabet }
   /** open / close the "My words" panel */
   | { type: 'WORDS_OPEN' }
   | { type: 'WORDS_CLOSE' }
@@ -421,6 +421,10 @@ export const signScribeMachine = setup({
     setHand: assign(({ event }) => (event.type === 'CHOOSE_HAND' ? { hand: event.hand } : {})),
     setAlphabet: assign(({ event }) =>
       event.type === 'CHOOSE_ALPHABET' ? { alphabet: event.alphabet } : {},
+    ),
+    /** the study may ask for the language of its task words */
+    setStudyAlphabet: assign(({ event }) =>
+      event.type === 'STUDY_RESTART' && event.alphabet ? { alphabet: event.alphabet } : {},
     ),
     setTextSize: assign(({ event }) =>
       event.type === 'CHOOSE_TEXT_SIZE' ? { textSize: event.textSize } : {},
@@ -763,7 +767,7 @@ export const signScribeMachine = setup({
     GAZE_ADAPT_OFF: { actions: 'adaptOff' },
     // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
     CHOOSE_GAZE: { actions: 'setGaze' },
-    STUDY_RESTART: { target: '.context', actions: ['resetSession', 'resetChoices'] },
+    STUDY_RESTART: { target: '.context', actions: ['resetSession', 'resetChoices', 'setStudyAlphabet'] },
     // Bluetooth context: remembered on every screen; applied only before the message starts (the states that spread `detect`)
     CONTEXT_DETECTED: { actions: 'noteDetected' },
     CONTEXT_CLEARED: { actions: 'clearDetected' },

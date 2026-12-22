@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { faceModelNeeded } from '../study/technique';
 import { Machine, onMachineEvent } from '../state/MachineProvider';
 import { screenOf } from '../state/machine';
 import { OneEuro } from '../vision/pointer';
@@ -110,6 +111,7 @@ export function GazeProvider() {
     };
 
     const tick = () => {
+      if (!faceModelNeeded()) return;
       const v = video;
       if (!v || !tracker || v.readyState < 2 || v.currentTime === lastVideoTime) return;
       lastVideoTime = v.currentTime;
