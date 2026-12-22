@@ -213,3 +213,19 @@ def test_cli_writes_markdown_and_figures(tmp_path):
     text = out.read_text()
     assert "](results/" in text and (tmp_path / "docs" / "results").is_dir()
     assert not math.isnan(len(text))
+
+
+def test_session_notes_are_copied_into_the_report(tmp_path):
+    notes = tmp_path / "notes.md"
+    notes.write_text("## Notes on the sessions\n\nP05 started four times.\n", encoding="utf-8")
+    exports = tmp_path / "exports"
+    exports.mkdir()
+    headline = "# Results"
+    ar_report = ar.build_report
+    try:
+        ar.build_report = lambda *a, **k: headline + "\n"
+        ar.main(["--dir", str(exports), "--out", str(tmp_path / "R.md"), "--notes", str(notes)])
+    finally:
+        ar.build_report = ar_report
+    text = (tmp_path / "R.md").read_text(encoding="utf-8")
+    assert text.startswith(headline) and text.endswith("P05 started four times.\n")

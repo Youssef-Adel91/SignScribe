@@ -391,7 +391,7 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
     out += ["", "A large technique x order interaction means people did better on whichever technique came second (learning or tiredness),",
             "so the technique effect above has to be read with care.", ""]
 
-    out += ["## Every participant's values", "", "Nothing was removed or rounded before the analysis.", ""]
+    out += ["## Every participant's values", "", "The script removes and rounds nothing. Sessions that were repeated or went wrong are listed in the notes on the sessions.", ""]
     for label, rows in rows_by_measure:
         out += [f"**{label}**", "", f"| participant | first | {names[0]} | {names[1]} | difference |", "| --- | --- | --- | --- | --- |"]
         out += [f"| {p} | {name(firsts.get(p, '?'))} | {c:.2f} | {k:.2f} | {c - k:+.2f} |" for p, c, k in rows]
@@ -420,6 +420,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, help="write the Markdown here (default: print)")
     ap.add_argument("--figures", type=Path, help="write SVG figures here (default: a 'results' folder next to --out)")
     ap.add_argument("--team", nargs="+", default=[], metavar="P01", help="participants who are members of the project team; the report says so")
+    ap.add_argument("--notes", type=Path, help="Markdown written by hand (what happened in the sessions, docs/STUDY_SESSIONS.md); copied to the end of the report")
     a = ap.parse_args(argv)
     fig_dir = a.figures or (a.out.parent / "results" if a.out else None)
     rel = Path(fig_dir).name if fig_dir else "results"
@@ -429,6 +430,8 @@ def main(argv=None) -> int:
         except ValueError:
             rel = str(Path(fig_dir).resolve()).replace("\\", "/")
     report = build_report(a.dir, fig_dir, rel, a.team)
+    if a.notes:
+        report = report.rstrip() + "\n\n" + a.notes.read_text(encoding="utf-8").strip() + "\n"
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(report, encoding="utf-8")
