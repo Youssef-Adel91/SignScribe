@@ -1,4 +1,4 @@
-import { objectActions, offerSegment } from '../cards/trackActions';
+import { objectActions, offerSegment, PATH_TRACKER } from '../cards/trackActions';
 import { receiveAction } from '../nlp/remoteAction';
 import { useEffect } from 'react';
 import { alphabetOfSetting } from '../config/alphabet';
@@ -44,6 +44,7 @@ export function VisionProvider() {
     const sort = new SortTracker();
     const cardCtl = new CardController();
     const trackActions = objectActions;
+    const pathSort = new SortTracker(PATH_TRACKER);
     let detector: CardDetector | null = null;
     let cardsLoading = false;
     let cardBusy = false;
@@ -57,7 +58,8 @@ export function VisionProvider() {
       const r = cardCtl.step(tracks, t, { screen: 10, place: snap.context.place });
       for (const e of r.events) actor.send(e);
       // object actions: the path of the card (swipe right, circle, shake), same rules and feedback as remote actions
-      const st = trackActions.step(tracks, t);
+      const aspect = video?.videoWidth ? video.videoWidth / video.videoHeight : 4 / 3;
+      const st = trackActions.step(pathSort.update(dets, t), t, aspect);
       if (st.segment) offerSegment(st.segment);
       const act = st.action;
       if (act) {
@@ -114,6 +116,7 @@ export function VisionProvider() {
       if (!visionStore.state.cards.ui.box && !visionStore.state.cards.ui.word) return;
       cardCtl.step([], t, { screen, place }); // lets the controller reset
       sort.reset();
+      pathSort.reset();
       trackActions.reset();
       publishCardTracks([], t);
       visionStore.set({ cards: { ...visionStore.state.cards, ui: IDLE_CARD_UI } });

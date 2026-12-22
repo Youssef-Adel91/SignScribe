@@ -101,10 +101,10 @@ describe('object actions from a card path ($P)', () => {
     expect(found(steps)).toEqual([]);
   });
   it('a tiny movement is too small, a very long one is dropped', () => {
-    const small = run((u) => [0.5 - 0.15 * u, 0.5], 330);
+    const small = run((u) => [0.5 - 0.15 * u, 0.5], 600);
     expect(found(small)).toEqual([]);
     expect(small.some((s) => s.rejected === 'too-small')).toBe(true);
-    const long = run(circle, 4000);
+    const long = run(circle, 4500);
     expect(found(long)).toEqual([]);
     expect(long.some((s) => s.rejected === 'too-long')).toBe(true);
   });
@@ -112,7 +112,39 @@ describe('object actions from a card path ($P)', () => {
     const rec = new TrackActionRecognizer();
     for (let t = 0; t < 500; t += 33) rec.step([track(0.7, 0.5)], t);
     for (let t = 500; t < 800; t += 33) rec.step([track(0.7 - (t - 500) / 600, 0.5)], t);
-    expect(rec.step([], 833)).toMatchObject({ state: 'idle', action: null });
+    expect(rec.step([], 833)).toMatchObject({ state: 'moving', action: null }); // one missed detection is not the end
+    expect(rec.step([], 1600)).toMatchObject({ state: 'idle', action: null }); // gone for longer than gapMs
+  });
+  it.each([
+    ['swipe_right', swipeRight],
+    ['circle', circle],
+    ['shake', shake],
+  ] as const)(
+    'a slow detector (5 updates a second, every 7th one missed, a new track id on the way) still gives one %s',
+    (name, path) => {
+      const rec = new TrackActionRecognizer();
+      const steps: TrackActionStep[] = [];
+      let k = 0;
+      for (let t = 0; t < 4500; t += 200) {
+        const [x, y] = path(Math.min(1, Math.max(0, (t - 1100) / 1600)));
+        steps.push(rec.step(++k % 7 === 0 ? [] : [track(x, y, t < 1900 ? 1 : 2)], t));
+      }
+      expect(found(steps)).toEqual([name]);
+    },
+  );
+  it('the path is measured in picture heights: a round circle in a 16:9 picture stays round', () => {
+    const rec = new TrackActionRecognizer();
+    const steps: TrackActionStep[] = [];
+    for (let t = 0; t < 2500; t += 100) {
+      const [x, y] = circle(Math.min(1, Math.max(0, (t - 700) / 1000)));
+      steps.push(rec.step([track(0.5 + (x - 0.5) / (16 / 9), y)], t, 16 / 9));
+    }
+    const seg = steps.find((q) => q.segment)!.segment!;
+    const span = (i: 0 | 1) =>
+      Math.max(...seg.map((q) => q[i])) - Math.min(...seg.map((q) => q[i]));
+    expect(span(0) / span(1)).toBeGreaterThan(0.85);
+    expect(span(0) / span(1)).toBeLessThan(1.15);
+    expect(found(steps)).toEqual(['circle']);
   });
   it('prototype templates are marked as demo, so the feedback says so', () => {
     expect(run(circle).find((s) => s.action)!.action).toMatchObject({

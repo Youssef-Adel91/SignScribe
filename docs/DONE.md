@@ -487,6 +487,7 @@ Why: on the camera test the cards hardly grew, the "often" badges had no order, 
 
 ## Phase IV, Person E: object actions with $P (branch phase4/E-object-actions)
 - `src/cards/trackActions.ts`: the centre path of the largest card track, cut by hold-move-hold, matched with $P; swipe right -> review, circle -> add the held card, shake (vertical) -> take the last word back with an undo target on screen 10; same repeat / weak-score rules and feedback line as the other actions. **verified here** on GENERATED paths only (`tests/track-actions.test.ts`: each action once, jitter, swipe left ignored, 60 s still = 0 actions, card brought in moving = nothing, too small / too long dropped, machine mapping and undo).
+- 2026-12-22: the movement cutter was rewritten to judge distance in a time window instead of the speed between two updates. With generated boxes at 5 updates a second the first version recognised almost nothing (missed detections, new track ids and box jitter reset it, and x and y had different units). **verified here** on generated paths at 5 updates a second with missed detections; how often real movements are recognised: **needs my camera**.
 - Recorder and live counter `?objects=1`; its files are read by `tools/dollarpy/evaluate_actions.py` (checked on generated files only).
 - Real templates from people, leave-one-person-out table, live hits out of 10, 60 s false triggers: **needs my camera** (and a trained card detector, see docs/CARDS.md).
 

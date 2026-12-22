@@ -1,6 +1,6 @@
 import { DollarRecognizer, type DollarModel, type Pt } from '../recognition/dollarP';
 import type { ActionPush } from '../nlp/protocol';
-import type { Track } from './sort';
+import type { SortOptions, Track } from './sort';
 
 /**
  * Object actions (Phase IV, rubric row "Action Recognition using $1 for Objects and Skeleton", objects half).
@@ -22,23 +22,41 @@ import type { Track } from './sort';
 export const OBJECT_ACTIONS = ['swipe_right', 'circle', 'shake'] as const;
 export type ObjectAction = (typeof OBJECT_ACTIONS)[number];
 
+/**
+ * The detector runs as fast as the computer allows: about 10 times a second at best, 3 to 5 on a slow laptop, and it
+ * misses the card now and then while it moves. So "still" and "moving" are judged by how FAR the card went in a short
+ * time window, not by the speed between two updates, and a short gap or a new track id does not end a movement.
+ */
 export const TRACK_ACTION = {
-  /** card heights per second: faster than this and a movement starts */
-  startSpeed: 1.2,
-  /** slower than this for `endMs` and the movement has ended */
-  stopSpeed: 0.4,
-  endMs: 200,
-  /** the card must have been still this long before a movement may start (it is not just being brought in) */
-  holdBeforeMs: 250,
-  /** and must get fast within this long after that hold */
-  riseMs: 300,
+  /** the card is still when it stayed within this distance (card heights) for `stillMs` */
+  stillSpan: 0.25,
+  stillMs: 300,
+  /** the path starts and ends at the samples this close (card heights) to the resting places, so its ends are not cut off */
+  restSpan: 0.1,
+  /** this far (card heights) from the place where it was still, and a movement has started */
+  startDist: 0.35,
+  /** and it must get that far within this long after it was still (it is not just being brought in) */
+  riseMs: 1200,
+  /** no card seen for longer than this ends everything; a shorter gap is a missed detection */
+  gapMs: 700,
+  /** a box further away than this (card heights) from the last one is another card */
+  maxJump: 4,
   minMs: 250,
-  maxMs: 2500,
+  maxMs: 3500,
   /** path length in card heights */
   minLength: 1.2,
   /** below this a match is reported with its score but the app ignores it (src/nlp/remoteAction.ts) */
   minScore: 0.6,
 } as const;
+
+/** the tracker for the path: one card at a time, so the nearest box continues the track even without overlap (a card
+ * moved quickly jumps further than its own width between two updates) */
+export const PATH_TRACKER: SortOptions = {
+  iouThreshold: 0,
+  maxMissed: 5,
+  minHits: 1,
+  voteWindow: 8,
+};
 
 const N = 32;
 const line = (n = N): [number, number][] => Array.from({ length: n }, (_, i) => [i / (n - 1), 0]);
@@ -81,10 +99,13 @@ export const PROTOTYPE_MODEL: DollarModel = {
 
 interface Sample {
   t: number;
+  /** centre in picture HEIGHTS (x is multiplied by the picture's aspect ratio, so a circle is round) */
   x: number;
   y: number;
+  /** height of the card, same unit */
   h: number;
 }
+const dist = (a: Sample, b: Sample) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export interface TrackActionStep {
   state: 'idle' | 'moving';
@@ -99,14 +120,11 @@ export interface TrackActionStep {
 export class TrackActionRecognizer {
   private recognizer: DollarRecognizer;
   private trackId: number | null = null;
-  private last: Sample | null = null;
-  private speed = 0;
-  private stillSince: number | null = null;
-  private heldUntil: number | null = null;
-  private lastStill: Sample | null = null;
-  private moving = false;
+  /** samples since the card was last still (idle), or since the movement started (moving) */
   private path: Sample[] = [];
-  private slowSince: number | null = null;
+  /** the card has been still, so a movement may start from there */
+  private rested = false;
+  private moving = false;
   private demo: boolean;
 
   constructor(model: DollarModel = PROTOTYPE_MODEL) {
@@ -123,76 +141,84 @@ export class TrackActionRecognizer {
 
   reset(): void {
     this.trackId = null;
-    this.last = null;
-    this.speed = 0;
-    this.stillSince = null;
-    this.heldUntil = null;
-    this.lastStill = null;
-    this.moving = false;
     this.path = [];
-    this.slowSince = null;
+    this.rested = false;
+    this.moving = false;
   }
 
-  /** one tracker update. `tracks` from SortTracker.update; t in ms */
-  step(tracks: readonly Track[], t: number): TrackActionStep {
+  /** index of the first sample of the closing still window, or -1 when the card is not still now */
+  private stillFrom(): number {
+    const p = this.path;
+    const now = p[p.length - 1];
+    let i = p.length - 1;
+    while (i > 0 && now.t - p[i].t < TRACK_ACTION.stillMs) i--;
+    if (now.t - p[i].t < TRACK_ACTION.stillMs) return -1; // not watched for long enough
+    const win = p.slice(i);
+    return win.every((a) => dist(a, now) <= TRACK_ACTION.stillSpan * now.h) ? i : -1;
+  }
+
+  /** one tracker update. `tracks` from SortTracker.update; t in ms; aspect = picture width / height */
+  step(tracks: readonly Track[], t: number, aspect = 1): TrackActionStep {
+    const state = () => (this.moving ? ('moving' as const) : ('idle' as const));
     const live = tracks.filter((tr) => tr.missed === 0);
-    const tr = live.sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h)[0];
-    if (!tr) {
-      // the card left the picture: whatever was going on is not a finished movement
-      this.reset();
-      return { state: 'idle', action: null, rejected: null };
-    }
-    if (tr.id !== this.trackId) {
-      this.reset();
-      this.trackId = tr.id;
-    }
+    const tr =
+      live.find((x) => x.id === this.trackId) ??
+      live.sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h)[0];
+    const last = this.path[this.path.length - 1];
+    if (last && t - last.t > TRACK_ACTION.gapMs) this.reset(); // the card was gone: not a finished movement
+    if (!tr) return { state: state(), action: null, rejected: null };
     const s: Sample = {
       t,
-      x: tr.box.x + tr.box.w / 2,
+      x: (tr.box.x + tr.box.w / 2) * aspect,
       y: tr.box.y + tr.box.h / 2,
       h: Math.max(tr.box.h, 1e-6),
     };
-    if (this.last && t > this.last.t) {
-      const d = Math.hypot(s.x - this.last.x, s.y - this.last.y) / s.h;
-      const v = d / ((t - this.last.t) / 1000);
-      this.speed = 0.5 * this.speed + 0.5 * v; // light smoothing: one jumpy box neither starts nor ends a movement
+    if (tr.id !== this.trackId) {
+      if (last && dist(s, last) > TRACK_ACTION.maxJump * s.h) this.reset();
+      this.trackId = tr.id;
     }
-    this.last = s;
+    this.path.push(s);
+    const still = this.stillFrom();
 
     if (!this.moving) {
-      if (this.speed < TRACK_ACTION.stopSpeed) {
-        this.stillSince ??= t;
-        if (t - this.stillSince >= TRACK_ACTION.holdBeforeMs) this.heldUntil = t;
-      } else this.stillSince = null;
-      // a movement may start only soon after a real hold (the speed needs a few frames to rise)
-      const afterHold = this.heldUntil !== null && t - this.heldUntil <= TRACK_ACTION.riseMs;
-      if (this.speed >= TRACK_ACTION.startSpeed && afterHold) {
-        this.moving = true;
-        this.slowSince = null;
-        this.heldUntil = null;
-        this.path = [this.lastStill ?? s, s];
+      if (still >= 0) {
+        this.rested = true;
+        this.path = this.path.slice(still);
+      } else if (this.rested) {
+        // the newest sample that is still at the resting place is where the movement starts
+        const home = this.path[0];
+        const away = this.path.findIndex((p) => dist(p, home) > TRACK_ACTION.stillSpan * p.h);
+        let from = away - 1;
+        while (from > 0 && dist(this.path[from], home) > TRACK_ACTION.restSpan * home.h) from--;
+        if (from >= 0 && t - this.path[from].t > TRACK_ACTION.riseMs) {
+          this.rested = false; // drifted away slowly: not a movement
+        } else if (dist(s, home) >= TRACK_ACTION.startDist * s.h) {
+          this.moving = true;
+          this.path = this.path.slice(Math.max(0, from));
+        }
+      } else {
+        this.path = this.path.filter(
+          (p) => t - p.t <= 2 * TRACK_ACTION.stillMs + TRACK_ACTION.gapMs,
+        );
       }
-      if (this.speed < TRACK_ACTION.stopSpeed) this.lastStill = s;
-      return { state: this.moving ? 'moving' : 'idle', action: null, rejected: null };
+      return { state: state(), action: null, rejected: null };
     }
 
-    this.path.push(s);
     if (t - this.path[0].t > TRACK_ACTION.maxMs) {
       this.moving = false;
-      this.stillSince = null;
-      this.path = [];
+      this.rested = false;
+      this.path = [s];
       return { state: 'idle', action: null, rejected: 'too-long' };
     }
-    if (this.speed < TRACK_ACTION.stopSpeed) this.slowSince ??= t;
-    else this.slowSince = null;
-    if (this.slowSince === null || t - this.slowSince < TRACK_ACTION.endMs) {
-      return { state: 'moving', action: null, rejected: null };
-    }
+    if (still < 0) return { state: 'moving', action: null, rejected: null };
     // the movement has ended: judge it
-    const seg = this.path.filter((p) => p.t <= this.slowSince!);
+    let end = still;
+    while (end < this.path.length - 1 && dist(this.path[end], s) > TRACK_ACTION.restSpan * s.h)
+      end++;
+    const seg = this.path.slice(0, end + 1);
     this.moving = false;
-    this.stillSince = this.slowSince;
-    this.path = [];
+    this.rested = true;
+    this.path = this.path.slice(still);
     return { state: 'idle', ...this.judge(seg) };
   }
 

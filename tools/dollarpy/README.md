@@ -109,7 +109,8 @@ The path of a tracked picture card is matched with $P in the browser (`src/cards
 review), `circle` (add the held card now), `shake` up and down (take the last word back, undo on screen 10). The shake is vertical
 on purpose: $P compares point clouds without their order, so a left-right shake would look like a swipe.
 1. Record: `npm run dev`, open `/?objects=1&dev=1`, go to screen 10, type the person's code, pick an action, then hold the card
-   still, make the movement, hold still; 5 takes per action. "Download" gives `<person>_objects.json` (data: team drive, not git).
+   still, make the movement, hold still; 5 takes per action. Make it large (half the picture) and calm, 1 to 2 seconds:
+   the detector sees the card only 3 to 10 times a second, so a fast flick has too few points. "Download" gives `<person>_objects.json` (data: team drive, not git).
 2. Evaluate, one file per person: `python tools/dollarpy/evaluate_actions.py p1_objects.json p2_objects.json` (counts, not %).
 3. Live: "Load templates" in the panel, then 10 tries per action (hits out of 10) and 60 s with the card held still (false triggers).
 Until a file is loaded the app uses geometric prototypes (a drawn line, circle and zigzag), marked "Demo" in the feedback.
