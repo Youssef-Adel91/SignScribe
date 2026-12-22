@@ -35,6 +35,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
 | `/?objects=1`           | record picture-card movements (swipe right, circle, shake) and count live hits; tools/dollarpy/README.md |
+| `/?dev=1&tracks=1#10`   | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
 | `/?content=1`           | words by place and user (keyboard + mouse editor; with `&server=...` stored on the server). See `docs/CONTENT.md` |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |
 
@@ -61,7 +62,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     npm run e2e:server # needs a build: the app with a real sentence server, a dead one and a hostile one
     npm run e2e:cards  # needs `npm run models` and a build: card path incl. ONNX Runtime Web with a test-only model
     npm run e2e:collect # needs a build: collection mode and Wizard of Oz with synthetic hands
-    npm run ml:test    # Python: dataset, trainers, $P vs dollarpy (needs ml/requirements.txt)
+    npm run ml:test    # Python: dataset, trainers, $P vs dollarpy, card dataset/validation tools (needs ml/requirements.txt)
     python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md   # repeated-measures ANOVA on the five study sessions (docs/STUDY.md)
     npm run e2e:study  # needs a build: a whole study session in the browser, then the CSV is checked
     npm run compare    # needs a build: each screen next to its Figma export (tools/compare/out/)

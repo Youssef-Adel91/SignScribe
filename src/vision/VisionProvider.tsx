@@ -12,6 +12,7 @@ import { palmFraction } from './landmarks';
 import { CardController, IDLE_CARD_UI } from '../cards/controller';
 import { OnnxCardDetector } from '../cards/onnx';
 import { SortTracker } from '../cards/sort';
+import { publishCardTracks } from '../cards/trackFeed';
 import type { CardDetector, Detection } from '../cards/types';
 import { LetterController } from '../recognition/letterController';
 import { letterLog, rowOf } from '../recognition/letterLog';
@@ -52,6 +53,7 @@ export function VisionProvider() {
     const runCards = (dets: Detection[], t: number) => {
       const snap = actor.getSnapshot();
       const tracks = sort.update(dets, t);
+      publishCardTracks(tracks, t); // numbers only: dev panel boxes and Person E's object actions
       const r = cardCtl.step(tracks, t, { screen: 10, place: snap.context.place });
       for (const e of r.events) actor.send(e);
       // object actions: the path of the card (swipe right, circle, shake), same rules and feedback as remote actions
@@ -113,6 +115,7 @@ export function VisionProvider() {
       cardCtl.step([], t, { screen, place }); // lets the controller reset
       sort.reset();
       trackActions.reset();
+      publishCardTracks([], t);
       visionStore.set({ cards: { ...visionStore.state.cards, ui: IDLE_CARD_UI } });
     };
     /** one detector update on screen 10; `dets` come from the mock hook, or null to run the real detector */

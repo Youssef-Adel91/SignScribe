@@ -114,7 +114,7 @@ try {
     );
 
     // a card of another place
-    const price = (await page.evaluate(() => 6)) && 6; // class index of "Price" in src/data/contexts.json
+    const price = 5; // class index of "Price" in src/data/contexts.json (12 classes since Phase IV)
     await setCards([box(price)]);
     await play(1200);
     check(

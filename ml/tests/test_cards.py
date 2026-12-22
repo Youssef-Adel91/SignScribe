@@ -83,3 +83,172 @@ def test_the_fixture_passes_check_onnx_and_a_wrong_class_list_does_not(tmp_path)
     bad.write_text(json.dumps(meta))
     r = run("check_onnx.py", str(fx / "const-yolo.onnx"), str(bad))
     assert r.returncode == 1 and "differ" in r.stdout
+
+
+# ---------- Phase IV (Person C): prepare_dataset.py, check_onnx.py parity, val_report.py ----------
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, CARDS / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(CARDS))
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def make_session(folder: Path, classes_here, n_per_class=2, tool_names=None, layout="nested", empty=1):
+    """A photo session as a labelling tool exports it. tool_names = the tool's own class list (written as data.yaml)."""
+    img = folder / "images" if layout == "nested" else folder
+    lab = folder / "labels" if layout == "nested" else folder
+    img.mkdir(parents=True, exist_ok=True)
+    lab.mkdir(parents=True, exist_ok=True)
+    order = tool_names or CLASSES
+    if tool_names is not None:
+        (folder / "data.yaml").write_text("names: [" + ", ".join(f"'{n}'" for n in tool_names) + "]\n")
+    for name in classes_here:
+        for k in range(n_per_class):
+            stem = f"{name.replace(' ', '_')}_{k}"
+            (img / f"{stem}.jpg").write_bytes(b"x")
+            (lab / f"{stem}.txt").write_text(f"{order.index(name)} 0.5 0.5 0.3 0.4\n")
+    for k in range(empty):
+        (img / f"empty_{k}.jpg").write_bytes(b"x")
+        (lab / f"empty_{k}.txt").write_text("")
+
+
+def test_prepare_maps_tool_ids_to_contexts_order_and_splits_by_session(tmp_path):
+    alphabetical = sorted(CLASSES)  # what a labelling tool usually does
+    assert alphabetical != CLASSES
+    src = tmp_path / "photos"
+    for i in range(5):
+        make_session(src / f"s0{i}", CLASSES, tool_names=alphabetical, layout="nested" if i % 2 else "flat")
+    (src / "s00" / "notes.txt").write_text("living room, daylight, 0.5-1.5 m\n")
+    out = tmp_path / "ds"
+    r = run("prepare_dataset.py", "--sessions", str(src), "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    split = json.loads((out / "split.json").read_text())
+    assert set(split["val_sessions"]).isdisjoint(split["train_sessions"])
+    assert len(split["val_sessions"]) >= 1
+    # every label now uses the contexts.json id of its class
+    for f in (out / "labels").rglob("*.txt"):
+        for line in f.read_text().splitlines():
+            cid = int(line.split()[0])
+            assert f.name.split("__")[1].startswith(CLASSES[cid].replace(" ", "_"))
+    # no picture of a val session in train
+    for v in split["val_sessions"]:
+        assert not list((out / "images" / "train").glob(f"{v}__*"))
+    md = (out / "DATASET.md").read_text()
+    assert "living room, daylight" in md and "fewer than 100" in md
+    assert (out / "cards.yaml").read_text().count("\n  ") == len(CLASSES)
+
+
+def test_prepare_refuses_unknown_names_missing_labels_and_ids_without_yaml(tmp_path):
+    src = tmp_path / "a"
+    make_session(src / "s1", CLASSES[:2], tool_names=CLASSES[:2] + ["Water"])
+    make_session(src / "s2", CLASSES[:2], tool_names=CLASSES[:2])
+    r = run("prepare_dataset.py", "--sessions", str(src), "--out", str(tmp_path / "o1"))
+    assert r.returncode == 1 and "'Water'" in r.stderr
+    src2 = tmp_path / "b"
+    make_session(src2 / "s1", CLASSES[:2])
+    make_session(src2 / "s2", CLASSES[:2])
+    r = run("prepare_dataset.py", "--sessions", str(src2), "--out", str(tmp_path / "o2"))
+    assert r.returncode == 1 and "no data.yaml" in r.stderr
+    assert run("prepare_dataset.py", "--sessions", str(src2), "--out", str(tmp_path / "o3"), "--assume-contexts-ids").returncode == 0
+    (src2 / "s1" / "images" / "lonely.jpg").write_bytes(b"x")
+    r = run("prepare_dataset.py", "--sessions", str(src2), "--out", str(tmp_path / "o4"), "--assume-contexts-ids")
+    assert r.returncode == 1 and "no label file for lonely.jpg" in r.stderr
+
+
+def test_prepare_explicit_val_and_never_overwrites(tmp_path):
+    src = tmp_path / "p"
+    for i in range(3):
+        make_session(src / f"s{i}", CLASSES, tool_names=CLASSES)
+    out = tmp_path / "ds"
+    assert run("prepare_dataset.py", "--sessions", str(src), "--out", str(out), "--val", "s2").returncode == 0
+    assert json.loads((out / "split.json").read_text())["val_sessions"] == ["s2"]
+    r = run("prepare_dataset.py", "--sessions", str(src), "--out", str(out))
+    assert r.returncode == 2 and "not empty" in r.stderr
+    r = run("prepare_dataset.py", "--sessions", str(src), "--out", str(tmp_path / "x"), "--val", "nope")
+    assert r.returncode == 2
+
+
+def test_read_names_formats(tmp_path):
+    pd = load("prepare_dataset")
+    for text in ("names: ['a', 'b']\n", "names:\n  0: a\n  1: b\nnc: 2\n", "names:\n  - a\n  - b\n"):
+        (tmp_path / "data.yaml").write_text(text)
+        assert pd.read_names(tmp_path / "data.yaml") == ["a", "b"]
+
+
+def test_compare_outputs_parity_logic():
+    np = pytest.importorskip("numpy")
+    co = load("check_onnx")
+    nc = len(CLASSES)
+    a = np.zeros((1, 4 + nc, 50), dtype=np.float32)
+    a[0, :4, 3] = [320, 320, 100, 150]
+    a[0, 4 + 2, 3] = 0.9
+    same = co.compare_outputs(a, a.copy(), nc, 1.0, 0.01)
+    assert same["ok"] and same["sure_anchors"] == 1
+    b = a.copy()
+    b[0, 0, 3] += 3  # box 3 px off
+    assert not co.compare_outputs(a, b, nc, 1.0, 0.01)["ok"]
+    c = a.copy()
+    c[0, 4 + 5, 3] = 0.95  # another class wins
+    r = co.compare_outputs(a, c, nc, 1.0, 0.1)
+    assert not r["same_top_class"] and not r["ok"]
+    assert co.compare_outputs(a, a.transpose(0, 2, 1), nc, 1.0, 0.01)["ok"]  # transposed layout is fine
+
+
+def test_letterbox_tensor_matches_the_app():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    co = load("check_onnx")
+    x = co.letterbox_tensor(np.zeros((360, 640, 3), dtype=np.uint8), 640)
+    assert x.shape == (1, 3, 640, 640) and x.dtype == np.float32
+    assert abs(float(x[0, 0, 0, 0]) - 114 / 255) < 1e-6  # grey bar on top
+    assert float(x[0, 0, 320, 320]) == 0.0  # the black picture in the middle
+
+
+def test_val_report_table():
+    vr = load("val_report")
+    per = {CLASSES[0]: {"precision": 0.95, "recall": 0.9, "map50": 0.93, "map50_95": 0.7},
+           CLASSES[1]: {"precision": 0.8, "recall": 0.6, "map50": 0.7, "map50_95": 0.5}}
+    boxes = {n: 30 for n in CLASSES}
+    md, m = vr.build(per, {"precision": 0.9, "recall": 0.8, "map50": 0.85, "map50_95": 0.6}, boxes, CLASSES, 0.8,
+                     {"weights": "w", "data": "d", "date": "2026-12-17"})
+    assert "validation photos, not live" in md
+    assert f"| {CLASSES[0]} | 30 | 0.950 | 0.900 | 0.930 | 0.700 | ok |" in md
+    assert f"| {CLASSES[1]} | 30 | 0.800 | 0.600 | 0.700 | 0.500 | WEAK |" in md
+    assert m["weak"][0] == CLASSES[1] and CLASSES[2] in m["weak"]  # no val boxes counted as weak
+    assert m["kind"] == "validation photos, not live"
+
+
+def test_prepare_from_one_roboflow_style_export(tmp_path):
+    exp = tmp_path / "export"
+    alphabetical = sorted(CLASSES)
+    (exp).mkdir()
+    (exp / "data.yaml").write_text("train: ../train/images\nnc: %d\nnames: [%s]\n" % (len(CLASSES), ", ".join(f"'{n}'" for n in alphabetical)))
+    k = 0
+    for split in ("train", "valid", "test"):
+        (exp / split / "images").mkdir(parents=True)
+        (exp / split / "labels").mkdir(parents=True)
+    for s in range(1, 5):
+        for name in CLASSES:
+            split = ("train", "valid", "test")[k % 3]  # the tool's own split is ignored
+            k += 1
+            stem = f"s0{s}_IMG_{k:04d}_jpg.rf.abc{k}"
+            (exp / split / "images" / f"{stem}.jpg").write_bytes(b"x")
+            (exp / split / "labels" / f"{stem}.txt").write_text(f"{alphabetical.index(name)} 0.5 0.5 0.2 0.2\n")
+    notes = tmp_path / "notes.txt"
+    notes.write_text("s01: kitchen, lamp, 1 m\ns02: lab, window\n")
+    out = tmp_path / "ds"
+    r = run("prepare_dataset.py", "--export", str(exp), "--notes", str(notes), "--out", str(out))
+    assert r.returncode == 0, r.stderr
+    split = json.loads((out / "split.json").read_text())
+    assert sorted(split["train_sessions"] + split["val_sessions"]) == ["s01", "s02", "s03", "s04"]
+    assert "kitchen, lamp, 1 m" in (out / "DATASET.md").read_text()
+    for f in (out / "labels").rglob("*.txt"):
+        cid = int(f.read_text().split()[0])
+        assert 0 <= cid < len(CLASSES)
+    assert split["boxes"]["train"][CLASSES[0]] + split["boxes"]["val"][CLASSES[0]] == 4
+    # a picture without the session prefix is refused, never guessed
+    (exp / "train" / "images" / "IMG_9999.jpg").write_bytes(b"x")
+    (exp / "train" / "labels" / "IMG_9999.txt").write_text("")
+    r = run("prepare_dataset.py", "--export", str(exp), "--out", str(tmp_path / "ds2"))
+    assert r.returncode == 1 and "must start with its session" in r.stderr

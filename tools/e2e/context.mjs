@@ -8,6 +8,9 @@ import { existsSync } from 'node:fs';
 import { resolvePython, pythonEnv, waitUntil } from '../lib/python.mjs';
 import { resolve } from 'node:path';
 
+/** text of screen n, read in the page itself (no locator waiting) */
+const screenText = (pg, n) => pg.$eval(`[data-screen="${n}"]`, (e) => e.textContent ?? '');
+
 const root = resolve(import.meta.dirname, '../..');
 const previewPort = 4184;
 const wsPort = 8795;
@@ -258,7 +261,9 @@ try {
       'the python client said it is simulated',
       /SIMULATED INPUT/.test(clientOut) && /recognised J/.test(clientOut),
     );
-    const before = await spell.locator('[data-screen="6"]').textContent();
+    // read the screen directly: Playwright's locator.textContent() waits through the page's animation frames and
+    // stalls on this page while the remote letter is offered (seen on Windows and Linux, on main too, 2026-12-19)
+    const before = await screenText(spell, 6);
     const b = await spell.getByTestId('remote-letter').boundingBox();
     const h = await spell.evaluate(
       ([x, y]) => window.__signscribe.pointAt(x, y),
