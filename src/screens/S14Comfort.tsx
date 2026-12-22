@@ -18,7 +18,7 @@ import { useHasArabicVoice } from '../output/speech';
 import { useStrings } from '../output/strings';
 import { HandChip } from '../vision/bits';
 import { useVision } from '../vision/store';
-import { GAZE } from '../gaze/store';
+import { GAZE, GAZE_STUDY } from '../gaze/store';
 import common from './common.module.css';
 import styles from './S14Comfort.module.css';
 
@@ -225,7 +225,7 @@ export default function S14Comfort() {
               />
             ))}
           </Group>
-          {GAZE && (
+          {GAZE && !GAZE_STUDY && (
             <Group id="q-gaze" title="Eye helpers (experimental, each one on or off)" wide>
               <Tile
                 size="xs"

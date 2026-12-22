@@ -13,6 +13,7 @@ import { useAnnounceOnChange } from '../output/announcer';
 import { useCtx } from '../state/MachineProvider';
 import { cardFor } from './cardPack';
 import { usePlaceWords } from '../content/store';
+import { TILE_STUDY } from '../study/technique';
 import styles from './S10PictureCard.module.css';
 import { useDwellTarget } from '../vision/targets';
 import { Demo } from '../vision/bits';
@@ -43,8 +44,70 @@ function PackCell({ word, icon, on }: { word: string; icon: IconName; on: boolea
   );
 }
 
+/** a tile that takes the last word back: chosen like every other tile, so a resting fist deletes nothing */
+function TakeBack() {
+  const ref = useDwellTarget({ type: 'DELETE' });
+  return (
+    <ul className={styles.undoRow} aria-label="Correct">
+      <li ref={ref} className={styles.takeBack} data-testid="take-back">
+        <Icon name="refresh" size="var(--s-26)" />
+        Delete last word
+      </li>
+    </ul>
+  );
+}
+
+/**
+ * Screen 10 of the hand-against-eyes study: the words fill the page, because the eyes can only be followed to within a
+ * few hundred pixels. The same page for both techniques. No picture cards and no command zone (docs/STUDY.md).
+ */
+function StudyWords() {
+  const { place, words } = useCtx();
+  const pack = usePlaceWords(place);
+  return (
+    <Screen
+      steps={['done', 'active', 'todo', 'todo']}
+      chips={<Chip kind="gray">Context: {place}</Chip>}
+      hints={
+        <>
+          <Hint gesture="up" label="Done" suggested={words.length > 0} />
+          <Hint gesture="down" label="Back" />
+        </>
+      }
+    >
+      <div className={styles.study}>
+        <h1 className="sr-only">Choose your words</h1>
+        <ul className={styles.studyGrid} aria-label={`${place} words`}>
+          {pack.map((c) => (
+            <PackCell key={c.word} word={c.word} icon={c.icon as IconName} on={false} />
+          ))}
+        </ul>
+        <div className={styles.studySide}>
+          <Card title="Your message">
+            <ul className={styles.msg}>
+              {group(words).map((w, i) => (
+                <li key={`${w}-${i}`} className={styles.chip}>
+                  {w}
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <div className={styles.studyCam}>
+            <CameraView label="Camera preview">{null}</CameraView>
+          </div>
+          {words.length > 0 && <TakeBack />}
+        </div>
+      </div>
+    </Screen>
+  );
+}
+
 export default function S10PictureCard() {
-  const { hand, place, words, cardCandidate } = useCtx();
+  return TILE_STUDY ? <StudyWords /> : <PictureCards />;
+}
+
+function PictureCards() {
+  const { hand, place, words, cardCandidate, removedWord } = useCtx();
   const strings = useStrings();
   const cand = cardCandidate;
   const def = cand ? cardFor(place, cand.word) : undefined;
@@ -138,6 +201,11 @@ export default function S10PictureCard() {
                 )}
               </ul>
             </Card>
+            {removedWord && <UndoRemove word={removedWord} />}
+            <p className={styles.moves} data-testid="object-actions-help">
+              Move the card: swipe right = done · circle = add it now · shake up and down = take the
+              last word back
+            </p>
             <Card title={`${place} cards`}>
               <ul className={styles.grid} data-adapt-list>
                 {pack.map((c) => (
@@ -154,5 +222,18 @@ export default function S10PictureCard() {
         }
       />
     </Screen>
+  );
+}
+
+/** after a shake took a word back: point and hold here to put it back (undo) */
+function UndoRemove({ word }: { word: string }) {
+  const ref = useDwellTarget({ type: 'CARD_RESTORE' });
+  return (
+    <ul className={styles.undoRow} aria-label="Undo">
+      <li ref={ref} className={styles.undo} data-testid="undo-remove">
+        <Icon name="refresh" size="var(--s-22)" />
+        Took back "{word.toLowerCase()}". Point and hold to undo
+      </li>
+    </ul>
   );
 }

@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from dollar_logic import Segmenter, load_alphabet, save_templates  # noqa: E402
+from dollar_logic import SKELETON_ACTIONS, Segmenter, load_alphabet, save_templates  # noqa: E402
 
 DEFAULT_OUT = Path(__file__).parent / "templates.json"
 
@@ -92,7 +92,7 @@ def video_frames(path: str, tracker):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--video", action="append", required=True, metavar="LETTER=FILE", help="one video of one letter; repeat for more letters and more takes")
+    ap.add_argument("--video", action="append", required=True, metavar="LETTER=FILE", help="one video of one letter, or of a body action (wave=FILE, hand_on_chest=FILE, raise_hand=FILE; such a video may hold several takes); repeat for more")
     ap.add_argument("--alphabet", help="config/alphabets/<name>.json (default: the active one)")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     ap.add_argument("--model", help="hand_landmarker.task (default: public/models)")
@@ -101,10 +101,11 @@ def main(argv=None) -> int:
     jobs = []
     for spec in a.video:
         label, sep, file = spec.partition("=")
-        if not sep or len(label) != 1 or not file:
+        is_act = label in SKELETON_ACTIONS
+        if not sep or (len(label) != 1 and not is_act) or not file:
             print(f"error: --video wants LETTER=FILE, got '{spec}'", file=sys.stderr)
             return 2
-        if label not in alphabet.letters:
+        if not is_act and label not in alphabet.letters:
             print(f"error: {label} is not a letter of the alphabet '{alphabet.id}'", file=sys.stderr)
             return 2
         if not Path(file).exists():
@@ -123,6 +124,11 @@ def main(argv=None) -> int:
             frames, replaced = drop_jumps(frames)
             moves = movements_from_frames(frames, fps)
             print(f"{label}: {file}: {len(frames)} frames at {fps:.1f} fps, hand seen in {seen}, {replaced} jumpy frame(s) replaced, {len(moves)} movement(s) found")
+            if label in SKELETON_ACTIONS and moves:
+                # body actions: one video may hold several takes (still - action - still, repeated); each movement is one take
+                saved.extend((label, m) for m in moves)
+                print(f"  -> {len(moves)} take(s) of {label} saved")
+                continue
             if len(moves) != 1:
                 problems += 1
                 print(f"  -> expected exactly one movement; {'none found: is the hand visible and does it move?' if not moves else 'trim the video to one letter'}; this video is NOT saved")

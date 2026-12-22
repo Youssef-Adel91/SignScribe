@@ -142,6 +142,65 @@ def test_missing_technique_is_left_out_and_said(tmp_path):
     assert "both techniques: **2**" in r and "left out (a technique is missing): P03" in r
 
 
+def test_second_export_of_one_laptop_does_not_mix_people(tmp_path):
+    """the browser keeps all sessions: the P02 export also holds participant 1. Only participant 2 may count as P02."""
+    def trial(p, block, mode, secs):
+        return [p, block, mode, "A", "A1", f"2026-12-22T0{p}:0{block}:00Z", secs * 1000, 0, 0, 0, 0, 0, 1, "true", "done", "", "", "", "x"]
+    one = [trial(1, 0, "keyboard", 10), trial(1, 1, "camera", 20)]
+    two = [trial(2, 0, "camera", 90), trial(2, 1, "keyboard", 50)]
+    for name, rows in (("P01", one), ("P02", one + two)):
+        (tmp_path / name).mkdir()
+        write(tmp_path / name / "signscribe-trials-2026-12-22.csv", TRIAL_HEAD, rows)
+    r = ar.build_report(tmp_path)
+    assert "| P01 | keyboard | 20.00 | 10.00 |" in r and "| P02 | camera | 90.00 | 50.00 |" in r
+    (tmp_path / "P02").rename(tmp_path / "P07")
+    with pytest.raises(SystemExit, match="P07"):
+        ar.build_report(tmp_path)
+
+
+def test_warns_about_test_browser_data_and_counts_given_up_tasks(tmp_path):
+    session_folder(tmp_path / "P01", 1, True)
+    assert "WARNING" not in ar.build_report(tmp_path) and "camera 0, keyboard 0" in ar.build_report(tmp_path)
+    write(tmp_path / "P01" / "signscribe-session-2026-12-22.csv", ["participant", "user_agent"], [[0, "HeadlessChrome/140"]])
+    assert "test data, not people" in ar.build_report(tmp_path)
+
+
+def test_team_members_among_the_participants_are_named(tmp_path):
+    for i in range(1, 6):
+        session_folder(tmp_path / f"P0{i}", i, i % 2 == 0)
+    r = ar.build_report(tmp_path, team=["P01", "P02", "P03", "P04"])
+    assert "4 of 5 participants are members of the project team** (P01, P02, P03, P04)" in r
+    assert "project team" not in ar.build_report(tmp_path)
+    with pytest.raises(SystemExit, match="P09"):
+        ar.build_report(tmp_path, team=["P09"])
+
+
+def test_eye_pointer_as_the_second_technique(tmp_path):
+    for i in range(1, 6):
+        session_folder(tmp_path / f"P0{i}", i, i % 2 == 0)
+        for f in (tmp_path / f"P0{i}").glob("*.csv"):
+            f.write_text(f.read_text().replace("keyboard", "eyes"))
+    r = ar.build_report(tmp_path)
+    assert "hand pointing vs eye pointing" in r and "| hand mean | eyes mean |" in r and "hand first: 2, eyes first: 3" in r
+    f = next((tmp_path / "P03").glob("signscribe-trials*.csv"))
+    f.write_text(f.read_text().replace("eyes", "keyboard"))
+    with pytest.raises(SystemExit, match="different studies"):
+        ar.build_report(tmp_path)
+
+
+def test_a_task_given_up_is_not_a_fast_task(tmp_path):
+    session_folder(tmp_path / "P01", 1, True)
+    f = tmp_path / "P01" / "signscribe-trials-2026-12-0.csv"
+    rows = list(csv.reader(f.open()))
+    for r in rows[1:]:
+        if r[2] == "keyboard":
+            r[6], r[13], r[14] = "18000", "false", "gaveup"  # gave up after 18 s
+    write(f, rows[0], rows[1:])
+    r = ar.build_report(tmp_path)
+    assert "| 180.00 |" in r and "camera 0, keyboard 3" in r
+    assert "| P01 | camera | 1.00 | 0.00 | +1.00 |" in r  # tasks done correctly
+
+
 def test_empty_folder(tmp_path):
     assert "No trials found" in ar.build_report(tmp_path)
 
@@ -154,3 +213,19 @@ def test_cli_writes_markdown_and_figures(tmp_path):
     text = out.read_text()
     assert "](results/" in text and (tmp_path / "docs" / "results").is_dir()
     assert not math.isnan(len(text))
+
+
+def test_session_notes_are_copied_into_the_report(tmp_path):
+    notes = tmp_path / "notes.md"
+    notes.write_text("## Notes on the sessions\n\nP05 started four times.\n", encoding="utf-8")
+    exports = tmp_path / "exports"
+    exports.mkdir()
+    headline = "# Results"
+    ar_report = ar.build_report
+    try:
+        ar.build_report = lambda *a, **k: headline + "\n"
+        ar.main(["--dir", str(exports), "--out", str(tmp_path / "R.md"), "--notes", str(notes)])
+    finally:
+        ar.build_report = ar_report
+    text = (tmp_path / "R.md").read_text(encoding="utf-8")
+    assert text.startswith(headline) and text.endswith("P05 started four times.\n")

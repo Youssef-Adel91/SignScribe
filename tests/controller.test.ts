@@ -50,6 +50,25 @@ const ZONE = { cx: 0.8, cy: 0.5 }; // un-mirrored 0.8 -> mirrored 0.2
 const SIGNING = { cx: 0.25, cy: 0.5 }; // mirrored 0.75
 const hand = (pose: Pose, o = {}) => makeHand(pose, { size: 0.2, ...o });
 
+describe('tile study (?study=1&second=eyes)', () => {
+  it('screen 10: thumbs up and down count outside the command zone, a fist does not', () => {
+    for (const [pose, want] of [
+      ['thumbsUp', ['YES']],
+      ['thumbsDown', ['NO']],
+      ['fist', []],
+    ] as const) {
+      const s = new Sim(new GestureController(), input(10, { thumbsAnywhere: true }));
+      s.run(300, []);
+      s.run(1200, [hand(pose, SIGNING)]);
+      expect(s.types(), pose).toEqual(want);
+      const normal = new Sim(new GestureController(), input(10));
+      normal.run(300, []);
+      normal.run(1200, [hand(pose, SIGNING)]);
+      expect(normal.types(), `${pose} in the normal app`).toEqual([]);
+    }
+  });
+});
+
 describe('wake (screen 1)', () => {
   it('open hand held 2 s sends WAKE once, and not earlier', () => {
     const s = new Sim(new GestureController(), input(1));

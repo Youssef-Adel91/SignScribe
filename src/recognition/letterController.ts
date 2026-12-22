@@ -216,12 +216,12 @@ export class LetterController {
     this.releaseSince = null;
   }
 
-  private reset(): void {
+  private reset(keepMotion = false): void {
     this.cand = null;
     this.shown = false;
     this.confirmedLetter = null;
     this.releaseSince = null;
-    this.seg.reset();
+    if (!keepMotion) this.seg.reset();
     this.prevLm = null;
     this.speed = 0;
     this.handMoving = false;
@@ -290,8 +290,12 @@ export class LetterController {
     const holdMs = T.holdMs + (inp.calm ? 500 : 0);
     const events: Ev[] = [];
     if (inp.screen !== this.lastScreen) {
+      // 6 and 7 are one spelling task: a shown guess opens 7 and starting to draw closes it again, in the middle of the
+      // hold-move-hold of a J or Z. The followed movement must survive that, or its beginning is lost.
+      const spelling = (n: number) => n === 6 || n === 7;
+      const same = spelling(this.lastScreen) && spelling(inp.screen);
       this.lastScreen = inp.screen;
-      this.reset();
+      this.reset(same);
       this.cooldownUntil = 0;
       this.commandUntil = 0;
     }

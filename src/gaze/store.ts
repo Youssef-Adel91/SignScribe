@@ -4,8 +4,11 @@ import { GazeLog } from './heat';
 import { loadProfile, type AttentionProfile } from './attention';
 import type { AskStats, AskView } from './ask';
 
-/** Gaze mode (Phase IV): off unless the page is opened as /?gaze=1. The camera picture never leaves the browser. */
-export const GAZE = new URLSearchParams(window.location.search).get('gaze') === '1';
+const query = new URLSearchParams(window.location.search);
+/** the comparison study with the eye pointer as the second technique (src/study/technique.ts) */
+export const GAZE_STUDY = query.get('study') === '1' && query.get('second') === 'eyes';
+/** Gaze mode (Phase IV): off unless the page is opened as /?gaze=1 (or for that study). The camera picture never leaves the browser. */
+export const GAZE = query.get('gaze') === '1' || GAZE_STUDY;
 
 export type GazeStatus = 'off' | 'waiting' | 'loading' | 'nomodel' | 'running' | 'error';
 export type GazePhase = 'idle' | 'calibrating' | 'testing' | 'report';
@@ -105,7 +108,7 @@ const initial: GazeState = {
   shortcut: null,
   eyeHold: 0,
   marks: false,
-  calibDots: 9,
+  calibDots: GAZE_STUDY ? 16 : 9,
   modelInfo: null,
   smart: true,
   learn: true,

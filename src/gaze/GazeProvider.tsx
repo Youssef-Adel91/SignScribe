@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { faceModelNeeded } from '../study/technique';
 import { Machine, onMachineEvent } from '../state/MachineProvider';
 import { screenOf } from '../state/machine';
 import { OneEuro } from '../vision/pointer';
@@ -28,15 +29,21 @@ import {
   DriftLearner,
   EyeDwell,
   HighlightRule,
+  CHOOSER,
   HintRule,
   hintSlop,
   MoveGuard,
   nearestDistance,
   nearestTarget,
+  TileChooser,
 } from './rules';
 import { EyeSelector, type AskView } from './ask';
 import { advance } from './session';
-import { gazeStore } from './store';
+import { GAZE_STUDY, gazeStore } from './store';
+
+/** the study: a glance must not choose (longer look), and the look has to be near the tile, not only nearest to it */
+const STUDY_CHOOSER = { ...CHOOSER, fireScore: 1.2, minBest: 0.6 };
+const STUDY_SCREENS = [4, 5, 10];
 
 const SCALE_SMOOTH = 0.2; // how fast the face size follows the camera (per estimate): a head moves slowly, landmarks jitter
 const TICK_MS = 66;
@@ -64,7 +71,7 @@ export function GazeProvider() {
     const guard = new MoveGuard(MOVE_LOW, MOVE_HIGH, 1000, 0.03);
     const light = new HighlightRule();
     const eyes = new EyeDwell();
-    const chooser = new EyeSelector();
+    const chooser = new EyeSelector(new TileChooser(GAZE_STUDY ? STUDY_CHOOSER : CHOOSER));
     const drift = new DriftLearner();
     let lastModel: unknown = null;
     let lastTickT: number | null = null;
@@ -110,6 +117,7 @@ export function GazeProvider() {
     };
 
     const tick = () => {
+      if (!faceModelNeeded()) return;
       const v = video;
       if (!v || !tracker || v.readyState < 2 || v.currentTime === lastVideoTime) return;
       lastVideoTime = v.currentTime;
@@ -190,7 +198,9 @@ export function GazeProvider() {
         W,
       );
       // the note that undoes "adapt layout" is for the hand only: the eyes drifting up to it must never switch the feature off
-      const targets = getTargets().filter((g) => g.event.type !== 'GAZE_ADAPT_OFF');
+      const targets = getTargets().filter(
+        (g) => g.event.type !== 'GAZE_ADAPT_OFF' && (!GAZE_STUDY || STUDY_SCREENS.includes(screen)),
+      );
       const rects = targets.map((g) => ({ id: g.id, rect: g.rect }));
 
       // ---- drift correction: the offset learned from where the hand rests (it is on a button, so the eyes are too)

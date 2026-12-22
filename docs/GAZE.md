@@ -240,6 +240,10 @@ same action twice within 2.5 s is one movement. Every action shows a line of fee
     python tools/dollarpy/record_templates.py --actions wave hand_on_chest raise_hand --per-letter 5 --out ana_actions.json   # one file per person
     python tools/dollarpy/evaluate_actions.py ana_actions.json bea_actions.json                                           # leave-one-person-out
     python tools/dollarpy/classify_live.py --templates ana_actions.json      # live; needs `npm run server` and the app open (close its camera tab)
+    # easier than live recording: film one video per action (Windows Camera app), the action 5 times with a 1 s still pause
+    # between, hand always in the picture; each movement becomes one take (fingertip only, so classify with --no-pose)
+    python tools/dollarpy/templates_from_video.py --video wave=wave.mp4 --video hand_on_chest=chest.mp4 --video raise_hand=raise.mp4 --out ana_actions.json
+    python tools/dollarpy/classify_live.py --templates ana_actions.json --no-pose
 
 ## Python gaze tool and the `gaze` message
     python tools/gaze/calibrate.py fit gaze-calibration.csv --out gaze-model.json        # from the panel's "Calibration CSV"

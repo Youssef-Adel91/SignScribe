@@ -29,11 +29,16 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?dev=1#7`             | jump to screen 7                                                                                   |
 | `/?dev=1&vision=off`    | no camera at all (layout work, screenshots)                                                        |
 | `/?study=1`             | comparison study console (facilitator): camera vs keyboard + mouse, surveys, CSV export. See `docs/STUDY.md` |
+| `/?study=1&second=eyes` | the same study without a keyboard: pointing by hand vs choosing by looking (docs/STUDY_SCRIPT.md) |
 | `/?collect=1`           | data collection for the letter model (researcher tool): guided run (5 takes per letter by default, automatic), per-letter gaps. See `docs/MODEL_HANDOFF.md` |
 | `/?woz=1`               | Wizard of Oz: a facilitator types the letters (no model needed) |
 | `/?perf=1`              | record 30 s of fps / model time / stalls on the real camera (`docs/PERF.md`) |
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
+| `/?objects=1`           | record picture-card movements (swipe right, circle, shake) and count live hits; tools/dollarpy/README.md |
+| `/?actions=1` | record and test the body actions (wave, hand on chest, raise hand) with live guidance; the files are data, never in git |
+| `/?actions=1&letters=1` | the same page for the moving letters J and Z; `/?jz=1` then uses these recordings on the spelling screens of this browser |
+| `/?body=1` | a wave opens and closes help, recognised by the app with the recordings made at `/?actions=1` in this browser |
 | `/?dev=1&tracks=1#10`   | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
 | `/?content=1`           | words by place and user (keyboard + mouse editor; with `&server=...` stored on the server). See `docs/CONTENT.md` |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |
@@ -62,7 +67,7 @@ Phase II submission (every grading row, where it is, how to show it; team and li
     npm run e2e:cards  # needs `npm run models` and a build: card path incl. ONNX Runtime Web with a test-only model
     npm run e2e:collect # needs a build: collection mode and Wizard of Oz with synthetic hands
     npm run ml:test    # Python: dataset, trainers, $P vs dollarpy, card dataset/validation tools (needs ml/requirements.txt)
-    python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md   # repeated-measures ANOVA on the five study sessions (docs/STUDY.md)
+    python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md --team P01 P02 P03 --notes docs/STUDY_SESSIONS.md   # repeated-measures ANOVA on the five study sessions (docs/STUDY.md)
     npm run e2e:study  # needs a build: a whole study session in the browser, then the CSV is checked
     npm run compare    # needs a build: each screen next to its Figma export (tools/compare/out/)
     npm run demo         # everything for the Phase II demo in FAKE mode (--real for hardware, --check to test it): tools/demo-all.md

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repeated-measures ANOVA on the study exports (camera hand signs vs keyboard and mouse).
+"""Repeated-measures ANOVA on the study exports (two techniques: hand pointing vs eye pointing, or camera vs keyboard).
 
     python ml/analysis/anova_report.py --dir exports/ --out docs/RESULTS.md
 
@@ -9,7 +9,7 @@ Reads the same CSV files as study_report.py. Two folder layouts are accepted:
   * one flat folder: the participant column of the files is used.
 
 For every dependent measure (time per task, errors, attempts, the survey dimensions, SUS):
-  1. one-way repeated-measures ANOVA, factor technique (camera, keyboard), within subjects;
+  1. one-way repeated-measures ANOVA, factor technique (2 levels), within subjects;
   2. mixed ANOVA: technique (within) x order (which technique came first, between subjects), which shows
      the order effect and whether the technique effect depends on the order.
 F, degrees of freedom, p and partial eta squared are reported. With two levels F = t^2 of the paired t-test;
@@ -27,8 +27,18 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-MODES = ("camera", "keyboard")
-TASK_MEASURES = [("time per task (s)", "seconds"), ("errors per task", "errors"), ("attempts per task", "attempts")]
+def modes_of(trials):
+    """the two techniques of these sessions: the second one is the eye pointer (/?study=1&second=eyes) or the keyboard"""
+    seen = {t["mode"] for t in trials}
+    if {"eyes", "keyboard"} <= seen:
+        raise SystemExit("error: some sessions used the keyboard and some the eye pointer as the second technique. They are two "
+                         "different studies: keep them in different folders.")
+    return ("camera", "eyes") if "eyes" in seen else ("camera", "keyboard")
+
+
+TITLE = {"keyboard": "camera hand signs vs keyboard and mouse", "eyes": "hand pointing vs eye pointing"}
+LIMIT_S = 180  # the facilitator's limit (docs/STUDY_SCRIPT.md): a task given up counts as at least this long
+TASK_MEASURES = [("time per task (s)", "seconds"), ("errors per task", "errors"), ("attempts per task", "attempts"), ("tasks done correctly (0-1)", "success")]
 SURVEY_MEASURES = [("satisfaction (1-5)", "satisfaction"), ("engagement (1-5)", "engagement"), ("usability (1-5)", "usability"), ("SUS (0-100)", "sus")]
 
 
@@ -159,15 +169,31 @@ def read_csv(path: Path):
         return list(csv.DictReader(fh))
 
 
-def read_all(folder: Path, stem: str, participant=None):
-    """every signscribe-<stem>-*.csv in the folder, rows tagged with the participant id when given"""
-    rows = []
-    for p in sorted(folder.glob(f"signscribe-{stem}*.csv")):
-        for r in read_csv(p):
-            if participant is not None:
-                r["participant"] = participant
-            rows.append(r)
-    return rows
+def read_all(folder: Path, stem: str):
+    """the rows of every signscribe-<stem>-*.csv in the folder"""
+    return [r for p in sorted(folder.glob(f"signscribe-{stem}*.csv")) for r in read_csv(p)]
+
+
+def from_test_browser(dir_: Path) -> bool:
+    """True when a session was recorded by the automatic checks (headless browser): test data, not a person"""
+    return any("Headless" in p.read_text(encoding="utf-8") for p in dir_.rglob("signscribe-session*.csv"))
+
+
+def own_rows(folder: Path, trials, scores):
+    """The app keeps every session in the browser, so the second export of a laptop also holds the first person's rows.
+    A folder is ONE person: with several participant numbers in it, keep the number of the folder (P02 -> 2) or stop."""
+    numbers = {r["participant"] for r in trials}
+    if len(numbers) > 1:
+        digits = "".join(ch for ch in folder.name if ch.isdigit())
+        mine = next((n for n in numbers if digits and n.isdigit() and int(n) == int(digits)), None)
+        if mine is None:
+            raise SystemExit(f"error: {folder} holds participants {', '.join(sorted(numbers))} and none of them matches the folder name. "
+                             "Name the folder after the number typed in the study console (P02 for participant 2).")
+        trials = [r for r in trials if r["participant"] == mine]
+        scores = [r for r in scores if r["participant"] == mine]
+    for r in trials + scores:
+        r["participant"] = folder.name
+    return trials, scores
 
 
 def load(dir_: Path):
@@ -176,10 +202,10 @@ def load(dir_: Path):
     trials, scores, sources = [], [], []
     if subs and any(d.glob("signscribe-trials*.csv") for d in subs):
         for d in subs:
-            t = read_all(d, "trials", d.name)
+            t, sc = own_rows(d, read_all(d, "trials"), read_all(d, "scores"))
             if t:
                 trials += t
-                scores += read_all(d, "scores", d.name)
+                scores += sc
                 sources.append(d.name)
     else:
         trials, scores, sources = read_all(dir_, "trials"), read_all(dir_, "scores"), [dir_.name]
@@ -205,7 +231,10 @@ def per_participant(trials):
     first = {}
     for t in trials:
         p, m = t["participant"], t["mode"]
-        out[p][m]["seconds"].append(float(t["duration_ms"]) / 1000)
+        secs = float(t["duration_ms"]) / 1000
+        # giving up after 20 s is not a fast task: without this rule the technique people give up on would look quicker
+        out[p][m]["seconds"].append(max(secs, LIMIT_S) if t.get("ended_by") == "gaveup" else secs)
+        out[p][m]["success"].append(1.0 if t.get("success") == "true" else 0.0)
         out[p][m]["errors"].append(float(t["errors"]))
         out[p][m]["attempts"].append(float(t["attempts"]))
         if str(t["block"]) == "0":
@@ -245,8 +274,8 @@ def analyse(label, rows, firsts, out, tables):
         tables.append((label, None, rows, groups))
 
 
-def svg_slopes(title, rows, path: Path):
-    """one line per participant from camera to keyboard: shows every data point, not only a mean"""
+def svg_slopes(title, rows, path: Path, names=("camera", "keyboard")):
+    """one line per participant from the first to the second technique: shows every data point, not only a mean"""
     W, H, L, R, T, B = 360, 260, 60, 30, 40, 40
     vals = [v for _, c, k in rows for v in (c, k)]
     lo, hi = min(vals), max(vals)
@@ -271,15 +300,19 @@ def svg_slopes(title, rows, path: Path):
     cm = statistics.mean(c for _, c, _ in rows)
     km = statistics.mean(k for _, _, k in rows)
     parts.append(f'<line x1="{x0}" y1="{y(cm):.1f}" x2="{x1}" y2="{y(km):.1f}" stroke="#0f172a" stroke-width="3"/>')
-    parts.append(f'<text x="{x0}" y="{H - 15}" text-anchor="middle" fill="#0f766e">camera</text>')
-    parts.append(f'<text x="{x1}" y="{H - 15}" text-anchor="middle" fill="#7c3aed">keyboard</text>')
+    parts.append(f'<text x="{x0}" y="{H - 15}" text-anchor="middle" fill="#0f766e">{names[0]}</text>')
+    parts.append(f'<text x="{x1}" y="{H - 15}" text-anchor="middle" fill="#7c3aed">{names[1]}</text>')
     parts.append("</svg>")
     path.write_text("\n".join(parts), encoding="utf-8")
 
 
-def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "results") -> str:
+def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "results", team=()) -> str:
     trials, scores, sources = load(dir_)
-    out = ["# Results: repeated-measures ANOVA, camera hand signs vs keyboard and mouse", "",
+    MODES = modes_of(trials)
+    second = MODES[1]
+    names = ("hand", "eyes") if second == "eyes" else MODES
+    name = lambda m: dict(zip(MODES, names)).get(m, m)
+    out = [f"# Results: repeated-measures ANOVA, {TITLE[second]}", "",
            "Generated by `python ml/analysis/anova_report.py`. Do not edit by hand: change the exports or the script and run it again.", ""]
     if not trials:
         return "\n".join(out + ["No trials found. Put each session's exported CSV files in its own folder (P01, P02 ...) and run again."]) + "\n"
@@ -288,11 +321,29 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
     left_out = sorted(set(pp) - set(complete))
     out += [f"- sources read: {', '.join(sources)}",
             f"- participants with both techniques: **{len(complete)}**" + (f"; left out (a technique is missing): {', '.join(left_out)}" if left_out else ""),
-            f"- order: " + ", ".join(f"{m} first: {sum(1 for p in complete if firsts.get(p) == m)}" for m in MODES), ""]
+            f"- order: " + ", ".join(f"{name(m)} first: {sum(1 for p in complete if firsts.get(p) == m)}" for m in MODES), ""]
+    if from_test_browser(dir_):
+        out += ["> **WARNING: some sessions were recorded in a headless test browser. That is test data, not people. Do not quote this report.**", ""]
+    gave_up = {m: sum(1 for t in trials if t["participant"] in complete and t["mode"] == m and t.get("ended_by") == "gaveup") for m in MODES}
+    out += [f"- tasks given up (a task given up counts as {LIMIT_S} s, the time limit, or longer if it took longer; rule fixed before the first session): " + ", ".join(f"{name(m)} {k}" for m, k in gave_up.items()), ""]
+    insiders = [p for p in complete if p in set(team)]
+    if unknown := sorted(set(team) - set(pp)):
+        raise SystemExit(f"error: --team names {', '.join(unknown)}, but there is no such session")
+    if insiders:
+        out += [f"> **{len(insiders)} of {len(complete)} participants are members of the project team** ({', '.join(insiders)}). They know the app and its gestures and",
+                "> want it to do well, so times and ratings probably look better here than they would with new users.", ""]
+    if second == "eyes":
+        px = defaultdict(set)
+        for t in trials:
+            if t["mode"] == "eyes" and t.get("gaze_error_px"):
+                px[t["participant"]].add(int(t["gaze_error_px"]))
+        out += ["- technique 1, hand: point at a word with the finger and hold; technique 2, eyes: look at the word. Everything else (thumbs up",
+                "  and down, screens, tasks) is the same in both, and neither uses a keyboard or a mouse.",
+                "- eye error in the accuracy test (median, px): " + (", ".join(f"{p} {'/'.join(map(str, sorted(v)))}" for p, v in sorted(px.items())) or "not measured"), ""]
     n = len(complete)
     out += ["## Design", "",
             "Within-subject: every participant used both techniques on two different task sets (3 tasks each). Each person's",
-            "value per technique is the median of their trials (survey measures: one value per technique). Factor **technique**",
+            "value per technique is the median of their trials (tasks done correctly: the share of the three tasks; survey measures: one value per technique). Factor **technique**",
             "has 2 levels, so the repeated-measures F equals the square of the paired t (checked by the script for every measure),",
             "and sphericity does not apply. The mixed ANOVA adds **order** (which technique came first) as a between-subjects factor.", ""]
     if n < 10:
@@ -304,21 +355,22 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
 
     rows_by_measure = []
     for label, key in TASK_MEASURES:
-        rows_by_measure.append((label, [(p, statistics.median(pp[p]["camera"][key]), statistics.median(pp[p]["keyboard"][key])) for p in complete]))
+        agg = statistics.mean if key == "success" else statistics.median
+        rows_by_measure.append((label, [(p, agg(pp[p]["camera"][key]), agg(pp[p][second][key])) for p in complete]))
     sc = defaultdict(dict)
     for r in scores:
         sc[r["participant"]][r["mode"]] = r
     for label, key in SURVEY_MEASURES:
         rows = []
         for p in complete:
-            c, k = fnum(sc.get(p, {}).get("camera", {}).get(key)), fnum(sc.get(p, {}).get("keyboard", {}).get(key))
+            c, k = fnum(sc.get(p, {}).get("camera", {}).get(key)), fnum(sc.get(p, {}).get(second, {}).get(key))
             if c is not None and k is not None:
                 rows.append((p, c, k))
         if rows:
             rows_by_measure.append((label, rows))
 
     out += ["## Effect of technique (one-way repeated-measures ANOVA)", "",
-            "| measure | n | camera mean | keyboard mean | F | p | partial η² | paired t |",
+            f"| measure | n | {names[0]} mean | {names[1]} mean | F | p | partial η² | paired t |",
             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     tables = []
     for label, rows in rows_by_measure:
@@ -339,10 +391,10 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
     out += ["", "A large technique x order interaction means people did better on whichever technique came second (learning or tiredness),",
             "so the technique effect above has to be read with care.", ""]
 
-    out += ["## Every participant's values", "", "Nothing was removed or rounded before the analysis.", ""]
+    out += ["## Every participant's values", "", "The script removes and rounds nothing. Sessions that were repeated or went wrong are listed in the notes on the sessions.", ""]
     for label, rows in rows_by_measure:
-        out += [f"**{label}**", "", "| participant | first | camera | keyboard | difference |", "| --- | --- | --- | --- | --- |"]
-        out += [f"| {p} | {firsts.get(p, '?')} | {c:.2f} | {k:.2f} | {c - k:+.2f} |" for p, c, k in rows]
+        out += [f"**{label}**", "", f"| participant | first | {names[0]} | {names[1]} | difference |", "| --- | --- | --- | --- | --- |"]
+        out += [f"| {p} | {name(firsts.get(p, '?'))} | {c:.2f} | {k:.2f} | {c - k:+.2f} |" for p, c, k in rows]
         out.append("")
     if fig_dir is not None:
         fig_dir.mkdir(parents=True, exist_ok=True)
@@ -350,9 +402,9 @@ def build_report(dir_: Path, fig_dir: Path | None = None, fig_rel: str = "result
         for label, rows in rows_by_measure:
             if not rows:
                 continue
-            name = "".join(ch if ch.isalnum() else "_" for ch in label.split(" (")[0]).strip("_") + ".svg"
-            svg_slopes(label, rows, fig_dir / name)
-            out.append(f"![{label}]({fig_rel}/{name})")
+            file = "".join(ch if ch.isalnum() else "_" for ch in label.split(" (")[0]).strip("_") + ".svg"
+            svg_slopes(label, rows, fig_dir / file, names)
+            out.append(f"![{label}]({fig_rel}/{file})")
         out.append("")
     out += ["## Limits", "",
             "- Small n: low power; p-values from 5 people are weak evidence in either direction.",
@@ -367,6 +419,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dir", required=True, type=Path, help="folder with the exports (flat, or one subfolder per session)")
     ap.add_argument("--out", type=Path, help="write the Markdown here (default: print)")
     ap.add_argument("--figures", type=Path, help="write SVG figures here (default: a 'results' folder next to --out)")
+    ap.add_argument("--team", nargs="+", default=[], metavar="P01", help="participants who are members of the project team; the report says so")
+    ap.add_argument("--notes", type=Path, help="Markdown written by hand (what happened in the sessions, docs/STUDY_SESSIONS.md); copied to the end of the report")
     a = ap.parse_args(argv)
     fig_dir = a.figures or (a.out.parent / "results" if a.out else None)
     rel = Path(fig_dir).name if fig_dir else "results"
@@ -375,7 +429,9 @@ def main(argv=None) -> int:
             rel = str(Path(fig_dir).resolve().relative_to(a.out.parent.resolve())).replace("\\", "/")
         except ValueError:
             rel = str(Path(fig_dir).resolve()).replace("\\", "/")
-    report = build_report(a.dir, fig_dir, rel)
+    report = build_report(a.dir, fig_dir, rel, a.team)
+    if a.notes:
+        report = report.rstrip() + "\n\n" + a.notes.read_text(encoding="utf-8").strip() + "\n"
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(report, encoding="utf-8")
