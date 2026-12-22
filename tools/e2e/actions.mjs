@@ -1,0 +1,125 @@
+// End-to-end check of the body-actions page (?actions=1): two (synthetic) people record 5 repeats of each action, the page
+// compares them, and the live test counts hits. Hands are GENERATED: this proves the page, not the recognition of people.
+// Usage: npm run build && npm run e2e:actions
+import { chromium } from 'playwright';
+import { spawnTool as spawn, stopTool } from '../lib/spawn-tool.mjs';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '../..');
+const port = 4183;
+const base = `http://localhost:${port}/`;
+const server = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
+  cwd: root,
+  stdio: 'ignore',
+});
+for (let i = 0; i < 60; i++) {
+  try {
+    if ((await fetch(base)).ok) break;
+  } catch {
+    /* starting */
+  }
+  await new Promise((r) => setTimeout(r, 200));
+}
+let failed = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  -> ' + detail : ''}`);
+};
+const browser = await chromium.launch({
+  executablePath:
+    process.env.CHROMIUM_PATH ||
+    [
+      '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
+      '/opt/pw-browsers/chromium/chrome-linux/chrome',
+    ].find(existsSync),
+});
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${base}?dev=1&vision=mock&actions=1`);
+  await page.waitForFunction(() => window.__signscribe !== undefined);
+  /** one repeat: still, move, still, hand down */
+  const repeat = (kind, k = 1) =>
+    page.evaluate(
+      async ([kind, k]) => {
+        const e = (u) => 0.5 - 0.5 * Math.cos(Math.PI * u);
+        const at = {
+          wave: (u) => [0.3 + 0.07 * k * Math.sin(2 * Math.PI * 2.5 * u), 0.5],
+          hand_on_chest: (u) => [0.28 + 0.2 * e(u), 0.45 + 0.27 * k * e(u)],
+          raise_hand: (u) => [0.45 - 0.05 * e(u), 0.72 - 0.45 * k * e(u)],
+        }[kind];
+        const hand = (u) => [{ pose: 'open', cx: at(u)[0], cy: at(u)[1], size: 0.16 }];
+        const s = window.__signscribe;
+        await s.play(hand(0), 1300);
+        for (let i = 0; i <= 42; i++) await s.play(hand(i / 42), 33);
+        await s.play(hand(1), 600);
+        await s.play([], 900);
+      },
+      [kind, k],
+    );
+  const kinds = ['wave', 'hand_on_chest', 'raise_hand'];
+  const rec = (k) => page.getByTestId(`rec-${k}`);
+  const note = () => page.getByTestId('note').innerText();
+  for (const [who, size] of [
+    ['anna', 1],
+    ['ben', 0.85],
+  ]) {
+    await page.getByLabel('Person', { exact: true }).fill(who);
+    for (const k of kinds) {
+      await rec(k).getByRole('button').click();
+      if (who === 'anna' && k === 'wave') {
+        check(
+          'the page asks for the hand',
+          /Show your hand/.test(await page.getByTestId('guide').innerText()),
+        );
+        if (process.env.SHOT) {
+          await page.evaluate(() =>
+            window.__signscribe.play([{ pose: 'open', cx: 0.3, cy: 0.5, size: 0.16 }], 1300),
+          );
+          await page.screenshot({ path: process.env.SHOT });
+          await page.evaluate(() => window.__signscribe.play([], 900));
+        }
+        await repeat('raise_hand');
+        check(
+          'a wrong movement is not saved, with the reason',
+          /Not saved.*wave/.test(await note()),
+          await note(),
+        );
+      }
+      for (let i = 0; i < 5; i++) await repeat(k, size);
+      check(`${who}: five of ${k}`, /●●●●●/.test(await rec(k).innerText()));
+    }
+  }
+  const [d] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download ben_actions.json' }).click(),
+  ]);
+  check('one file per person', d.suggestedFilename() === 'ben_actions.json');
+  if (process.env.OUT) await d.saveAs(`${process.env.OUT}/ben_actions.json`);
+  const cells = await page.getByTestId('confusion').locator('td').allInnerTexts();
+  check(
+    'the comparison counts all 30 movements',
+    cells.reduce((a, b) => a + Number(b), 0) === 30,
+    cells.join(' '),
+  );
+  const t = page.getByTestId('test-wave');
+  await t.getByRole('button').click();
+  for (let i = 0; i < 9; i++) await repeat('wave');
+  await repeat('raise_hand');
+  check(
+    'live test: 9 waves and one other movement are 9 of 10',
+    /9 of 10/.test(await t.innerText()),
+    await t.innerText(),
+  );
+  await page.reload();
+  await page.waitForFunction(() => window.__signscribe !== undefined);
+  check('the recordings survive a reload', (await page.getByTestId('confusion').count()) === 1);
+  check('no page errors', errors.length === 0, errors.join(' | '));
+} finally {
+  await browser.close();
+  await stopTool(server);
+}
+console.log(failed ? `${failed} check(s) FAILED` : 'all body-action checks passed');
+process.exit(failed ? 1 : 0);

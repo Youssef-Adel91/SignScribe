@@ -36,6 +36,7 @@ Without it the app writes sentences with simple offline rules. With it, a langua
 | `/?server=ws://localhost:8787` | use the sentence server (localhost only) |
 | `/?cards=print`         | printable sheet of the picture cards |
 | `/?objects=1`           | record picture-card movements (swipe right, circle, shake) and count live hits; tools/dollarpy/README.md |
+| `/?actions=1` | record and test the body actions (wave, hand on chest, raise hand) with live guidance; the files are data, never in git |
 | `/?dev=1&tracks=1#10`   | screen 10 with the **Card tracks** panel: boxes with id and class, id counter, track recorder (`docs/CARDS.md`) |
 | `/?content=1`           | words by place and user (keyboard + mouse editor; with `&server=...` stored on the server). See `docs/CONTENT.md` |
 | `/?dev=1&vision=mock`   | no camera; `window.__signscribe.play(hands, ms)` feeds synthetic landmarks (used by `npm run e2e`) |

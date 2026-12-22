@@ -26,6 +26,7 @@ import { CollectPanel } from '../collect/CollectPanel';
 import { LetterDebug } from '../dev/LetterDebug';
 import { WozPanel } from '../dev/WozPanel';
 import { ObjectActionsPanel } from '../dev/ObjectActionsPanel';
+import { ActionsPage } from '../actions/ActionsPage';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
 import { ContentBridge } from '../content/ContentBridge';
@@ -61,6 +62,8 @@ export const CARD_SHEET = params.get('cards') === 'print';
 export const PERF = params.get('perf') === '1';
 /** Recorder and live counter for picture-card movements (object actions, researcher tool). */
 export const OBJECTS = params.get('objects') === '1';
+/** Guided recorder and live test for the body actions wave, hand on chest, raise hand (researcher tool). */
+export const BODY_ACTIONS = params.get('actions') === '1';
 /** Facilitator editor for the words of every place and user (keyboard and mouse). */
 export const CONTENT_EDITOR = params.get('content') === '1';
 /**
@@ -97,6 +100,15 @@ function Replay({ screen }: { screen: number }) {
 
 function Body() {
   const [boot, setBoot] = useState({ key: 0, screen: initialScreen() });
+  // only the camera and this page: the screens of the app would react to the same movements
+  if (BODY_ACTIONS)
+    return (
+      <MachineProvider>
+        <ActionsPage />
+        <VisionProvider />
+        <StatusBanner />
+      </MachineProvider>
+    );
   return (
     <>
       <MachineProvider key={boot.key}>

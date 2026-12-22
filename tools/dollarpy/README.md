@@ -114,3 +114,9 @@ on purpose: $P compares point clouds without their order, so a left-right shake 
 2. Evaluate, one file per person: `python tools/dollarpy/evaluate_actions.py p1_objects.json p2_objects.json` (counts, not %).
 3. Live: "Load templates" in the panel, then 10 tries per action (hits out of 10) and 60 s with the card held still (false triggers).
 Until a file is loaded the app uses geometric prototypes (a drawn line, circle and zigzag), marked "Demo" in the feedback.
+
+## Body actions in the browser (no Python needed)
+`/?actions=1` records, compares and tests the three body actions with live guidance. Its `<name>_actions.json` files work here too:
+`python tools/dollarpy/evaluate_actions.py a_actions.json b_actions.json` and `classify_live.py --templates a_actions.json --no-pose`.
+A recording is refused when the movement does not fit its label (for example "wave" without two changes of direction); say so in the report.
+The live test does not use that rule: there a movement that is not recognised is a miss.
