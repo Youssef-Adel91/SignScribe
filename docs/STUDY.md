@@ -26,7 +26,7 @@ Give this to every participant (or read it out) before the session. Fill in the 
 >
 > **Words and the internet.** In this study the program works offline: your words are *not* sent to any server. (Outside the study, if the sentence server is switched on with an API key, the words you choose and the place are sent to the Anthropic API to write a nicer sentence; this is off for study sessions. Some browsers also read text aloud with an online voice, which can send the text to the browser's maker: before the first task the facilitator sets the app's voice to Silent.)
 >
-> **Where the data goes.** It is saved in the browser of the facilitator's computer until it is exported to a file, which is kept on <access-controlled storage> and used only for this course project and its report. The report shows summaries, never one person's answers. Data are kept until <date> and then deleted.
+> **Where the data goes.** It is saved in the browser of the facilitator's computer until it is exported to a file, which is kept on <access-controlled storage> and used only for this course project and its report. The report, which is public, shows averages and, under the participant number only, each person's times, error counts and questionnaire scores. Single answers are not published. Data are kept until <date> and then deleted.
 >
 > **You can stop at any time**, without giving a reason and without any consequence: say "stop" to the facilitator, or just stop, or close the window. The facilitator ends your session ("Participant gave up") and nothing you did is kept against you. **To have your data deleted**, give the facilitator your participant number during the session or contact <name and email> afterwards, before <date>.
 >
