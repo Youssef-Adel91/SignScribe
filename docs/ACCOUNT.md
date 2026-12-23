@@ -48,6 +48,7 @@ While someone is logged in the camera keeps looking (the "Stop sharing" chip sho
   can also look unknown.
 - The times add up: a reading that jumps between "known", "unknown" and "no face" does not start again. Only seeing the
   owner again does. With two faces in view nothing happens, so the first person has to leave the picture.
+- When something is not running the chip says which: "start the face tool", "start the server", "face tool error".
 - The chip with the name says what the camera sees: "another person", "face not recognised", "more than one face".
   If it shows only the name while someone else sits there, the face tool takes them for the owner: start it stricter,
   `tools/face/service.py --threshold 0.30`, or calibrate it (docs/FACE.md).

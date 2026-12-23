@@ -1,14 +1,14 @@
 import type { FaceState } from '../face/state';
 
 /** What the face tool sees now, compared with the person whose account is open. */
-export type Seen = 'me' | 'other' | 'unknown' | 'nobody' | 'several' | 'offline';
+export type Seen = 'me' | 'other' | 'unknown' | 'nobody' | 'several' | 'offline' | 'failed';
 
 export function seenNow(
   face: FaceState,
   myAccount: string | null,
   accountOf: (id: string) => string | null,
 ): Seen {
-  if (face.status === 'offline' || face.status === 'failed') return 'offline';
+  if (face.status === 'offline' || face.status === 'failed') return face.status;
   if (face.status === 'multiple') return 'several';
   if (face.status !== 'ready' || !face.options.identify) return 'nobody';
   if (!face.candidate) return 'unknown';

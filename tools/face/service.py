@@ -127,7 +127,8 @@ def serve(models, gallery, port=8788, threshold=DEFAULT_THRESHOLD):
             session = sessions[sid]
             try:
                 events = session.process(image, meta, models, gallery, threshold)
-            except (ValueError, OSError, RuntimeError, cv2.error):
+            except (ValueError, OSError, RuntimeError, cv2.error) as exc:
+                print(f"Could not read this picture: {type(exc).__name__}: {exc}", flush=True)
                 session.samples.clear()
                 session.done = meta["face"]["action"] != "watch"
                 events = [status("failed")]

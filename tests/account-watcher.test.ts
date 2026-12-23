@@ -25,6 +25,7 @@ describe('who is in front of the camera', () => {
     expect(see({ status: 'noFace' })).toBe('nobody');
     expect(see({ status: 'multiple' })).toBe('several');
     expect(see({ status: 'offline' })).toBe('offline');
+    expect(see({ status: 'failed' })).toBe('failed');
   });
 
   it('another known face changes the person after 3 s, an unknown one after 6 s', () => {

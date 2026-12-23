@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { ShareStatus } from '../state/machine';
 import { Chip } from '../ui/Chip';
 import { useCtx, useScreenNumber } from '../state/MachineProvider';
 import { accountStore } from './instance';
@@ -10,12 +11,19 @@ const NOTE: Record<Seen, string> = {
   unknown: ' · face not recognised',
   nobody: ' · no face seen',
   several: ' · more than one face',
-  offline: ' · face tool offline',
+  offline: ' · face tool not answering',
+  failed: ' · face tool error, see its window',
+};
+/** the link itself is down: say which program to start (docs/ACCOUNT.md) */
+const LINK: Partial<Record<ShareStatus, string>> = {
+  waiting: ' · start the face tool',
+  offline: ' · start the server',
+  noCamera: ' · camera unavailable',
 };
 
 /** Whose account is open, and what the camera sees when that is not this person */
 export function AccountChip() {
-  const { account, face, sharing, word, words, sentence } = useCtx();
+  const { account, face, sharing, shareStatus, word, words, sentence } = useCtx();
   const screen = useScreenNumber();
   const store = accountStore();
   const { userId } = useSyncExternalStore(store.subscribe, store.get);
@@ -25,7 +33,7 @@ export function AccountChip() {
   return (
     <Chip kind={sharing && other ? 'amber' : 'green'}>
       {account || 'My account'}
-      {sharing ? NOTE[seen] : ' · not watching'}
+      {sharing ? (LINK[shareStatus] ?? NOTE[seen]) : ' · not watching'}
       {/* only a guess, and not on the screens another person reads */}
       {sharing && seen === 'me' && face.guess && screen !== 11 && screen !== 12
         ? ` · camera guess: ${face.guess}`
