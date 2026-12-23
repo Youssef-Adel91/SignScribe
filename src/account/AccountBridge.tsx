@@ -51,12 +51,17 @@ export function AccountBridge() {
   const wanted = facePanel || signedIn;
   const watch = wanted && !stopped && !hidden;
   const { cameraPanel, sharing, face } = Machine.useSelector((s) => s.context);
-  const { identify, action } = face.options;
+  const { identify, expressions, action } = face.options;
   const ownStop = useRef(false);
   useEffect(() => {
-    if (watch && (!sharing || !identify) && action === 'watch' && !face.prompt)
-      send({ type: 'FACE_WATCH' });
-  }, [watch, sharing, identify, action, face.prompt, send]);
+    if (
+      watch &&
+      (!sharing || !identify || expressions !== signedIn) &&
+      action === 'watch' &&
+      !face.prompt
+    )
+      send({ type: 'FACE_WATCH', expressions: signedIn });
+  }, [watch, signedIn, sharing, identify, expressions, action, face.prompt, send]);
   useEffect(() => {
     if (!wanted) return;
     return () => {
@@ -193,6 +198,9 @@ export function AccountBridge() {
               if (now.panel === 'signup') store.setPanel('choose');
             } else if (onFacePanel) store.setPanel('choose');
             else setStopped(true);
+            return;
+          case 'START_SHARING': // "Start the camera again" in the settings
+            setStopped(false);
             return;
           case 'NO': // thumbs down = back
             if (onFacePanel) store.setPanel('choose');

@@ -1,3 +1,4 @@
+import { ACCOUNTS_ENABLED } from '../account/instance';
 import { useCtx } from '../state/MachineProvider';
 import { Tile } from '../ui/Tile';
 import type { FaceChoice, FaceState } from './state';
@@ -61,6 +62,23 @@ export function FaceTools({ backLabel }: { backLabel: string }) {
         <ul>
           <Option title="Cancel" choice="cancel" />
         </ul>
+      </>
+    );
+  // with accounts the face, the expressions and the calm offers work by themselves (src/account): nothing to switch
+  if (ACCOUNTS_ENABLED)
+    return (
+      <>
+        <h1 id="camera-tools">Camera and saved faces</h1>
+        <p>
+          Face, expressions and calm offers work by themselves while someone is logged in.
+          Expression guesses can be wrong. Only you know how you feel.
+        </p>
+        <ul>
+          <Option title="Forget all faces" choice="forget" />
+          <Tile title="Stop sharing" size="xs" dwell={{ type: 'STOP_SHARING' }} />
+          <Tile title={backLabel} size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
+        </ul>
+        {status && <p role="status">{hint}</p>}
       </>
     );
   return (

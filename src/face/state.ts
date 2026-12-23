@@ -91,6 +91,20 @@ export function configure(f: FaceState, choice: FaceChoice): FaceState {
   }
 }
 
+/** Accounts: recognition always on, expressions and calm offers on with them. Unchanged = the same object (no reconnect). */
+export function watchFace(f: FaceState, expressions: boolean): FaceState {
+  if (f.options.identify && f.options.expressions === expressions && f.offers === expressions)
+    return f;
+  const base = f.options.identify ? f : configure(f, 'identify');
+  return {
+    ...base,
+    options: { ...base.options, expressions },
+    offers: expressions,
+    guess: null,
+    calm: idle,
+  };
+}
+
 export function miss(f: FaceState, now: number): FaceState {
   return f.offers ? { ...f, calm: { ...f.calm, miss: now } } : f;
 }

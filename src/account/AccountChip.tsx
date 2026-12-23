@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Chip } from '../ui/Chip';
-import { useCtx } from '../state/MachineProvider';
+import { useCtx, useScreenNumber } from '../state/MachineProvider';
 import { accountStore } from './instance';
 import { seenNow, type Seen } from './watcher';
 
@@ -16,6 +16,7 @@ const NOTE: Record<Seen, string> = {
 /** Whose account is open, and what the camera sees when that is not this person */
 export function AccountChip() {
   const { account, face, sharing, word, words, sentence } = useCtx();
+  const screen = useScreenNumber();
   const store = accountStore();
   const { userId } = useSyncExternalStore(store.subscribe, store.get);
   const seen = seenNow(face, userId, (id) => store.accountOf(id));
@@ -25,6 +26,10 @@ export function AccountChip() {
     <Chip kind={sharing && other ? 'amber' : 'green'}>
       {account || 'My account'}
       {sharing ? NOTE[seen] : ' · not watching'}
+      {/* only a guess, and not on the screens another person reads */}
+      {sharing && seen === 'me' && face.guess && screen !== 11 && screen !== 12
+        ? ` · camera guess: ${face.guess}`
+        : ''}
       {sharing && other && writing ? ', after this message' : ''}
     </Chip>
   );

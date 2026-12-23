@@ -45,12 +45,19 @@ describe('account gate in the machine', () => {
   });
 
   it('watching for faces works on every screen and does not restart a running watch', () => {
-    let s = next(next(start(), { type: 'WAKE' }), { type: 'FACE_WATCH' });
+    let s = next(next(start(), { type: 'WAKE' }), { type: 'FACE_WATCH', expressions: false });
     expect(s.context.sharing).toBe(true);
     expect(s.context.face.options.identify).toBe(true);
     const face = s.context.face;
-    s = next(s, { type: 'FACE_WATCH' });
+    s = next(s, { type: 'FACE_WATCH', expressions: false });
     expect(s.context.face).toBe(face);
+    s = next(s, { type: 'FACE_WATCH', expressions: true });
+    expect(s.context.face).toMatchObject({
+      offers: true,
+      options: { identify: true, expressions: true },
+      candidate: face.candidate,
+      status: face.status,
+    });
   });
 
   it('thumbs down on the gate does not close the camera panel by itself (the bridge goes back)', () => {

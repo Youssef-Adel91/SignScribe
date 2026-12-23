@@ -54,6 +54,18 @@ While someone is logged in the camera keeps looking (the "Stop sharing" chip sho
 - **Never while a message is being written or shown**: the reader looks at the screen too. It happens after the message.
 - "Stop sharing" ends the watching until the next log in. No face in view changes nothing.
 
+## Expressions and calm mode work by themselves
+
+Nobody chooses "Face ID", "Expressions" or "Calm offers" any more; the card on the welcome screen is gone too. From the
+log in until the person leaves, the face tool also guesses the expression, on every screen. The chip with the name shows
+it ("camera guess: happy"), except on the review and share screens, which another person reads.
+
+The calm card appears by itself while spelling, by the rule in docs/FACE.md: about 6 s of sad, angry or fear guesses
+together with a rejected letter or a lost hand. It still **asks** ("Try it" / "Dismiss"): the guess can be wrong and the
+screen should not change under someone's hand. "Forget all faces" and "Stop sharing" are in the settings (14) under
+"Camera tools". Without an account no expression is read. Without the `VITE_SUPABASE_*` values the old switches stay on
+screen 14, as there is no log in to start them.
+
 A new account starts from the default settings. Settings changed in an account are not kept as the settings of this
 computer. The times are design choices, not measured.
 

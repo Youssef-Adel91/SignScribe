@@ -91,7 +91,7 @@ try {
       await page.waitForSelector(`[data-screen="${screenNo}"] [data-dwell]`);
       const c = await page.evaluate(
         ([t, anyTile]) => {
-          const el = [...document.querySelectorAll('[data-screen] li')].find(
+          const el = [...document.querySelectorAll('[data-screen] li, [data-screen] div[data-dwell]')].find(
             (e) =>
               (anyTile || e.dataset.dwell) &&
               e.textContent.includes(t) &&
@@ -122,23 +122,7 @@ try {
     await page.keyboard.press('Space');
     check('mouse click and keyboard do not navigate', (await screen()) === before);
 
-    await pointAtTile(1, 'Face ID & expressions');
-    const cameraTitle = () => page.locator('#camera-tools').textContent({ timeout: 2500 });
-    check('welcome offers camera sharing first', (await cameraTitle()) === 'Local camera sharing');
-    await play([{ pose: 'open' }], 2400);
-    check('open hand cannot bypass camera controls', (await screen()) === 1);
-    await play([], 400);
-    await pointAtTile(1, 'Share locally');
-    check('face tools open from welcome', (await cameraTitle()) === 'Local camera tools');
-    await pointAtTile(1, 'Enroll my face');
-    check('enrollment asks first', (await cameraTitle()) === 'Save my face ID?');
-    await pointAtTile(1, 'Cancel');
-    await pointAtTile(1, 'Stop sharing');
-    await pointAtTile(1, 'Back to welcome');
-    check(
-      'return to the normal start',
-      await page.getByText('Raise your open hand to start', { exact: true }).first().isVisible(),
-    );
+    check('the welcome screen has no face tools to choose', !(await page.locator('main').textContent()).includes('Face ID'));
 
     await play([{ pose: 'open' }], 1200);
     check('open hand for 1.2 s does not wake yet', (await screen()) === 1);
@@ -173,6 +157,17 @@ try {
     await play([{ pose: 'thumbsUp' }], 900);
     check('thumbs up: 03 -> 14 (comfort settings)', await waitScreen(14));
     await play([], 500);
+    await pointAtTile(14, 'Camera tools');
+    const cameraTitle = () => page.locator('#camera-tools').textContent({ timeout: 2500 });
+    check('camera tools offer sharing first (14)', (await cameraTitle()) === 'Local camera sharing');
+    await pointAtTile(14, 'Share locally');
+    check('then the face tools', (await cameraTitle()) === 'Local camera tools');
+    await pointAtTile(14, 'Enroll my face');
+    check('enrollment asks first', (await cameraTitle()) === 'Save my face ID?');
+    await pointAtTile(14, 'Cancel');
+    await pointAtTile(14, 'Stop sharing');
+    await pointAtTile(14, 'Back to comfort');
+    check('back to the settings', await page.getByText('Make it comfortable').first().isVisible());
     const saved = () =>
       page.evaluate(() => JSON.parse(localStorage.getItem('signscribe.settings.v2') || '{}'));
     await pointAtTile(14, 'Extra large');
