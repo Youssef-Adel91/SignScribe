@@ -533,13 +533,15 @@ Dev jump `#14` (and any `#n` whose path ends in YES) landed one screen too far u
 
 Stopgap card dataset from one photo per card (`ml/cards/synth_cards.py`, 2026-12-20): **verified here** that the card outline is found in 19 of 19 photos (checked by eye on `check_detection.jpg`) and that 1,963 training and 324 validation pictures are written with exact boxes (`ml/tests/test_cards.py`). Its validation pictures come from the same photos, so any number from it is not a result. Training: not run yet (Colab).
 
-## Accounts with Supabase (Sign up / Log in, 2026-12-23)
+## Accounts by face, saved in Supabase (Sign up / Log in, 2026-12-23)
+
+The first version asked for e-mail and password; Youssef asked for the face only, so both are gone.
 
 | Item | Status | Where |
 | --- | --- | --- |
-| Welcome starts with two big cards (Sign up, Log in) and "Continue without an account"; off without the two `VITE_SUPABASE_*` values and in study/collect mode | **verified here** (machine and store logic, typecheck) | `src/account/`, `src/screens/S01Welcome.tsx`, `tests/account-machine.test.ts` |
-| Account store: sign up, e-mail log in, face log in from a link kept on this computer, tokens kept current, sign out | **verified here** (fake service) | `tests/account-store.test.ts` |
-| Face data is never sent to the service | **verified here** (test reads what is sent) | `tests/account-store.test.ts` |
-| Settings, place and screen, "My words" kept in the account (RLS, own rows only) | logic **verified here** (fake service); **needs my project** for the real database | `supabase/schema.sql`, `tests/account-words.test.ts` |
-| First real sign up, log in, e-mail confirmation, sync against Supabase | **not met** (project not reachable from this session) | docs/ACCOUNT.md |
-| Face log in on a real camera | **needs my camera** | docs/ACCOUNT.md |
+| Two big cards (Sign up, Log in) and "Continue without an account"; off without the `VITE_SUPABASE_*` values and in study/collect mode | **verified here** (synthetic hands) | `npm run e2e:account` |
+| Sign up = the Face ID steps (consent, three samples, "That's me"), then an account with an optional name | **verified here** with a fake face worker and a fake service; **needs my camera** for a real face | `src/account/`, `npm run e2e:account` |
+| Log in = the face, then "That's me"; an unknown face or a face without an account is told what to do | **verified here** the same way; **needs my camera** | `npm run e2e:account` |
+| Name, settings, place, last screen and "My words" kept per account (own rows only) | logic **verified here** (fake service); **needs my project** | `supabase/schema.sql`, `tests/account-*.test.ts` |
+| Face vectors and the face ID are never sent to the service | **verified here** (the test reads everything that is sent) | `npm run e2e:account` |
+| First real sign up and log in against Supabase | **not met** | docs/ACCOUNT.md |

@@ -1,5 +1,11 @@
 import type { AccountApi } from './api';
-import { applyOp, emptyContent, parseContent, type ContentOp, type UserContent } from '../content/model';
+import {
+  applyOp,
+  emptyContent,
+  parseContent,
+  type ContentOp,
+  type UserContent,
+} from '../content/model';
 import { BUILTINS, Refused, type Sender } from '../content/store';
 
 /** keeps "My words" in the account: the whole list is one row, changed by the same rules as the local store */

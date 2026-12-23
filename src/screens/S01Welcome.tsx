@@ -40,7 +40,12 @@ export default function S01Welcome() {
     return (
       <Screen
         chips={<Chip kind="gray">Account</Chip>}
-        hints={<Hint gesture="point" label="Point and hold to choose" suggested />}
+        hints={
+          <>
+            <Hint gesture="point" label="Point and hold to choose" suggested />
+            <Hint gesture="down" label="Back" />
+          </>
+        }
       >
         <AccountGate />
       </Screen>

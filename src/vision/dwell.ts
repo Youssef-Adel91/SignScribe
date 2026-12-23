@@ -166,6 +166,7 @@ export class DwellEngine {
         this.locked = hit.id;
         this.releaseRequired = [
           'LETTER_ADD',
+          'ACCOUNT',
           'FACE_OPTION',
           'CAMERA_PANEL',
           'START_SHARING',

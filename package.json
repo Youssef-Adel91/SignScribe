@@ -37,7 +37,8 @@
     "axe": "node tools/e2e/axe.mjs",
     "bench": "vitest bench --run",
     "verify": "node tools/verify-all.mjs",
-    "e2e:content": "node tools/e2e/content.mjs"
+    "e2e:content": "node tools/e2e/content.mjs",
+    "e2e:account": "node tools/e2e/account.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",

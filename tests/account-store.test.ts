@@ -1,128 +1,138 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AccountApi, AccountSession } from '../src/account/api';
-import { AccountStore, checkSignup } from '../src/account/store';
+import { SessionGone, type AccountApi, type AccountSession } from '../src/account/api';
+import { AccountStore, LINKS } from '../src/account/store';
 
-const sess: AccountSession = { access_token: 'a1', refresh_token: 'r1' };
-function fakeApi(over: Partial<AccountApi> = {}): AccountApi & { renew?: (s: AccountSession | null) => void } {
-  let cb: (s: AccountSession | null) => void = () => undefined;
-  const api: AccountApi & { renew?: (s: AccountSession | null) => void } = {
-    signUp: vi.fn(async (email, _p, name) => ({ user: { id: 'u1', email, name }, session: sess })),
-    signIn: vi.fn(async (email) => ({ user: { id: 'u1', email, name: 'Sara' }, session: sess })),
-    restore: vi.fn(async () => ({ user: { id: 'u1', email: 'a@b.co', name: 'Sara' }, session: sess })),
-    signOut: vi.fn(async () => undefined),
+const sess = (n: number): AccountSession => ({ access_token: `a${n}`, refresh_token: `r${n}` });
+
+function setup(over: Partial<AccountApi> = {}, saved = new Map<string, string>()) {
+  let renew: (userId: string, s: AccountSession) => void = () => undefined;
+  let n = 0;
+  const api: AccountApi = {
+    create: vi.fn(async () => ({ userId: `u${++n}`, session: sess(1) })),
+    restore: vi.fn(async () => ({ userId: 'u1', session: sess(2) })),
+    loadName: vi.fn(async () => 'Sara'),
+    saveName: vi.fn(async () => undefined),
     loadSettings: vi.fn(async () => ({ hand: 'left' })),
     saveSettings: vi.fn(async () => undefined),
     loadProgress: vi.fn(async () => ({ screen: 6, place: 'Shop' as const })),
     saveProgress: vi.fn(async () => undefined),
     loadWords: vi.fn(async () => null),
     saveWords: vi.fn(async () => undefined),
-    onSession: (c) => {
-      cb = c;
+    onSession: (cb) => {
+      renew = cb;
       return () => undefined;
     },
     ...over,
   };
-  api.renew = (s) => cb(s);
-  return api;
+  const storage = {
+    getItem: (k: string) => saved.get(k) ?? null,
+    setItem: (k: string, v: string) => void saved.set(k, v),
+  };
+  const store = new AccountStore(api, storage);
+  const links = () => JSON.parse(saved.get(LINKS) ?? '{}');
+  return { api, store, saved, links, renew: (u: string, s: AccountSession) => renew(u, s) };
 }
-const mem = () => {
-  const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
-};
-
-describe('checkSignup', () => {
-  it('asks for a name, a real e-mail and 6+ characters', () => {
-    expect(checkSignup('', 'a@b.co', 'secret1')).toMatch(/name/);
-    expect(checkSignup('Sara', 'nope', 'secret1')).toMatch(/e-mail/);
-    expect(checkSignup('Sara', 'a@b.co', '12345')).toMatch(/password/);
-    expect(checkSignup('Sara', 'a@b.co', '123456')).toBeNull();
-  });
-});
+async function signedUp() {
+  const t = setup();
+  t.store.setPanel('signup');
+  await t.store.faceConfirmed('P-1');
+  return t;
+}
 
 describe('AccountStore', () => {
-  it('signs up, loads the last place and screen', async () => {
-    const api = fakeApi();
-    const s = new AccountStore(api, mem());
-    await s.signUp('Sara', 'a@b.co', 'secret1');
-    expect(s.get().status).toBe('in');
-    expect(s.get().progress).toEqual({ screen: 6, place: 'Shop' });
-    expect(api.signUp).toHaveBeenCalledWith('a@b.co', 'secret1', 'Sara');
+  it('sign up makes one account for the confirmed face and links it here', async () => {
+    const { store, api, links } = await signedUp();
+    expect(store.get()).toMatchObject({ status: 'in', panel: 'done', isNew: true, userId: 'u1' });
+    expect(links()).toEqual({ 'P-1': { userId: 'u1', session: sess(1) } });
+    await store.faceConfirmed('P-1');
+    expect(api.create).toHaveBeenCalledOnce();
   });
 
-  it('does not call the service for a bad form', async () => {
-    const api = fakeApi();
-    const s = new AccountStore(api, mem());
-    await s.signUp('Sara', 'bad', 'secret1');
-    expect(api.signUp).not.toHaveBeenCalled();
-    expect(s.get().error).toMatch(/e-mail/);
-    expect(s.get().status).toBe('out');
+  it('log in opens the linked account with its name, settings and last place', async () => {
+    const { saved } = await signedUp();
+    const { store, api, links } = setup({}, saved);
+    store.setPanel('login');
+    await store.faceConfirmed('P-1');
+    expect(api.restore).toHaveBeenCalledWith(sess(1));
+    expect(store.get()).toMatchObject({
+      status: 'in',
+      isNew: false,
+      name: 'Sara',
+      settings: { hand: 'left' },
+      progress: { screen: 6, place: 'Shop' },
+    });
+    // the old token stops working after a renewal, so the new one must be the one that is kept
+    expect(links()['P-1'].session).toEqual(sess(2));
   });
 
-  it('shows the service error and stays logged out', async () => {
-    const s = new AccountStore(fakeApi({ signIn: async () => { throw new Error('Invalid login credentials'); } }), mem());
-    await s.signIn('a@b.co', 'x');
-    expect(s.get()).toMatchObject({ status: 'out', error: 'Invalid login credentials' });
+  it('signing up again with a linked face opens the same account', async () => {
+    const { saved } = await signedUp();
+    const { store, api } = setup({}, saved);
+    store.setPanel('signup');
+    await store.faceConfirmed('P-1');
+    expect(api.create).not.toHaveBeenCalled();
+    expect(store.get().status).toBe('in');
   });
 
-  it('asks to confirm the e-mail when the project sends no session', async () => {
-    const s = new AccountStore(fakeApi({ signUp: async (email, _p, name) => ({ user: { id: 'u1', email, name }, session: null }) }), mem());
-    await s.signUp('Sara', 'a@b.co', 'secret1');
-    expect(s.get()).toMatchObject({ status: 'out', panel: 'login' });
-    expect(s.get().notice).toMatch(/confirm/);
+  it('log in with a face that has no account offers to make one', async () => {
+    const { store, api } = setup();
+    store.setPanel('login');
+    await store.faceConfirmed('P-9');
+    expect(store.get()).toMatchObject({ status: 'out', canCreate: 'P-9' });
+    expect(api.create).not.toHaveBeenCalled();
+    await store.create('P-9');
+    expect(store.get().status).toBe('in');
   });
 
-  it('face login works only for a face linked on this computer', async () => {
-    const storage = mem();
-    const first = new AccountStore(fakeApi(), storage);
-    await first.signIn('a@b.co', 'secret1');
-    expect(first.linkFace('face_01')).toBe(true);
+  it('a login that is no longer valid can be replaced; a network problem keeps it', async () => {
+    const { saved } = await signedUp();
+    const off = setup({ restore: async () => Promise.reject(new Error('Failed to fetch')) }, saved);
+    off.store.setPanel('login');
+    await off.store.faceConfirmed('P-1');
+    expect(off.store.get()).toMatchObject({ status: 'out', canCreate: null });
+    expect(off.store.get().error).toMatch(/Failed to fetch/);
 
-    const second = new AccountStore(fakeApi(), storage);
-    expect(second.hasLink('face_01')).toBe(true);
-    expect(second.hasLink('other')).toBe(false);
-    await second.faceLogin('other');
-    expect(second.get().status).toBe('out');
-    expect(second.get().error).toMatch(/No account is linked/);
-    await second.faceLogin('face_01');
-    expect(second.get().status).toBe('in');
-    expect(second.get().faceLinked).toBe(true);
+    const gone = setup({ restore: async () => Promise.reject(new SessionGone('used')) }, saved);
+    gone.store.setPanel('login');
+    await gone.store.faceConfirmed('P-1');
+    expect(gone.store.get().canCreate).toBe('P-1');
   });
 
-  it('keeps the saved tokens current when the service renews them', async () => {
-    const storage = mem();
-    const api = fakeApi();
-    const s = new AccountStore(api, storage);
-    await s.signIn('a@b.co', 'secret1');
-    s.linkFace('face_01');
-    api.renew?.({ access_token: 'a2', refresh_token: 'r2' });
-    const saved = JSON.parse(storage.m.get('signscribe.account.facelinks.v1') ?? '{}');
-    expect(saved.face_01.session).toEqual({ access_token: 'a2', refresh_token: 'r2' });
+  it('a renewed token is kept, also after leaving the account', async () => {
+    const { store, links, renew } = await signedUp();
+    store.signOut();
+    expect(store.get()).toMatchObject({ status: 'out', userId: null, panel: 'choose' });
+    renew('u1', sess(3));
+    expect(links()['P-1'].session).toEqual(sess(3));
   });
 
-  it('refuses unsafe face IDs and links nothing when nobody is in', () => {
-    const s = new AccountStore(fakeApi(), mem());
-    expect(s.linkFace('face_01')).toBe(false);
-    expect(s.hasLink('../x')).toBe(false);
+  it('never writes settings or progress when the saved ones could not be read', async () => {
+    const { store, api } = setup({
+      loadSettings: async () => Promise.reject(new Error('permission denied')),
+    });
+    store.setPanel('signup');
+    await store.faceConfirmed('P-1');
+    expect(store.get().error).toMatch(/permission denied/);
+    await store.saveSettings({ hand: 'right' });
+    await store.saveProgress({ screen: 6, place: 'Home' });
+    expect(api.saveSettings).not.toHaveBeenCalled();
+    expect(api.saveProgress).not.toHaveBeenCalled();
   });
 
-  it('never puts face data in what it sends: only e-mail, settings, progress, words', async () => {
-    const api = fakeApi();
-    const s = new AccountStore(api, mem());
-    await s.signIn('a@b.co', 'secret1');
-    s.linkFace('face_01');
-    await s.saveSettings({ hand: 'left' });
-    await s.saveProgress({ screen: 4, place: 'Home' });
-    const sent = JSON.stringify([
-      vi.mocked(api.saveSettings).mock.calls,
-      vi.mocked(api.saveProgress).mock.calls,
-    ]);
-    expect(sent).not.toContain('face_01');
+  it('saves the name once, trimmed, and only when it changed', async () => {
+    const { store, api } = await signedUp();
+    await store.finish();
+    expect(api.saveName).not.toHaveBeenCalled();
+    store.setName('  Mona ');
+    await store.finish();
+    expect(api.saveName).toHaveBeenCalledWith('u1', 'Mona');
   });
 
-  it('sign out clears the person', async () => {
-    const s = new AccountStore(fakeApi(), mem());
-    await s.signIn('a@b.co', 'secret1');
-    await s.signOut();
-    expect(s.get()).toMatchObject({ status: 'out', user: null, panel: 'choose' });
+  it('ignores a confirmed face outside Sign up / Log in, and an unsafe ID', async () => {
+    const { store, api } = setup();
+    await store.faceConfirmed('P-1');
+    store.setPanel('signup');
+    await store.faceConfirmed('../x');
+    expect(api.create).not.toHaveBeenCalled();
   });
 });

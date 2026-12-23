@@ -1,6 +1,6 @@
 import { useCtx } from '../state/MachineProvider';
 import { Tile } from '../ui/Tile';
-import type { FaceChoice } from './state';
+import type { FaceChoice, FaceState } from './state';
 
 const hints = {
   first: 'One sample saved in memory. Keep looking at the camera.',
@@ -13,6 +13,9 @@ const hints = {
   offline: 'No reply. Check the local server and start tools/face/service.py.',
   failed: 'Could not finish. Check the light and try again.',
 };
+
+export const faceHint = (status: FaceState['status']): string =>
+  status ? hints[status] : 'Waiting for the face tool…';
 
 function Option({ title, choice, on }: { title: string; choice: FaceChoice; on?: boolean }) {
   return (
@@ -28,7 +31,7 @@ function Option({ title, choice, on }: { title: string; choice: FaceChoice; on?:
 export function FaceTools({ backLabel }: { backLabel: string }) {
   const { face } = useCtx();
   const { options, status, prompt, showGuess, guess, offers } = face;
-  const hint = status ? hints[status] : 'Waiting for the face tool…';
+  const hint = faceHint(status);
   if (prompt) {
     const enrolling = prompt === 'enroll';
     const confirm = <Option title={enrolling ? 'I agree' : 'Delete all'} choice="agree" />;

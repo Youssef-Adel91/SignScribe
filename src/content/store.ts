@@ -133,6 +133,7 @@ export class ContentStore {
     void this.sync();
   }
 
+  getSender = (): Sender | null => this.sender;
   setSender(s: Sender | null): void {
     this.sender = s;
     this.set({ online: false });

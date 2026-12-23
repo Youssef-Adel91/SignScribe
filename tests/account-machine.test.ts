@@ -24,9 +24,21 @@ describe('account gate in the machine', () => {
   });
 
   it('applies the settings saved on the account', () => {
-    const s = next(start(), { type: 'ACCOUNT_SETTINGS', settings: { ...DEFAULT_SETTINGS, hand: 'left', textSize: 'large' } });
+    const s = next(start(), { type: 'ACCOUNT_SETTINGS', settings: { ...DEFAULT_SETTINGS, hand: 'left', textSize: 'large' }, place: 'Shop' });
+    expect(s.context.place).toBe('Shop');
     expect(s.context.hand).toBe('left');
     expect(s.context.textSize).toBe('large');
+  });
+
+  it('leaves everything as it is when the account has nothing saved yet', () => {
+    const s = next(start(), { type: 'ACCOUNT_SETTINGS', settings: null, place: null });
+    expect(s.context).toEqual(start().context);
+  });
+
+  it('thumbs down on the gate does not close the camera panel by itself (the bridge goes back)', () => {
+    let s = next(start(), { type: 'ACCOUNT_GATE', open: true });
+    s = next(s, { type: 'CAMERA_PANEL' });
+    expect(next(s, { type: 'NO' }).context.cameraPanel).toBe(true);
   });
 
   it('ignores ACCOUNT events itself (the bridge carries them out)', () => {
