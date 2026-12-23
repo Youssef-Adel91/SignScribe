@@ -4,28 +4,14 @@ import { loadSettings, parseSettings } from '../state/settings';
 import { DEFAULT_SETTINGS, type Settings } from '../state/machine';
 import { contentStore } from '../content/store';
 import { accountStore, compactId } from './instance';
+import { evidence, seenNow, SWITCH_AT } from './watcher';
 import { AccountWordsSender } from './WordsSender';
 
 const KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[];
 const SAVE_AFTER = 800;
-/** how long a face must stay the same before it counts (ms). Design choices, not measured. */
+/** how long Log in must have seen the same face (ms). A design choice, not measured. */
 const LOGIN_AFTER = 1200;
-const OTHER_PERSON_AFTER = 2500;
-/** longer: a hand before the face or a turned head can also look like "nobody we know" */
-const UNKNOWN_AFTER = 6000;
-const UNKNOWN = '?';
-
-/** `value`, once it has not changed for `ms` */
-function useSteady(value: string | null, ms: number): string | null {
-  const [steady, setSteady] = useState<string | null>(null);
-  useEffect(() => {
-    setSteady(null);
-    if (value === null) return;
-    const t = setTimeout(() => setSteady(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return steady === value ? steady : null;
-}
+const TICK = 250;
 
 /**
  * Keeps the account in step with the face in front of the camera. Log in opens the account of the face it sees. While
@@ -42,7 +28,7 @@ export function AccountBridge() {
   const values = Machine.useSelector((s) =>
     JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, s.context[k]]))),
   );
-  const { panel, status, userId, synced, isNew, error } = acc;
+  const { panel, status, userId, synced, isNew } = acc;
   const signedIn = status === 'in';
 
   const gate = status !== 'guest' && panel !== 'closed';
@@ -97,31 +83,35 @@ export function AccountBridge() {
   }, [enrolling, status, cameraPanel, unknownFace, send]);
 
   /* ---- who is in front of the camera ---- */
-  const who =
-    watch && identify && action === 'watch' && face.status === 'ready'
-      ? (face.candidate ?? UNKNOWN)
-      : null;
+  const loggingIn = watch && panel === 'login' && status === 'out';
   // a face that could not be opened is not tried again by itself; another face is
-  const [tried, setTried] = useState<string | null>(null);
-  const loginFace = useSteady(
-    panel === 'login' && status === 'out' && who !== UNKNOWN && !(error && who === tried)
-      ? who
-      : null,
-    LOGIN_AFTER,
-  );
+  const tried = useRef<string | null>(null);
   useEffect(() => {
-    if (!loginFace) return;
-    setTried(loginFace);
-    void store.faceConfirmed(loginFace);
-  }, [loginFace, store]);
+    if (!loggingIn) return;
+    if (!store.get().error) tried.current = null;
+    let id: string | null = null;
+    let sum = 0;
+    const timer = setInterval(() => {
+      const { candidate, status: reading } = actor.getSnapshot().context.face;
+      // "unknown" or "no face" in between keeps what was collected; another known face starts again
+      if (reading !== 'ready' || !candidate || candidate === tried.current) return;
+      if (candidate !== id) {
+        id = candidate;
+        sum = 0;
+      }
+      sum += TICK;
+      if (sum < LOGIN_AFTER) return;
+      tried.current = id;
+      void store.faceConfirmed(candidate);
+    }, TICK);
+    return () => clearInterval(timer);
+  }, [loggingIn, actor, store]);
 
   const writing = Machine.useSelector(
     ({ context: c }) => Boolean(c.word) || c.words.length > 0 || Boolean(c.sentence),
   );
   const naming = isNew && panel === 'done';
-  const mine = who !== null && who !== UNKNOWN && store.accountOf(who) === userId;
-  const other = signedIn && !writing && !naming && !mine ? who : null;
-  const otherFace = useSteady(other, other === UNKNOWN ? UNKNOWN_AFTER : OTHER_PERSON_AFTER);
+  const looking = signedIn && watch && !writing && !naming;
 
   const latest = useRef({ values, screen, place });
   latest.current = { values, screen, place };
@@ -134,8 +124,18 @@ export function AccountBridge() {
     });
   };
   useEffect(() => {
-    if (otherFace) leave.current('login');
-  }, [otherFace]);
+    if (!looking) return;
+    let sum = 0;
+    const timer = setInterval(() => {
+      const seen = seenNow(actor.getSnapshot().context.face, userId, (id) => store.accountOf(id));
+      sum = evidence(sum, seen, TICK);
+      if (sum >= SWITCH_AT) {
+        sum = 0;
+        leave.current('login');
+      }
+    }, TICK);
+    return () => clearInterval(timer);
+  }, [looking, userId, actor, store]);
 
   /* ---- the person's settings, place and words come and go with the account ---- */
   useEffect(() => {

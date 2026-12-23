@@ -67,11 +67,17 @@ async function service(route) {
 const faces = { seen: null, next: 'P-aaaaaa' };
 function worker(ws) {
   let shots = 0;
+  let count = 0;
   ws.onMessage((m) => {
     const f = JSON.parse(String(m));
     const push = (o) => ws.send(JSON.stringify(o));
     push({ type: 'frame', ok: true, id: f.id, subscribers: 1 });
     if (!f.face) return;
+    if (faces.several) return push({ type: 'faceStatus', status: 'multiple' });
+    if (faces.flicker) {
+      faces.seen = faces.flicker[count++ % faces.flicker.length];
+      if (faces.seen === 'none') return push({ type: 'faceStatus', status: 'noFace' });
+    }
     const presence = () => push({ type: 'presence', source: 'face', demo: false, userId: faces.seen });
     if (f.face.action === 'enroll') {
       shots++;
@@ -166,6 +172,10 @@ try {
   await sim('Wake (open hand 2 s)', 'Checks passed', 'Thumbs up', 'Text extra large');
   check('Sara picked extra large text', (await size()) === 'xlarge', await size());
 
+  faces.several = true;
+  check('the chip says when there is more than one face', await page.locator('header').getByText('more than one face').waitFor({ timeout: 8000 }).then(() => true, () => false));
+  faces.several = false;
+
   // her friend, who has no account, sits down: no reload
   faces.seen = null;
   check('an unknown face closes Sara’s account', await seen('We don’t know this face yet'));
@@ -185,9 +195,12 @@ try {
   await seen('Raise your open hand to start');
 
   // Sara comes back, still no reload
-  faces.seen = 'P-aaaaaa';
+  // the readings jump, as on a real camera: known, unknown, no face
+  faces.flicker = ['P-aaaaaa', null, 'none'];
   check('Sara is back: Welcome with her name', await seen('Welcome, Sara'));
   check('with her own settings', (await size()) === 'xlarge', await size());
+  faces.flicker = null;
+  faces.seen = 'P-aaaaaa';
   await shot('6-back');
   await choose('Continue');
   await seen('Raise your open hand to start');
@@ -197,6 +210,7 @@ try {
   faces.seen = 'P-bbbbbb';
   await page.waitForTimeout(5000);
   const at = () => page.getAttribute('[data-screen]', 'data-screen');
+  check('the chip says the change waits', await page.locator('header').getByText('Sara · another person, after this message').isVisible());
   check('nobody takes over during a message', (await size()) === 'xlarge' && (await at()) === '6', await at());
   await sim('Fist: Delete');
   check('after the message the other person gets in', await seen('Welcome, Omar'));

@@ -43,9 +43,14 @@ Every step is by hand; thumbs down goes back.
 
 While someone is logged in the camera keeps looking (the "Stop sharing" chip shows it, their name is next to it):
 
-- Another known face for 2.5 s: the account is saved and closed, Log in opens the account of the new person.
-- An unknown face for 6 s: the same, and Log in offers Sign up. Longer, because a hand before the face or a turned head
+- Another known face for about 3 s: the account is saved and closed, Log in opens the account of the new person.
+- An unknown face for about 6 s: the same, and Log in offers Sign up. Longer, because a hand before the face or a turned head
   can also look unknown.
+- The times add up: a reading that jumps between "known", "unknown" and "no face" does not start again. Only seeing the
+  owner again does. With two faces in view nothing happens, so the first person has to leave the picture.
+- The chip with the name says what the camera sees: "another person", "face not recognised", "more than one face".
+  If it shows only the name while someone else sits there, the face tool takes them for the owner: start it stricter,
+  `tools/face/service.py --threshold 0.30`, or calibrate it (docs/FACE.md).
 - **Never while a message is being written or shown**: the reader looks at the screen too. It happens after the message.
 - "Stop sharing" ends the watching until the next log in. No face in view changes nothing.
 
