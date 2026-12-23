@@ -30,6 +30,8 @@ import { BodyActions } from '../actions/BodyActions';
 import { ActionsPage } from '../actions/ActionsPage';
 import { StudyPanel } from '../study/StudyPanel';
 import { StudyProvider } from '../study/StudyProvider';
+import { AccountBridge } from '../account/AccountBridge';
+import { ACCOUNTS_ENABLED } from '../account/instance';
 import { ContentBridge } from '../content/ContentBridge';
 import { ContentEditor } from '../content/ContentEditor';
 import { GazeProvider } from '../gaze/GazeProvider';
@@ -129,6 +131,7 @@ function Body() {
         {BODY && <BodyActions />}
         {CARD_SHEET && <CardSheet />}
         {!STUDY && <ContentBridge url={SENTENCE_URL} />}
+        {ACCOUNTS_ENABLED && <AccountBridge />}
         {CONTENT_EDITOR && <ContentEditor />}
         <ScreenHost />
         <VisionProvider />

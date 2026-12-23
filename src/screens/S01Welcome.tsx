@@ -1,3 +1,4 @@
+import { AccountGate } from '../account/AccountGate';
 import { Machine } from '../state/MachineProvider';
 import { Tile } from '../ui/Tile';
 import { CameraOptions } from '../vision/CameraOptions';
@@ -19,6 +20,7 @@ export default function S01Welcome() {
   const strings = useStrings();
   const live = useLive();
   const cameraPanel = Machine.useSelector((s) => s.context.cameraPanel);
+  const accountGate = Machine.useSelector((s) => s.context.accountGate);
   const wake = useVision((s) => s.ui?.wake ?? 0);
   const hands = useVision((s) => s.ui?.hands ?? 0);
   const caption =
@@ -34,6 +36,15 @@ export default function S01Welcome() {
         ? strings.welcomeCaptionDetected
         : null,
   );
+  if (accountGate)
+    return (
+      <Screen
+        chips={<Chip kind="gray">Account</Chip>}
+        hints={<Hint gesture="point" label="Point and hold to choose" suggested />}
+      >
+        <AccountGate />
+      </Screen>
+    );
   if (cameraPanel) return <CameraOptions backLabel="Back to welcome" />;
   return (
     <Screen
