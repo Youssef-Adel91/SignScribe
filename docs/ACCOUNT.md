@@ -18,10 +18,13 @@ The feature is off unless `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY
 Three terminals in the project folder:
 
 ```powershell
-npm run server
+$env:HOST="127.0.0.1"; npm run server
 ..\.venv-face\Scripts\python.exe tools/face/service.py
 npm run build; npm run preview
 ```
+
+The face tool connects to `127.0.0.1`. If `.env` has a network address in `HOST` (used for the AR headset laptop), the
+server listens only there and the face tool cannot reach it; the `$env:HOST` above overrides it for that terminal.
 
 Open http://localhost:4173 on the same computer. Always use the same address: `localhost:5173` and `localhost:4173`
 are different sites for the browser, so a face signed up on one is not known on the other.
