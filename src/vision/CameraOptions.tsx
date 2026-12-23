@@ -18,7 +18,7 @@ export function CameraChoice() {
   ) : null;
 }
 
-export function CameraOptions() {
+export function CameraOptions({ backLabel = 'Back to comfort' }: { backLabel?: string }) {
   const { sharing } = useCtx();
   return (
     <Screen
@@ -27,7 +27,7 @@ export function CameraOptions() {
       hints={
         <>
           <Hint gesture="point" label="Point, hold, then lower your hand" suggested />
-          <Hint gesture="down" label="Back to comfort" />
+          <Hint gesture="down" label={backLabel} />
         </>
       }
     >
@@ -37,7 +37,7 @@ export function CameraOptions() {
         </div>
         <section className={styles.options} aria-labelledby="camera-tools">
           {sharing ? (
-            <FaceTools />
+            <FaceTools backLabel={backLabel} />
           ) : (
             <>
               <h1 id="camera-tools">Local camera sharing</h1>
@@ -47,7 +47,7 @@ export function CameraOptions() {
               </p>
               <ul>
                 <Tile title="Share locally" size="xs" dwell={{ type: 'START_SHARING' }} />
-                <Tile title="Back to comfort" size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
+                <Tile title={backLabel} size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
               </ul>
             </>
           )}

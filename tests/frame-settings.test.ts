@@ -18,6 +18,27 @@ describe('camera choice', () => {
     }
     expect(frameUrl(new URL(local), 'wss://example.org')).toBeNull();
   });
+  it('opens face tools from welcome without sharing or skipping setup', () => {
+    const a = createActor(signScribeMachine).start();
+    const ctx = () => a.getSnapshot().context;
+    a.send({ type: 'START_SHARING' });
+    a.send({ type: 'CAMERA_PANEL' });
+    a.send({ type: 'WAKE' });
+    a.send({ type: 'FACE_OPTION', choice: 'enroll' });
+    expect(a.getSnapshot().matches('welcome')).toBe(true);
+    expect(ctx()).toMatchObject({ cameraPanel: true, sharing: false, face: { prompt: null } });
+    a.send({ type: 'START_SHARING' });
+    a.send({ type: 'FACE_OPTION', choice: 'identify' });
+    a.send({ type: 'FACE_OPTION', choice: 'enroll' });
+    expect(ctx().face.prompt).toBe('enroll');
+    a.send({ type: 'NO' });
+    expect(ctx().cameraPanel).toBe(false);
+    expect(ctx().face.prompt).toBeNull();
+    a.send({ type: 'WAKE' });
+    expect(a.getSnapshot().matches('cameraCheck')).toBe(true);
+    expect(ctx().face.options.identify).toBe(true);
+    a.stop();
+  });
   it('needs opt-in on 14, can be stopped during spelling, resets at finish', () => {
     const a = createActor(signScribeMachine).start();
     const ctx = () => a.getSnapshot().context;

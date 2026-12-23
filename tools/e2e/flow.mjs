@@ -122,6 +122,24 @@ try {
     await page.keyboard.press('Space');
     check('mouse click and keyboard do not navigate', (await screen()) === before);
 
+    await pointAtTile(1, 'Face ID & expressions');
+    const cameraTitle = () => page.locator('#camera-tools').textContent({ timeout: 2500 });
+    check('welcome offers camera sharing first', (await cameraTitle()) === 'Local camera sharing');
+    await play([{ pose: 'open' }], 2400);
+    check('open hand cannot bypass camera controls', (await screen()) === 1);
+    await play([], 400);
+    await pointAtTile(1, 'Share locally');
+    check('face tools open from welcome', (await cameraTitle()) === 'Local camera tools');
+    await pointAtTile(1, 'Enroll my face');
+    check('enrollment asks first', (await cameraTitle()) === 'Save my face ID?');
+    await pointAtTile(1, 'Cancel');
+    await pointAtTile(1, 'Stop sharing');
+    await pointAtTile(1, 'Back to welcome');
+    check(
+      'return to the normal start',
+      await page.getByText('Raise your open hand to start', { exact: true }).first().isVisible(),
+    );
+
     await play([{ pose: 'open' }], 1200);
     check('open hand for 1.2 s does not wake yet', (await screen()) === 1);
     await play([{ pose: 'open' }], 1200);

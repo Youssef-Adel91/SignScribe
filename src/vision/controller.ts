@@ -30,6 +30,8 @@ const ZONE_ONLY_SCREENS = new Set([6, 7, 10]);
 export interface ControllerInput {
   /** screen number from the state machine (1..13; 8 = hand lost, 13 = help) */
   screen: number;
+  /** Keep the welcome panel on screen 1 so a held pointer cannot also consent to sharing. */
+  welcomeCamera?: boolean;
   signingHand: Hand;
   /** the machine is in a state that needs a hand (spell, word suggestion, picture cards) */
   needsHand: boolean;
@@ -232,7 +234,7 @@ export class GestureController {
 
     // --- wake: open hand held (screen 1)
     let wake = 0;
-    if (inp.screen === 1 && !bothOpen && !this.wakeFired) {
+    if (inp.screen === 1 && !inp.welcomeCamera && !bothOpen && !this.wakeFired) {
       const open = hands.find((h) => h.g.label === 'open');
       if (open) {
         wake = Math.min(1, (t - open.g.since) / HOLD.wake);
@@ -307,7 +309,12 @@ export class GestureController {
         }
       }
     }
-    const cmd = label ? commandEvent(inp.screen, label) : null;
+    const cmd =
+      inp.welcomeCamera && label === 'down'
+        ? ({ type: 'NO' } as const)
+        : label
+          ? commandEvent(inp.screen, label)
+          : null;
     let cmdProgress = 0;
     if (label && cmd && cmdHand && label !== this.blockedLabel) {
       const hold = HOLD[label as keyof typeof HOLD];

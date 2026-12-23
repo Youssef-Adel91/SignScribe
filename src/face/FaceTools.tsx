@@ -25,7 +25,7 @@ function Option({ title, choice, on }: { title: string; choice: FaceChoice; on?:
   );
 }
 
-export function FaceTools() {
+export function FaceTools({ backLabel }: { backLabel: string }) {
   const { face } = useCtx();
   const { options, status, prompt, showGuess, guess, offers } = face;
   const hint = status ? hints[status] : 'Waiting for the face tool…';
@@ -79,7 +79,7 @@ export function FaceTools() {
           </>
         )}
         <Tile title="Stop sharing" size="xs" dwell={{ type: 'STOP_SHARING' }} />
-        <Tile title="Back to comfort" size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
+        <Tile title={backLabel} size="xs" dwell={{ type: 'CAMERA_PANEL' }} />
       </ul>
       <p role="status">
         {options.expressions && showGuess && <strong>Camera guess: {guess ?? 'waiting'} · </strong>}

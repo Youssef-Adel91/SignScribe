@@ -292,6 +292,12 @@ const isIdle = ({ context }: Wrapped) => context.overlay === 'none';
 
 /* ---------- machine ---------- */
 
+const cameraControls = {
+  CAMERA_PANEL: { guard: 'idle', actions: 'toggleCameraPanel' },
+  FACE_OPTION: { guard: 'idle', actions: 'chooseFace' },
+  START_SHARING: { guard: 'idle', actions: 'startSharing' },
+} as const;
+
 /** the states before the first letter or card: a detection may still change the place and the settings there */
 const detect = {
   FACE_CONFIRM: { guard: 'idle', actions: 'confirmFace' },
@@ -767,7 +773,10 @@ export const signScribeMachine = setup({
     GAZE_ADAPT_OFF: { actions: 'adaptOff' },
     // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
     CHOOSE_GAZE: { actions: 'setGaze' },
-    STUDY_RESTART: { target: '.context', actions: ['resetSession', 'resetChoices', 'setStudyAlphabet'] },
+    STUDY_RESTART: {
+      target: '.context',
+      actions: ['resetSession', 'resetChoices', 'setStudyAlphabet'],
+    },
     // Bluetooth context: remembered on every screen; applied only before the message starts (the states that spread `detect`)
     CONTEXT_DETECTED: { actions: 'noteDetected' },
     CONTEXT_CLEARED: { actions: 'clearDetected' },
@@ -786,7 +795,18 @@ export const signScribeMachine = setup({
   },
   states: {
     /* 01 */ welcome: {
-      on: { ...detect, WAKE: { guard: 'idle', target: 'cameraCheck' } },
+      on: {
+        ...detect,
+        ...cameraControls,
+        WAKE: {
+          guard: ({ context }) => context.overlay === 'none' && !context.cameraPanel,
+          target: 'cameraCheck',
+        },
+        NO: {
+          guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,
+          actions: 'toggleCameraPanel',
+        },
+      },
     },
     /* 02 */ cameraCheck: {
       on: {
@@ -808,9 +828,7 @@ export const signScribeMachine = setup({
     /* 14 (no Figma frame): comfort settings, shown right after 03 */ comfort: {
       on: {
         ...detect,
-        CAMERA_PANEL: { guard: 'idle', actions: 'toggleCameraPanel' },
-        FACE_OPTION: { guard: 'idle', actions: 'chooseFace' },
-        START_SHARING: { guard: 'idle', actions: 'startSharing' },
+        ...cameraControls,
         CHOOSE_TEXT_SIZE: { guard: 'idle', actions: 'setTextSize' },
         CHOOSE_CONTRAST: { guard: 'idle', actions: 'setContrast' },
         CHOOSE_DWELL: { guard: 'idle', actions: 'setDwell' },

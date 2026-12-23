@@ -233,6 +233,7 @@ export function VisionProvider() {
       const calm = (screen === 6 || screen === 7) && snap.context.face.calm.phase === 'active';
       const { events, ui } = controller.step(frame, {
         calm,
+        welcomeCamera: screen === 1 && snap.context.cameraPanel,
         pointerOff: eyes,
         thumbsAnywhere: TILE_STUDY,
         screen,
