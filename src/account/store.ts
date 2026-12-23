@@ -11,6 +11,8 @@ export interface AccountState {
   status: 'out' | 'busy' | 'in' | 'guest';
   panel: Panel;
   userId: string | null;
+  /** the face that opened the account */
+  faceId: string | null;
   name: string;
   isNew: boolean;
   progress: Progress | null;
@@ -36,6 +38,7 @@ const OUT: AccountState = {
   status: 'out',
   panel: 'choose',
   userId: null,
+  faceId: null,
   name: '',
   isNew: false,
   progress: null,
@@ -50,6 +53,7 @@ export class AccountStore {
   private state: AccountState = OUT;
   private readonly listeners = new Set<() => void>();
   private savedName = '';
+  private leaving = false;
 
   constructor(
     readonly api: AccountApi,
@@ -93,7 +97,12 @@ export class AccountStore {
     this.set({ status: 'guest', error: '' });
   }
 
-  /** The person said "That's me". Opens the account of this face; while signing up, makes one if there is none. */
+  /** the account a face ID opens on this computer */
+  accountOf(faceId: string): string | null {
+    return Object.entries(this.links()).find(([id]) => id === faceId)?.[1].userId ?? null;
+  }
+
+  /** The face is known (Log in) or was confirmed with "That's me" (Sign up). Opens the account of this face; while signing up, makes one if there is none. */
   async faceConfirmed(faceId: string): Promise<void> {
     const { status, panel } = this.state;
     if (status !== 'out' || (panel !== 'signup' && panel !== 'login') || !SAFE_ID.test(faceId))
@@ -108,7 +117,7 @@ export class AccountStore {
     try {
       const r = await this.api.restore(link.session);
       this.link(faceId, r.userId, r.session);
-      await this.enter(r.userId, false);
+      await this.enter(r.userId, faceId, false);
     } catch (e) {
       const gone = e instanceof SessionGone;
       this.set({
@@ -128,14 +137,14 @@ export class AccountStore {
     try {
       const r = await this.api.create();
       this.link(faceId, r.userId, r.session); // first: without the link nobody could open the account again
-      await this.enter(r.userId, true);
+      await this.enter(r.userId, faceId, true);
     } catch (e) {
       this.set({ status: 'out', error: `Could not make your account: ${text(e)}` });
     }
   }
 
-  private async enter(userId: string, isNew: boolean): Promise<void> {
-    const base = { ...OUT, status: 'in' as const, panel: 'done' as const, userId, isNew };
+  private async enter(userId: string, faceId: string, isNew: boolean): Promise<void> {
+    const base = { ...OUT, status: 'in' as const, panel: 'done' as const, userId, faceId, isNew };
     try {
       const [name, settings, progress] = await Promise.all([
         this.api.loadName(userId),
@@ -153,22 +162,34 @@ export class AccountStore {
   setName(name: string): void {
     this.set({ name: name.slice(0, NAME_MAX) });
   }
-  /** leave the gate; keeps the name if it changed */
-  async finish(): Promise<void> {
-    const { userId, name, status } = this.state;
-    if (status !== 'in' || !userId) return;
-    this.set({ panel: 'closed', error: '' });
-    const clean = name.trim();
-    if (clean && clean !== this.savedName) {
-      this.savedName = clean;
-      await this.save('name', () => this.api.saveName(userId, clean));
-    }
+  /** close the gate and use the app */
+  finish(): void {
+    if (this.state.status === 'in') this.set({ panel: 'closed', error: '' });
   }
-
-  /** Leaves the account on this page only. The login of the face stays valid (ending it would lose the account). */
-  signOut(): void {
+  /**
+   * Leaves the account on this page: first saves, because after this the service is asked in the next person's name.
+   * The login of the face stays valid (ending it would lose the account).
+   */
+  async leave(
+    panel: 'choose' | 'login',
+    last?: { settings: Record<string, unknown>; progress: Progress | null },
+  ): Promise<void> {
+    const { userId, name, status } = this.state;
+    if (status !== 'in' || !userId || this.leaving) return;
+    this.leaving = true;
+    const clean = name.trim();
+    const jobs = [
+      clean && clean !== this.savedName
+        ? this.save('name', () => this.api.saveName(userId, clean))
+        : null,
+      last ? this.saveSettings(last.settings) : null,
+      last?.progress ? this.saveProgress(last.progress) : null,
+    ];
+    // a slow network must not keep the next person waiting
+    await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 3000))]);
+    this.leaving = false;
     this.savedName = '';
-    this.set(OUT);
+    this.set({ ...OUT, panel });
   }
 
   /** a failed save never stops the person: the app works offline */

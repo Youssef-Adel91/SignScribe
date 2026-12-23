@@ -94,10 +94,16 @@ function BluetoothChip() {
 }
 
 function FaceChip() {
-  const { face, detected, words, word } = useCtx();
+  const { face, detected, words, word, account, accountGate } = useCtx();
   const screen = useScreenNumber();
   const { candidate, confirmed, rejected, options } = face;
-  const visible = options.identify && options.action === 'watch' && !face.prompt;
+  // with an account the face opens it by itself (src/account); the choices here would only be in the way
+  const visible =
+    account === null &&
+    !accountGate &&
+    options.identify &&
+    options.action === 'watch' &&
+    !face.prompt;
   const conflict = !!(candidate && detected?.userId && candidate !== detected.userId);
   const canConfirm =
     visible &&
@@ -112,6 +118,7 @@ function FaceChip() {
     visible && (candidate || confirmed) ? { type: 'FACE_REJECT' } : null,
   );
   const ignore = useDwellTarget(visible ? { type: 'FACE_IGNORE' } : null);
+  if (account !== null && !accountGate) return <Chip kind="green">{account || 'My account'}</Chip>;
   if (!visible) return null;
   const current = candidate && confirmed === candidate;
   const label =

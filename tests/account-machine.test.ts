@@ -23,16 +23,34 @@ describe('account gate in the machine', () => {
     expect(screenOf(s.value, s.context)).toBe(2);
   });
 
-  it('applies the settings saved on the account', () => {
-    const s = next(start(), { type: 'ACCOUNT_SETTINGS', settings: { ...DEFAULT_SETTINGS, hand: 'left', textSize: 'large' }, place: 'Shop' });
-    expect(s.context.place).toBe('Shop');
-    expect(s.context.hand).toBe('left');
-    expect(s.context.textSize).toBe('large');
+  it('uses the settings of the account, and gives this computer its own back when the person leaves', () => {
+    const mine = { ...DEFAULT_SETTINGS, contrast: 'high' as const };
+    let s = next(start(), {
+      type: 'ACCOUNT_SETTINGS',
+      name: 'Sara',
+      settings: { ...DEFAULT_SETTINGS, hand: 'left', textSize: 'large' },
+      place: 'Shop',
+    });
+    expect(s.context).toMatchObject({ account: 'Sara', hand: 'left', textSize: 'large', place: 'Shop' });
+    s = next(s, { type: 'WAKE' });
+    s = next(s, { type: 'ACCOUNT_LEAVE', settings: mine });
+    expect(screenOf(s.value, s.context)).toBe(1);
+    expect(s.context).toMatchObject({ ...mine, account: null, accountGate: true, place: 'Clinic' });
   });
 
-  it('leaves everything as it is when the account has nothing saved yet', () => {
-    const s = next(start(), { type: 'ACCOUNT_SETTINGS', settings: null, place: null });
-    expect(s.context).toEqual(start().context);
+  it('a new account starts from the default settings, not from the last person’s', () => {
+    let s = next(start(), { type: 'CHOOSE_GAZE', gazeHints: !DEFAULT_SETTINGS.gazeHints });
+    s = next(s, { type: 'ACCOUNT_SETTINGS', name: '', settings: null, place: null });
+    expect(s.context).toMatchObject(DEFAULT_SETTINGS);
+  });
+
+  it('watching for faces works on every screen and does not restart a running watch', () => {
+    let s = next(next(start(), { type: 'WAKE' }), { type: 'FACE_WATCH' });
+    expect(s.context.sharing).toBe(true);
+    expect(s.context.face.options.identify).toBe(true);
+    const face = s.context.face;
+    s = next(s, { type: 'FACE_WATCH' });
+    expect(s.context.face).toBe(face);
   });
 
   it('thumbs down on the gate does not close the camera panel by itself (the bridge goes back)', () => {

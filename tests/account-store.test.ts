@@ -100,7 +100,7 @@ describe('AccountStore', () => {
 
   it('a renewed token is kept, also after leaving the account', async () => {
     const { store, links, renew } = await signedUp();
-    store.signOut();
+    await store.leave('choose');
     expect(store.get()).toMatchObject({ status: 'out', userId: null, panel: 'choose' });
     renew('u1', sess(3));
     expect(links()['P-1'].session).toEqual(sess(3));
@@ -121,11 +121,29 @@ describe('AccountStore', () => {
 
   it('saves the name once, trimmed, and only when it changed', async () => {
     const { store, api } = await signedUp();
-    await store.finish();
-    expect(api.saveName).not.toHaveBeenCalled();
     store.setName('  Mona ');
-    await store.finish();
+    await store.leave('login');
     expect(api.saveName).toHaveBeenCalledWith('u1', 'Mona');
+    expect(store.get()).toMatchObject({ status: 'out', panel: 'login' });
+    await store.faceConfirmed('P-1');
+    await store.leave('login');
+    expect(api.saveName).toHaveBeenCalledOnce();
+  });
+
+  it('saves the last settings before the next person gets in', async () => {
+    let done = () => {};
+    const { store, api } = setup({
+      saveSettings: vi.fn(() => new Promise<void>((r) => (done = r))),
+    });
+    store.setPanel('signup');
+    await store.faceConfirmed('P-1');
+    store.finish();
+    const left = store.leave('login', { settings: { hand: 'right' }, progress: null });
+    expect(api.saveSettings).toHaveBeenCalledWith('u1', { hand: 'right' });
+    expect(store.get().status).toBe('in');
+    done();
+    await left;
+    expect(store.get().status).toBe('out');
   });
 
   it('ignores a confirmed face outside Sign up / Log in, and an unsafe ID', async () => {

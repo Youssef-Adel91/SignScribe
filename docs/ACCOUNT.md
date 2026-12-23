@@ -33,12 +33,24 @@ are different sites for the browser, so a face signed up on one is not known on 
 
 | Card | What happens |
 | --- | --- |
-| Sign up | The camera opens. An unknown face gets "Save my face ID?" > "I agree" > three samples > "That's me". The account is made and the person may type a name (optional). A face that is already saved goes straight to "That's me". |
-| Log in | The camera opens, the face tool suggests the ID, "That's me" opens the account: name, settings, place and words come back, with the screen where the person stopped. |
-| Continue without an account | The app as before; nothing is saved online. |
+| Sign up | The camera opens. An unknown face gets "Save my face ID?" > "I agree" > three samples > "That's me". The person types a name, "Save and log in" goes to Log in. |
+| Log in | The face is recognised by itself: "Welcome, <name>" with the person's own settings, place and words, and the screen where they stopped. "Not me" goes back. |
+| Continue without an account | The app as before; nothing is saved online and no face is watched. |
 
-Every step is by hand; thumbs down goes back. The app says where the person stopped but does not jump to that screen,
-because the message of that session is gone.
+Every step is by hand; thumbs down goes back.
+
+## The account follows the face
+
+While someone is logged in the camera keeps looking (the "Stop sharing" chip shows it, their name is next to it):
+
+- Another known face for 2.5 s: the account is saved and closed, Log in opens the account of the new person.
+- An unknown face for 6 s: the same, and Log in offers Sign up. Longer, because a hand before the face or a turned head
+  can also look unknown.
+- **Never while a message is being written or shown**: the reader looks at the screen too. It happens after the message.
+- "Stop sharing" ends the watching until the next log in. No face in view changes nothing.
+
+A new account starts from the default settings. Settings changed in an account are not kept as the settings of this
+computer. The times are design choices, not measured.
 
 ## What is saved online
 
@@ -50,8 +62,8 @@ be read, nothing is written, so it is not overwritten.
 
 - **Face vectors and face IDs never leave the computer.** Which account a face ID opens is kept in this browser's
   `localStorage` (`signscribe.account.facelinks.v2`) with the login tokens.
-- So an account opens only in the browser where it was made. Clearing the browser data loses the way in; there is no
+- So an account opens only in the browser where it was made. It is not a way to keep data private from other people at the same computer. Clearing the browser data loses the way in; there is no
   e-mail to recover it. The person can sign up again, the old rows stay in the database.
 - A face match can be wrong, and a photograph can fool it (docs/FACE.md). This is a convenience for a demo, not
-  security. That is why "That's me" is always asked.
+  security. Log in does not ask "Is this you?" any more (Youssef's choice), so the screen shows the name and "Not me".
 - "Forget all faces" deletes the faces, not the online rows. Delete those in Supabase > Authentication > Users.

@@ -148,42 +148,81 @@ try {
   check('the account is ready', await seen('Your account is ready'));
   await page.fill('input', 'Sara');
   await shot('5-ready');
+  await choose('Save and log in');
+  check('after sign up: Log in sees the face and says Welcome with the name', await seen('Welcome, Sara'));
+  check('the name is saved', Object.values(tables['/rest/v1/profiles'] ?? {})[0]?.display_name === 'Sara');
+  const sara = Object.keys(tables['/rest/v1/profiles'] ?? {})[0];
+
+  // Sara changes her settings
+  const size = () => page.evaluate(() => document.documentElement.dataset.textSize);
+  const settings = (id) => tables['/rest/v1/user_settings']?.[id]?.settings;
   await choose('Continue');
   check('continue opens the normal welcome screen', await seen('Raise your open hand to start'));
-  await page.waitForTimeout(1200);
-  check('the name is saved', Object.values(tables['/rest/v1/profiles'] ?? {})[0]?.display_name === 'Sara');
-  check('the settings are saved', Object.values(tables['/rest/v1/user_settings'] ?? {})[0]?.settings?.hand === 'right');
+  await page.locator('header').getByText('Sara').waitFor();
+  const sim = async (...names) => {
+    for (const name of names) await page.getByRole('button', { name, exact: true }).click();
+    await page.waitForTimeout(300);
+  };
+  await sim('Wake (open hand 2 s)', 'Checks passed', 'Thumbs up', 'Text extra large');
+  check('Sara picked extra large text', (await size()) === 'xlarge', await size());
 
-  // the person changed something on the account and comes back later
-  const id = Object.keys(tables['/rest/v1/user_settings'] ?? {})[0];
-  tables['/rest/v1/user_settings'][id].settings.textSize = 'xlarge';
-  tables['/rest/v1/user_progress'] = { [id]: { user_id: id, screen: 6, place: 'Shop' } };
+  // her friend, who has no account, sits down: no reload
+  faces.seen = null;
+  check('an unknown face closes Sara’s account', await seen('We don’t know this face yet'));
+  check('and does not get her settings', (await size()) === 'normal', await size());
+  check('her last change was saved first', settings(sara)?.textSize === 'xlarge');
+  faces.next = 'P-bbbbbb';
+  await choose('Sign up');
+  await choose('I agree');
+  await seen('Is this you?');
+  await choose('That’s me');
+  await seen('Your account is ready');
+  await page.fill('input', 'Omar');
+  await choose('Save and log in');
+  check('the friend is greeted by his own name', await seen('Welcome, Omar'));
+  check('and starts with the default settings', (await size()) === 'normal');
+  await choose('Continue');
+  await seen('Raise your open hand to start');
+
+  // Sara comes back, still no reload
+  faces.seen = 'P-aaaaaa';
+  check('Sara is back: Welcome with her name', await seen('Welcome, Sara'));
+  check('with her own settings', (await size()) === 'xlarge', await size());
+  await shot('6-back');
+  await choose('Continue');
+  await seen('Raise your open hand to start');
+
+  // someone else looks while she is writing a message (a reader does that all the time)
+  await sim('Wake (open hand 2 s)', 'Checks passed', 'Thumbs up', 'Thumbs up', 'Thumbs up', 'Thumbs up', 'H');
+  faces.seen = 'P-bbbbbb';
+  await page.waitForTimeout(5000);
+  const at = () => page.getAttribute('[data-screen]', 'data-screen');
+  check('nobody takes over during a message', (await size()) === 'xlarge' && (await at()) === '6', await at());
+  await sim('Fist: Delete');
+  check('after the message the other person gets in', await seen('Welcome, Omar'));
+  check('Sara’s last screen was saved', tables['/rest/v1/user_progress']?.[sara]?.screen === 6);
+  faces.seen = 'P-aaaaaa';
+
+  // a new visit, and where she stopped
+  tables['/rest/v1/user_progress'] = { ...tables['/rest/v1/user_progress'], [sara]: { user_id: sara, screen: 6, place: 'Shop' } };
   await open();
   await choose('Log in');
-  check('log in: the face is recognised', await seen('Is this you?'));
-  await choose('That’s me');
-  check('log in: greeted by name', await seen('Welcome back, Sara'));
-  check('log in: told where they stopped', await seen(/Spelling · Shop/));
-  check('log in: saved settings applied', (await page.evaluate(() => document.documentElement.dataset.textSize)) === 'xlarge');
-  await shot('6-back');
-  check('log in made no second account', users === 1);
-  await choose('Sign out');
-  check('sign out returns to the two cards', await seen('Welcome to SignScribe'));
-  await choose('Log in');
-  await choose('That’s me');
-  check('the face still opens the account after a sign out', await seen('Welcome back, Sara'));
+  check('a new visit: the face alone opens the account', await seen('Welcome, Sara'));
+  check('and says where she stopped', await seen(/Spelling · Shop/));
+  check('two people, two accounts', users === 2, String(users));
+  await choose('Not me');
+  check('"Not me" returns to the two cards', await seen('Welcome to SignScribe'));
 
   // a face saved with the face tool before accounts existed
-  faces.seen = 'P-bbbbbb';
+  faces.seen = 'P-cccccc';
   await open();
   await choose('Log in');
-  await choose('That’s me');
   check('a known face without an account is offered one', await seen('Make my account'));
   await shot('7-no-account');
   await choose('Make my account');
   check('and gets it without saving the face again', await seen('Your account is ready'));
 
-  check('no face ID was ever sent to the service', !sent.some((s) => /P-[ab]{6}/.test(s)));
+  check('no face ID was ever sent to the service', !sent.some((s) => /P-[abc]{6}/.test(s)));
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (e) {
   check('the run finished', false, String(e));
