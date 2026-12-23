@@ -1,21 +1,25 @@
-import type { AccountApi, AccountSession, AccountUser, Progress } from './api';
+import { SessionGone, type AccountApi, type AccountSession, type Progress } from './api';
 
 /**
- * The person's account: sign up, log in (face first, e-mail and password as the fallback), and what is kept on it.
- * Face data never goes here. The face ID is a short random label made by the local face tool; this store only
- * remembers, on THIS computer, which account that label belongs to. See docs/ACCOUNT.md.
+ * The person's account. The face is the only key: no e-mail, no password.
+ * Face data never goes to the service. The face ID is a short random label made by the local face tool; this store
+ * remembers, on THIS computer, which account that label opens. See docs/ACCOUNT.md.
  */
-export type Panel = 'choose' | 'signup' | 'login' | 'face' | 'done' | 'closed';
+export type Panel = 'choose' | 'signup' | 'login' | 'done' | 'closed';
 export interface AccountState {
   /** the gate is shown until the person is in or chose to go on without an account */
   status: 'out' | 'busy' | 'in' | 'guest';
   panel: Panel;
-  user: AccountUser | null;
+  userId: string | null;
+  name: string;
+  isNew: boolean;
   progress: Progress | null;
-  /** a face ID is linked to this account on this computer */
-  faceLinked: boolean;
+  settings: Record<string, unknown> | null;
+  /** the saved data was read; until then nothing is written, so a failed read never overwrites it */
+  synced: boolean;
+  /** this confirmed face opens no account (yet): offer to make one */
+  canCreate: string | null;
   error: string;
-  notice: string;
 }
 
 export interface Storage {
@@ -23,42 +27,37 @@ export interface Storage {
   setItem(k: string, v: string): void;
 }
 
-const LINKS = 'signscribe.account.facelinks.v1';
-type Links = Record<string, { email: string; session: AccountSession }>;
+export const LINKS = 'signscribe.account.facelinks.v2';
+type Links = Record<string, { userId: string; session: AccountSession }>;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const NAME_MAX = 60;
 
-export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-export function checkSignup(name: string, email: string, password: string): string | null {
-  if (!name.trim() || name.trim().length > 60) return 'Write your name (up to 60 letters).';
-  if (!EMAIL.test(email.trim())) return 'That e-mail does not look right.';
-  if (password.length < 6) return 'The password needs at least 6 characters.';
-  return null;
-}
+const OUT: AccountState = {
+  status: 'out',
+  panel: 'choose',
+  userId: null,
+  name: '',
+  isNew: false,
+  progress: null,
+  settings: null,
+  synced: false,
+  canCreate: null,
+  error: '',
+};
+const text = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 export class AccountStore {
-  private state: AccountState = {
-    status: 'out',
-    panel: 'choose',
-    user: null,
-    progress: null,
-    faceLinked: false,
-    error: '',
-    notice: '',
-  };
+  private state: AccountState = OUT;
   private readonly listeners = new Set<() => void>();
-  private session: AccountSession | null = null;
-  private unsub: (() => void) | null = null;
+  private savedName = '';
 
   constructor(
     readonly api: AccountApi,
     private readonly storage: Storage,
   ) {
-    this.unsub = api.onSession((s) => this.renewed(s));
+    api.onSession((userId, s) => this.renewed(userId, s));
   }
 
-  dispose(): void {
-    this.unsub?.();
-  }
   subscribe = (l: () => void): (() => void) => {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
@@ -77,137 +76,115 @@ export class AccountStore {
       return {};
     }
   }
-  private saveLinks(l: Links): void {
-    try {
-      this.storage.setItem(LINKS, JSON.stringify(l));
-    } catch {
-      /* blocked storage: the face login is simply not offered next time */
-    }
+  private link(faceId: string, userId: string, session: AccountSession): void {
+    this.storage.setItem(LINKS, JSON.stringify({ ...this.links(), [faceId]: { userId, session } }));
   }
-  /** true when this face ID belongs to an account on this computer */
-  hasLink(faceId: string): boolean {
-    return SAFE_ID.test(faceId) && faceId in this.links();
-  }
-  /** the face ID of the person who is in, if one was linked */
-  private linkedId(): string | null {
-    const email = this.state.user?.email;
-    return Object.entries(this.links()).find(([, v]) => v.email === email)?.[0] ?? null;
-  }
-  /** keep the saved tokens of every link of this e-mail current (the service renews them) */
-  private renewed(s: AccountSession | null): void {
-    this.session = s;
-    const email = this.state.user?.email;
-    if (!s || !email) return;
-    const l = this.links();
-    let changed = false;
-    for (const v of Object.values(l)) {
-      if (v.email !== email) continue;
-      v.session = s;
-      changed = true;
-    }
-    if (changed) this.saveLinks(l);
+  /** a renewed token replaces the old one in every face link of that account */
+  private renewed(userId: string, session: AccountSession): void {
+    for (const [faceId, v] of Object.entries(this.links()))
+      if (v.userId === userId) this.link(faceId, userId, session);
   }
 
   setPanel(panel: Panel): void {
-    this.set({ panel, error: '', notice: '' });
+    if (this.state.status === 'busy') return;
+    this.set({ panel, error: '', canCreate: null });
   }
   skip(): void {
-    this.set({ status: 'guest', error: '', notice: '' });
+    this.set({ status: 'guest', error: '' });
   }
 
-  private async enter(user: AccountUser, session: AccountSession | null): Promise<void> {
-    this.session = session;
-    const [progress] = await Promise.all([this.api.loadProgress(user.id).catch(() => null)]);
-    this.set({
-      status: 'in',
-      panel: 'done',
-      user,
-      progress,
-      faceLinked: false,
-      error: '',
-      notice: '',
-    });
-    this.set({ faceLinked: this.linkedId() !== null });
+  /** The person said "That's me". Opens the account of this face; while signing up, makes one if there is none. */
+  async faceConfirmed(faceId: string): Promise<void> {
+    const { status, panel } = this.state;
+    if (status !== 'out' || (panel !== 'signup' && panel !== 'login') || !SAFE_ID.test(faceId))
+      return;
+    const link = Object.entries(this.links()).find(([id]) => id === faceId)?.[1];
+    if (!link) {
+      if (panel === 'signup') return this.create(faceId);
+      this.set({ error: 'This face has no account on this computer yet.', canCreate: faceId });
+      return;
+    }
+    this.set({ status: 'busy', error: '', canCreate: null });
+    try {
+      const r = await this.api.restore(link.session);
+      this.link(faceId, r.userId, r.session);
+      await this.enter(r.userId, false);
+    } catch (e) {
+      const gone = e instanceof SessionGone;
+      this.set({
+        status: 'out',
+        error: gone
+          ? 'The login saved for this face no longer works. You can make a new account.'
+          : `Could not open your account: ${text(e)}`,
+        canCreate: gone ? faceId : null,
+      });
+    }
   }
 
-  private async run(job: () => Promise<void>): Promise<void> {
-    this.set({ status: 'busy', error: '', notice: '' });
+  /** a new account for this face */
+  async create(faceId: string): Promise<void> {
+    if (this.state.status !== 'out' || !SAFE_ID.test(faceId)) return;
+    this.set({ status: 'busy', error: '', canCreate: null });
+    try {
+      const r = await this.api.create();
+      this.link(faceId, r.userId, r.session); // first: without the link nobody could open the account again
+      await this.enter(r.userId, true);
+    } catch (e) {
+      this.set({ status: 'out', error: `Could not make your account: ${text(e)}` });
+    }
+  }
+
+  private async enter(userId: string, isNew: boolean): Promise<void> {
+    const base = { ...OUT, status: 'in' as const, panel: 'done' as const, userId, isNew };
+    try {
+      const [name, settings, progress] = await Promise.all([
+        this.api.loadName(userId),
+        this.api.loadSettings(userId),
+        this.api.loadProgress(userId),
+      ]);
+      this.savedName = name;
+      this.set({ ...base, name, settings, progress, synced: true });
+    } catch (e) {
+      this.savedName = '';
+      this.set({ ...base, error: `Your saved data could not be read: ${text(e)}` });
+    }
+  }
+
+  setName(name: string): void {
+    this.set({ name: name.slice(0, NAME_MAX) });
+  }
+  /** leave the gate; keeps the name if it changed */
+  async finish(): Promise<void> {
+    const { userId, name, status } = this.state;
+    if (status !== 'in' || !userId) return;
+    this.set({ panel: 'closed', error: '' });
+    const clean = name.trim();
+    if (clean && clean !== this.savedName) {
+      this.savedName = clean;
+      await this.save('name', () => this.api.saveName(userId, clean));
+    }
+  }
+
+  /** Leaves the account on this page only. The login of the face stays valid (ending it would lose the account). */
+  signOut(): void {
+    this.savedName = '';
+    this.set(OUT);
+  }
+
+  /** a failed save never stops the person: the app works offline */
+  private async save(what: string, job: () => Promise<void>): Promise<void> {
     try {
       await job();
     } catch (e) {
-      this.set({ status: 'out', error: e instanceof Error ? e.message : 'Something went wrong.' });
+      console.warn(`Account: could not save the ${what}: ${text(e)}`);
     }
-  }
-
-  signUp(name: string, email: string, password: string): Promise<void> {
-    const bad = checkSignup(name, email, password);
-    if (bad) {
-      this.set({ error: bad });
-      return Promise.resolve();
-    }
-    return this.run(async () => {
-      const r = await this.api.signUp(email.trim(), password, name.trim());
-      if (!r.session) {
-        this.set({
-          status: 'out',
-          panel: 'login',
-          notice: 'Account created. Open the e-mail we sent, confirm it, then log in.',
-        });
-        return;
-      }
-      await this.enter(r.user, r.session);
-    });
-  }
-
-  signIn(email: string, password: string): Promise<void> {
-    if (!EMAIL.test(email.trim()) || !password) {
-      this.set({ error: 'Write your e-mail and password.' });
-      return Promise.resolve();
-    }
-    return this.run(async () => {
-      const r = await this.api.signIn(email.trim(), password);
-      await this.enter(r.user, r.session);
-    });
-  }
-
-  /** the face tool recognised this face ID and the person said "That's me" */
-  faceLogin(faceId: string): Promise<void> {
-    const link = SAFE_ID.test(faceId) ? this.links()[faceId] : undefined;
-    if (!link) {
-      this.set({ error: 'No account is linked to this face on this computer. Use e-mail and password.' });
-      return Promise.resolve();
-    }
-    return this.run(async () => {
-      const r = await this.api.restore(link.session);
-      await this.enter(r.user, r.session ?? link.session);
-    });
-  }
-
-  /** after a sign up or log in, tie the confirmed face ID to this account (this computer only) */
-  linkFace(faceId: string): boolean {
-    const { user } = this.state;
-    if (!user || !this.session || !SAFE_ID.test(faceId)) return false;
-    const l = this.links();
-    l[faceId] = { email: user.email, session: this.session };
-    this.saveLinks(l);
-    this.set({ faceLinked: true, notice: 'Face ID linked to your account on this computer.' });
-    return true;
-  }
-
-  async signOut(): Promise<void> {
-    await this.api.signOut().catch(() => undefined);
-    this.session = null;
-    this.set({ status: 'out', panel: 'choose', user: null, progress: null, faceLinked: false, error: '', notice: '' });
-  }
-
-  /** what the account keeps; failures never stop the person (the app works offline) */
-  async loadSettings(): Promise<Record<string, unknown> | null> {
-    return this.state.user ? this.api.loadSettings(this.state.user.id).catch(() => null) : null;
   }
   async saveSettings(s: Record<string, unknown>): Promise<void> {
-    if (this.state.user) await this.api.saveSettings(this.state.user.id, s).catch(() => undefined);
+    const { userId, synced } = this.state;
+    if (userId && synced) await this.save('settings', () => this.api.saveSettings(userId, s));
   }
   async saveProgress(p: Progress): Promise<void> {
-    if (this.state.user) await this.api.saveProgress(this.state.user.id, p).catch(() => undefined);
+    const { userId, synced } = this.state;
+    if (userId && synced) await this.save('last screen', () => this.api.saveProgress(userId, p));
   }
 }

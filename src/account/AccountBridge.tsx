@@ -1,128 +1,130 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Machine, onMachineEvent, useScreenNumber } from '../state/MachineProvider';
 import { parseSettings } from '../state/settings';
+import { DEFAULT_SETTINGS, type Settings } from '../state/machine';
 import { contentStore } from '../content/store';
-import { ACCOUNTS_ENABLED, accountStore, compactId } from './instance';
+import { accountStore, compactId } from './instance';
 import { AccountWordsSender } from './WordsSender';
-import type { AccountApi } from './api';
+
+const KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[];
+const SAVE_AFTER = 800;
 
 /**
- * Carries out the ACCOUNT events of the gate on screen 01 and keeps the account in step with the app:
- * settings, the place and screen the person stopped at, and "My words". Nothing here ever fails the app: if the
- * service is unreachable the person keeps working with what is on this computer.
+ * Carries out the ACCOUNT events of the gate on screen 01 and keeps the account in step with the app: settings, the
+ * place and screen the person stopped at, and "My words". If the service is unreachable the app goes on without it.
  */
-export function AccountBridge({ api }: { api?: AccountApi }) {
-  const store = accountStore(api);
+export function AccountBridge() {
+  const store = accountStore();
   const acc = useSyncExternalStore(store.subscribe, store.get);
-  const send = Machine.useActorRef().send;
-  const ctx = Machine.useSelector((s) => s.context);
+  const actor = Machine.useActorRef();
+  const { send } = actor;
   const screen = useScreenNumber();
-  const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
+  const place = Machine.useSelector((s) => s.context.place);
+  const values = Machine.useSelector((s) =>
+    JSON.stringify(Object.fromEntries(KEYS.map((k) => [k, s.context[k]]))),
+  );
+  const { panel, status, userId, synced, settings, progress } = acc;
 
-  const gate = acc.status === 'out' || acc.status === 'busy' || (acc.status === 'in' && acc.panel !== 'closed');
+  const gate = status !== 'guest' && panel !== 'closed';
   useEffect(() => {
     send({ type: 'ACCOUNT_GATE', open: gate });
-    return () => send({ type: 'ACCOUNT_GATE', open: false });
   }, [gate, send]);
 
-  // the face tool is needed on these panels: open the camera panel, share, and start identifying
-  const needFace = acc.panel === 'face' || (acc.panel === 'login' && acc.status === 'out');
+  // Sign up and Log in use the same local camera tools as "Face ID": open them on the way in, close them on the way out
+  const needFace =
+    status !== 'in' && status !== 'guest' && (panel === 'signup' || panel === 'login');
+  const { cameraPanel, sharing, face } = Machine.useSelector((s) => s.context);
+  const { identify, action } = face.options;
   useEffect(() => {
     if (!needFace) return;
-    if (!ctxRef.current.cameraPanel) send({ type: 'CAMERA_PANEL' });
-  }, [needFace, send]);
+    if (!actor.getSnapshot().context.cameraPanel) send({ type: 'CAMERA_PANEL' });
+    return () => {
+      send({ type: 'STOP_SHARING' });
+      if (actor.getSnapshot().context.cameraPanel) send({ type: 'CAMERA_PANEL' });
+    };
+  }, [needFace, actor, send]);
   useEffect(() => {
-    if (!needFace || !ctx.cameraPanel) return;
-    if (!ctx.sharing) send({ type: 'START_SHARING' });
-    else if (!ctx.face.options.identify && ctx.face.options.action === 'watch')
+    if (!needFace || !cameraPanel) return;
+    if (!sharing) send({ type: 'START_SHARING' });
+    else if (!identify && action === 'watch' && !face.prompt)
       send({ type: 'FACE_OPTION', choice: 'identify' });
-  }, [needFace, ctx.cameraPanel, ctx.sharing, ctx.face.options.identify, ctx.face.options.action, send]);
+  }, [needFace, cameraPanel, sharing, identify, action, face.prompt, send]);
 
-  // a face the person confirmed: log in with it, or link it to the account they just made
-  const confirmed = ctx.face.confirmed;
+  // Sign up: a face nobody knows yet goes straight to the "Save my face ID?" question
+  const unknownFace =
+    face.status === 'ready' && !face.candidate && identify && action === 'watch' && !face.prompt;
   useEffect(() => {
-    if (!confirmed) return;
-    if (acc.panel === 'login' && acc.status === 'out') void store.faceLogin(confirmed);
-    else if (acc.panel === 'face' && acc.status === 'in') store.linkFace(confirmed);
-  }, [confirmed, acc.panel, acc.status, store]);
+    if (panel === 'signup' && status === 'out' && unknownFace)
+      send({ type: 'FACE_OPTION', choice: 'enroll' });
+  }, [panel, status, unknownFace, send]);
 
-  // logged in: take over the saved settings, the place, and the words
-  const userId = acc.user?.id ?? null;
+  // in: take over the saved settings and place, and keep "My words" in the account
+  useEffect(() => {
+    if (!userId || !synced) return;
+    send({
+      type: 'ACCOUNT_SETTINGS',
+      settings: settings ? parseSettings(settings) : null,
+      place: progress?.place ?? null,
+    });
+  }, [userId, synced, settings, progress, send]);
   useEffect(() => {
     if (!userId) return;
-    let alive = true;
-    void store.loadSettings().then((s) => {
-      if (alive && s) send({ type: 'ACCOUNT_SETTINGS', settings: parseSettings(s) });
-    });
-    const sender = new AccountWordsSender(store.api, userId);
+    const before = contentStore.getSender();
     contentStore.setUser(compactId(userId));
-    contentStore.setSender(sender);
+    contentStore.setSender(new AccountWordsSender(store.api, userId));
     return () => {
-      alive = false;
-      contentStore.setSender(null);
+      contentStore.setSender(before);
       contentStore.setUser(null);
     };
-  }, [userId, store, send]);
+  }, [userId, store]);
 
+  const saving = Boolean(userId) && synced && panel === 'closed';
   useEffect(() => {
-    if (acc.progress && userId) send({ type: 'CHOOSE_CONTEXT', place: acc.progress.place });
-  }, [acc.progress, userId, send]);
-
-  // save settings and progress (changes only, one write after a short pause)
-  const values = JSON.stringify(settingsOf(ctx));
-  useEffect(() => {
-    if (!userId || acc.panel !== 'closed') return;
-    const t = setTimeout(() => void store.saveSettings(JSON.parse(values) as Record<string, unknown>), 800);
+    if (!saving) return;
+    const t = setTimeout(
+      () => void store.saveSettings(JSON.parse(values) as Record<string, unknown>),
+      SAVE_AFTER,
+    );
     return () => clearTimeout(t);
-  }, [values, userId, acc.panel, store]);
+  }, [values, saving, store]);
   useEffect(() => {
-    if (!userId || acc.panel !== 'closed') return;
-    const t = setTimeout(() => void store.saveProgress({ screen, place: ctx.place }), 800);
+    // the welcome screen is where everyone starts and ends: it says nothing about where the person stopped
+    if (!saving || screen === 1) return;
+    const t = setTimeout(() => void store.saveProgress({ screen, place }), SAVE_AFTER);
     return () => clearTimeout(t);
-  }, [screen, ctx.place, userId, acc.panel, store]);
+  }, [screen, place, saving, store]);
 
   useEffect(
     () =>
       onMachineEvent((e) => {
-        if (e.type !== 'ACCOUNT') return;
-        switch (e.action) {
-          case 'signup':
-            store.setPanel('signup');
+        const now = store.get();
+        const facePanel = now.panel === 'signup' || now.panel === 'login';
+        switch (e.type) {
+          case 'FACE_CONFIRM':
+            // after the machine has accepted it (it refuses an ID that is not the one on screen)
+            queueMicrotask(() => {
+              if (actor.getSnapshot().context.face.confirmed === e.userId)
+                void store.faceConfirmed(e.userId);
+            });
             return;
-          case 'login':
-            store.setPanel('login');
+          case 'STOP_SHARING': // also sent when the tab is hidden
+          case 'NO': // thumbs down = back
+            if (facePanel) store.setPanel('choose');
             return;
-          case 'back':
-            store.setPanel('choose');
+          case 'FACE_OPTION':
+            if (e.choice === 'cancel' && now.panel === 'signup') store.setPanel('choose');
             return;
-          case 'skip':
-            store.skip();
-            return;
-          case 'faceSetup':
-            store.setPanel('face');
-            return;
-          case 'faceLogin':
-            store.setPanel('login');
-            return;
-          case 'continue':
-          case 'fresh':
-            store.setPanel('closed');
-            return;
-          case 'signout':
-            void store.signOut();
-            return;
+          case 'ACCOUNT':
+            if (e.action === 'signup' || e.action === 'login') store.setPanel(e.action);
+            else if (e.action === 'back') store.setPanel('choose');
+            else if (e.action === 'skip') store.skip();
+            else if (e.action === 'create') {
+              if (now.canCreate) void store.create(now.canCreate);
+            } else if (e.action === 'continue') void store.finish();
+            else store.signOut();
         }
       }),
-    [store],
+    [store, actor],
   );
   return null;
 }
-
-function settingsOf(c: object): Record<string, unknown> {
-  const keys = ['hand', 'alphabet', 'textSize', 'contrast', 'dwell', 'voice', 'feedback', 'gender', 'ar',
-    'gazeHints', 'gazeAway', 'gazeAwaySec', 'gazeHighlight', 'gazeAdapt', 'gazeCursor', 'gazePointer'];
-  return Object.fromEntries(keys.map((k) => [k, (c as Record<string, unknown>)[k]]));
-}
-
-export { ACCOUNTS_ENABLED };

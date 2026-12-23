@@ -244,11 +244,14 @@ export type Ev =
   /** a change to the user's words; the machine ignores it, src/content/ContentBridge.tsx carries it out */
   | { type: 'CONTENT'; action: ContentAction }
   /** a choice on the account gate (screen 01); the machine ignores it, src/account/AccountBridge.tsx carries it out */
-  | { type: 'ACCOUNT'; action: 'signup' | 'login' | 'skip' | 'back' | 'faceLogin' | 'faceSetup' | 'signout' | 'continue' | 'fresh' }
+  | {
+      type: 'ACCOUNT';
+      action: 'signup' | 'login' | 'create' | 'back' | 'skip' | 'continue' | 'signout';
+    }
   /** the account gate is on screen: raising the hand must not skip it */
   | { type: 'ACCOUNT_GATE'; open: boolean }
-  /** the settings saved on the account, applied after a login */
-  | { type: 'ACCOUNT_SETTINGS'; settings: Settings };
+  /** what the account keeps, applied after a login (null = nothing saved yet) */
+  | { type: 'ACCOUNT_SETTINGS'; settings: Settings | null; place: Place | null };
 
 export const DEFAULT_SETTINGS: Settings = {
   hand: 'right',
@@ -675,7 +678,7 @@ export const signScribeMachine = setup({
     resetSession: assign({
       face: FACE_OFF,
       cameraPanel: false,
-    accountGate: false,
+      accountGate: false,
       sharing: false,
       shareStatus: 'connecting' as const,
       word: '',
@@ -781,8 +784,18 @@ export const signScribeMachine = setup({
     SHARE_STATUS: { actions: 'reportSharing' },
     HELP_TOGGLE: { actions: 'toggleHelp' },
     GAZE_ADAPT_OFF: { actions: 'adaptOff' },
-    ACCOUNT_GATE: { actions: assign({ accountGate: ({ event }) => event.type === 'ACCOUNT_GATE' && event.open }) },
-    ACCOUNT_SETTINGS: { actions: assign(({ event }) => (event.type === 'ACCOUNT_SETTINGS' ? event.settings : {})) },
+    ACCOUNT_GATE: {
+      actions: assign(({ event }) =>
+        event.type === 'ACCOUNT_GATE' ? { accountGate: event.open } : {},
+      ),
+    },
+    ACCOUNT_SETTINGS: {
+      actions: assign(({ event }) =>
+        event.type === 'ACCOUNT_SETTINGS'
+          ? { ...event.settings, ...(event.place ? { place: event.place } : {}) }
+          : {},
+      ),
+    },
     // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
     CHOOSE_GAZE: { actions: 'setGaze' },
     STUDY_RESTART: {
@@ -816,7 +829,9 @@ export const signScribeMachine = setup({
           target: 'cameraCheck',
         },
         NO: {
-          guard: ({ context }) => context.overlay === 'none' && context.cameraPanel,
+          // on the account gate thumbs down means "back" (src/account/AccountBridge.tsx)
+          guard: ({ context }) =>
+            context.overlay === 'none' && context.cameraPanel && !context.accountGate,
           actions: 'toggleCameraPanel',
         },
       },

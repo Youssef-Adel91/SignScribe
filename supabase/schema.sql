@@ -1,4 +1,5 @@
--- SignScribe accounts. Run this once in the Supabase SQL editor of your project.
+-- SignScribe accounts. Run this in the Supabase SQL editor of your project (safe to run again).
+-- Also turn on: Authentication > Sign In / Providers > Allow anonymous sign-ins (accounts have no e-mail or password).
 -- Each person can read and change only their own rows (row level security).
 -- No face data lives here: face vectors stay on the computer (docs/FACE.md).
 
@@ -34,6 +35,11 @@ alter table public.profiles enable row level security;
 alter table public.user_settings enable row level security;
 alter table public.user_words enable row level security;
 alter table public.user_progress enable row level security;
+
+-- new Supabase projects may not give the app access to new tables by themselves; the policies below still limit the rows
+grant select, insert, update on
+  public.profiles, public.user_settings, public.user_words, public.user_progress
+to authenticated;
 
 do $$
 declare t text;

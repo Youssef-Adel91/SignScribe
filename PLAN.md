@@ -166,4 +166,4 @@ Camera choices belong to the current session. Keep Bluetooth settings independen
 
 Check first use with a clean home directory. Reading an empty gallery and cancelling enrollment must leave the filesystem untouched.
 
-- Accounts (Supabase): Sign up / Log in cards on screen 01, optional, see docs/ACCOUNT.md. Branch `phase4/auth-supabase`.
+- Accounts (Supabase): Sign up / Log in cards on screen 01, optional, by face only (no e-mail or password), see docs/ACCOUNT.md.

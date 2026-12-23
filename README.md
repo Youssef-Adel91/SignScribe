@@ -17,7 +17,7 @@ with a webcam. `localhost` counts as a secure origin, so no https is needed for 
 
 ## Accounts (optional)
 
-Sign up / Log in cards on the welcome screen, saved in Supabase: see [docs/ACCOUNT.md](docs/ACCOUNT.md). Off unless `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set; run `supabase/schema.sql` once first.
+Sign up / Log in cards on the welcome screen, by face only (no e-mail, no password), with name, settings, words and last place saved in Supabase: see [docs/ACCOUNT.md](docs/ACCOUNT.md). Needs the sentence server and the face tool running. Off unless `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set; run `supabase/schema.sql` and allow anonymous sign-ins first. Browser check: `npm run e2e:account`.
 
 ## Sentence server (optional)
 
