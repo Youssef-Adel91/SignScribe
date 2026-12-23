@@ -165,3 +165,5 @@ The face worker reads only opted-in frames. It compares normalized FaceNet vecto
 Camera choices belong to the current session. Keep Bluetooth settings independent from a proposed face ID. Offer calm mode only when a sustained expression estimate coincides with a spelling difficulty. Test opt-in, correction, dismissal, undo and recovery before evaluating these choices with people.
 
 Check first use with a clean home directory. Reading an empty gallery and cancelling enrollment must leave the filesystem untouched.
+
+- Accounts (Supabase): Sign up / Log in cards on screen 01, optional, see docs/ACCOUNT.md. Branch `phase4/auth-supabase`.

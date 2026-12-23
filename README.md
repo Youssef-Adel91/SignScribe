@@ -15,6 +15,10 @@ Status: all 7 phases are built (plus Phase II additions: the person's profile se
 Without `npm run models` the app still starts and tells you "Hand model not found". Use Chrome or Edge on a laptop
 with a webcam. `localhost` counts as a secure origin, so no https is needed for development.
 
+## Accounts (optional)
+
+Sign up / Log in cards on the welcome screen, saved in Supabase: see [docs/ACCOUNT.md](docs/ACCOUNT.md). Off unless `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` are set; run `supabase/schema.sql` once first.
+
 ## Sentence server (optional)
 
     npm run server     # see server/README.md; then open /?server=ws://localhost:8787
