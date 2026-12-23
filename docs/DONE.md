@@ -542,6 +542,6 @@ The first version asked for e-mail and password; Youssef asked for the face only
 | Two big cards (Sign up, Log in) and "Continue without an account"; off without the `VITE_SUPABASE_*` values and in study/collect mode | **verified here** (synthetic hands) | `npm run e2e:account` |
 | Sign up = the Face ID steps (consent, three samples, "That's me"), then an account with an optional name | **verified here** with a fake face worker and a fake service; **needs my camera** for a real face | `src/account/`, `npm run e2e:account` |
 | Log in = the face, then "That's me"; an unknown face or a face without an account is told what to do | **verified here** the same way; **needs my camera** | `npm run e2e:account` |
-| Name, settings, place, last screen and "My words" kept per account (own rows only) | logic **verified here** (fake service); **needs my project** | `supabase/schema.sql`, `tests/account-*.test.ts` |
+| Name, settings, place, last screen and "My words" kept per account (own rows only) | **verified here**; the real project was checked too with one test account through its web API (2026-12-23): make, save in all 4 tables, log in again, read back; writing another person's row and reading without a login are refused | `supabase/schema.sql`, `tests/account-*.test.ts` |
 | Face vectors and the face ID are never sent to the service | **verified here** (the test reads everything that is sent) | `npm run e2e:account` |
-| First real sign up and log in against Supabase | **not met** | docs/ACCOUNT.md |
+| First sign up and log in with a real face in the app, saved in the real project | **needs my camera** | docs/ACCOUNT.md |
