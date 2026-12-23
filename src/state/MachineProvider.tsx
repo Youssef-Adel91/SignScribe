@@ -33,6 +33,7 @@ function Persist() {
     Machine.useSelector((s) => s.context);
   const { gazeAwaySec, gazeHighlight, gazeAdapt, gazeCursor, gazePointer } = Machine.useSelector((s) => s.context);
   const person = Machine.useSelector((s) => s.context.detected?.userId ?? null);
+  const account = Machine.useSelector((s) => s.context.account);
   // the values as they were when they were last looked at: a save is made only when a VALUE changed
   const seen = useRef<string | null>(null);
   useEffect(() => {
@@ -67,10 +68,10 @@ function Persist() {
     // so the values on screen are still the previous person's (or the global ones) and must not be written under the new id
     // (that would overwrite their stored profile), nor copied into the global settings when the person leaves.
     // While Bluetooth recognises a person their settings are saved under their id; otherwise as always.
-    if (!changed) return;
+    if (!changed || account !== null) return; // an account keeps its own settings (src/account)
     if (person) saveProfile(person, values);
     else saveSettings(values);
-  }, [hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, ar, gazeHints, gazeAway, gazeAwaySec, gazeHighlight, gazeAdapt, gazeCursor, gazePointer, person]);
+  }, [hand, alphabet, textSize, contrast, dwell, voice, feedback, gender, ar, gazeHints, gazeAway, gazeAwaySec, gazeHighlight, gazeAdapt, gazeCursor, gazePointer, person, account]);
   return null;
 }
 

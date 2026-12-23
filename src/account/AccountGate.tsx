@@ -52,29 +52,34 @@ function FacePanel({ signup }: { signup: boolean }) {
           <FaceTools backLabel="Back" />
         ) : (
           <>
-            <h1>{face.candidate ? 'Is this you?' : 'Look at the camera'}</h1>
+            <h1>{signup && face.candidate ? 'Is this you?' : 'Look at the camera'}</h1>
             <p role="status" className={styles.lede}>
               {status === 'busy'
                 ? 'Opening your account…'
                 : face.candidate
-                  ? `Face ID ${face.candidate}`
+                  ? signup
+                    ? `Face ID ${face.candidate}`
+                    : 'Hold still…'
                   : !signup && face.status === 'ready'
-                    ? 'We don’t know this face yet. Go back and choose Sign up.'
+                    ? 'We don’t know this face yet. New here? Choose Sign up.'
                     : faceHint(face.status)}
             </p>
             <Problem error={error} />
             <ul className={styles.row}>
-              {status === 'out' && face.candidate && !canCreate && (
+              {status === 'out' && face.candidate && !canCreate && (signup || error) && (
                 <Tile
                   size="sm"
-                  title="That’s me"
+                  title={error ? 'Try again' : 'That’s me'}
                   dwell={{ type: 'FACE_CONFIRM', userId: face.candidate }}
                 />
               )}
               {status === 'out' && canCreate && (
                 <Tile size="sm" title="Make my account" dwell={act('create')} />
               )}
-              {status === 'out' && face.candidate && (
+              {status === 'out' && !signup && !face.candidate && face.status === 'ready' && (
+                <Tile size="sm" title="Sign up" dwell={act('signup')} />
+              )}
+              {status === 'out' && signup && face.candidate && (
                 <Tile size="sm" title="Not me" dwell={{ type: 'FACE_REJECT' }} />
               )}
               {status === 'out' && <Tile size="sm" title="Back" dwell={act('back')} />}
@@ -95,12 +100,12 @@ export function AccountGate() {
     return (
       <section className={styles.gate} aria-labelledby="gate-title">
         <h1 id="gate-title">
-          {a.isNew ? 'Your account is ready' : `Welcome back${a.name ? `, ${a.name}` : ''}`}
+          {a.isNew ? 'Your account is ready' : `Welcome${a.name ? `, ${a.name}` : ' back'}`}
         </h1>
         <Problem error={a.error} />
         {a.isNew && (
           <label className={styles.name}>
-            Your name (optional)
+            Your name
             <input
               value={a.name}
               maxLength={NAME_MAX}
@@ -112,12 +117,23 @@ export function AccountGate() {
         {a.progress && (
           <p className={styles.lede}>
             Last time you stopped at: {SCREENS[a.progress.screen] ?? 'Welcome'} · {a.progress.place}
-            . Your settings and words are back.
+            . Your settings and words are ready.
           </p>
         )}
         <ul className={styles.cards}>
-          <Tile size="lg" title="Continue" dwell={act('continue')} />
-          <Tile size="lg" title="Sign out" dwell={act('signout')} />
+          {a.isNew ? (
+            <Tile
+              size="lg"
+              title="Save and log in"
+              sub="Then your face opens it"
+              dwell={act('saved')}
+            />
+          ) : (
+            <>
+              <Tile size="lg" title="Continue" dwell={act('continue')} />
+              <Tile size="lg" title="Not me" dwell={act('signout')} />
+            </>
+          )}
         </ul>
       </section>
     );

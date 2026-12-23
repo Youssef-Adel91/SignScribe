@@ -111,6 +111,8 @@ export interface Ctx extends Settings {
   cameraPanel: boolean;
   /** the sign up / log in gate is open on screen 01 */
   accountGate: boolean;
+  /** name of the account in use, '' if it has none; null = no account. Its settings are never kept as this computer's own */
+  account: string | null;
   sharing: boolean;
   shareStatus: ShareStatus;
   place: Place;
@@ -246,12 +248,16 @@ export type Ev =
   /** a choice on the account gate (screen 01); the machine ignores it, src/account/AccountBridge.tsx carries it out */
   | {
       type: 'ACCOUNT';
-      action: 'signup' | 'login' | 'create' | 'back' | 'skip' | 'continue' | 'signout';
+      action: 'signup' | 'login' | 'create' | 'back' | 'skip' | 'continue' | 'saved' | 'signout';
     }
   /** the account gate is on screen: raising the hand must not skip it */
   | { type: 'ACCOUNT_GATE'; open: boolean }
   /** what the account keeps, applied after a login (null = nothing saved yet) */
-  | { type: 'ACCOUNT_SETTINGS'; settings: Settings | null; place: Place | null };
+  | { type: 'ACCOUNT_SETTINGS'; name: string; settings: Settings | null; place: Place | null }
+  /** the person left the account: back to screen 01 with the settings of this computer */
+  | { type: 'ACCOUNT_LEAVE'; settings: Settings }
+  /** share the camera with the local face tool and recognise faces, on any screen (accounts only) */
+  | { type: 'FACE_WATCH' };
 
 export const DEFAULT_SETTINGS: Settings = {
   hand: 'right',
@@ -747,6 +753,7 @@ export const signScribeMachine = setup({
     face: FACE_OFF,
     cameraPanel: false,
     accountGate: false,
+    account: null,
     sharing: false,
     shareStatus: 'connecting',
     place: 'Clinic',
@@ -792,9 +799,31 @@ export const signScribeMachine = setup({
     ACCOUNT_SETTINGS: {
       actions: assign(({ event }) =>
         event.type === 'ACCOUNT_SETTINGS'
-          ? { ...event.settings, ...(event.place ? { place: event.place } : {}) }
+          ? {
+              ...(event.settings ?? DEFAULT_SETTINGS),
+              account: event.name,
+              place: event.place ?? ('Clinic' as const),
+            }
           : {},
       ),
+    },
+    ACCOUNT_LEAVE: {
+      target: '.welcome',
+      actions: [
+        'resetSession',
+        'resetChoices',
+        assign(({ event }) =>
+          event.type === 'ACCOUNT_LEAVE'
+            ? { ...event.settings, account: null, accountGate: true }
+            : {},
+        ),
+      ],
+    },
+    FACE_WATCH: {
+      actions: assign(({ context: { face, sharing } }) => ({
+        ...(sharing ? {} : { sharing: true, shareStatus: 'connecting' as const }),
+        ...(face.options.identify ? {} : { face: configure(face, 'identify') }),
+      })),
     },
     // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
     CHOOSE_GAZE: { actions: 'setGaze' },
