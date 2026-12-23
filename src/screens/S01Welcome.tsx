@@ -1,8 +1,6 @@
 import { AccountGate } from '../account/AccountGate';
 import { Machine } from '../state/MachineProvider';
-import { Tile } from '../ui/Tile';
 import { CameraOptions } from '../vision/CameraOptions';
-import { FRAME_URL } from '../vision/FrameBridge';
 import { Chip } from '../ui/Chip';
 import { CamPill, CameraView } from '../ui/CameraView';
 import { HandGlyph } from '../ui/HandGlyph';
@@ -85,16 +83,6 @@ export default function S01Welcome() {
               <p className={styles.wakeSub}>Hold it up for 2 seconds. Nothing to click or type.</p>
             </div>
           </div>
-          {FRAME_URL && (
-            <ul className={styles.faceShortcut}>
-              <Tile
-                title="Face ID & expressions"
-                sub="Point and hold to enroll or recognize your face"
-                size="xs"
-                dwell={{ type: 'CAMERA_PANEL' }}
-              />
-            </ul>
-          )}
           <p className={styles.privacy}>
             <Icon name="shield" size="var(--s-22)" />
             Video is processed on this device. Nothing is recorded.

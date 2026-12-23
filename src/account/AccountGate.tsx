@@ -145,8 +145,8 @@ export function AccountGate() {
     <section className={styles.gate} aria-labelledby="gate-title">
       <h1 id="gate-title">Welcome to SignScribe</h1>
       <p className={styles.lede}>
-        Your face is your key. No e-mail, no password. Camera pictures go only to the face tool on
-        this computer.
+        Your face is your key. While you are logged in, the camera also guesses your expression to
+        offer help when spelling is hard. The guess can be wrong. It all stays on this computer.
       </p>
       <Problem error={a.error} />
       <ul className={styles.cards}>

@@ -13,6 +13,7 @@ import {
   unavailable,
   type FaceChoice,
   type FaceState,
+  watchFace,
 } from '../face/state';
 import type { FacePush } from '../nlp/protocol';
 import type { Place } from '../nlp/words';
@@ -256,8 +257,11 @@ export type Ev =
   | { type: 'ACCOUNT_SETTINGS'; name: string; settings: Settings | null; place: Place | null }
   /** the person left the account: back to screen 01 with the settings of this computer */
   | { type: 'ACCOUNT_LEAVE'; settings: Settings }
-  /** share the camera with the local face tool and recognise faces, on any screen (accounts only) */
-  | { type: 'FACE_WATCH' };
+  /**
+   * Accounts only, on any screen: share the camera with the local face tool and recognise faces. With `expressions` it
+   * also guesses the expression and may offer calm mode (the offer still asks).
+   */
+  | { type: 'FACE_WATCH'; expressions: boolean };
 
 export const DEFAULT_SETTINGS: Settings = {
   hand: 'right',
@@ -820,10 +824,14 @@ export const signScribeMachine = setup({
       ],
     },
     FACE_WATCH: {
-      actions: assign(({ context: { face, sharing } }) => ({
-        ...(sharing ? {} : { sharing: true, shareStatus: 'connecting' as const }),
-        ...(face.options.identify ? {} : { face: configure(face, 'identify') }),
-      })),
+      actions: assign(({ context: { face, sharing }, event }) =>
+        event.type === 'FACE_WATCH'
+          ? {
+              face: watchFace(face, event.expressions),
+              ...(sharing ? {} : { sharing: true, shareStatus: 'connecting' as const }),
+            }
+          : {},
+      ),
     },
     // the eye settings can also be changed from the gaze panel (?gaze=1) on any screen, not only on 14
     CHOOSE_GAZE: { actions: 'setGaze' },

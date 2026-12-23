@@ -62,9 +62,6 @@
   line-height: 1.3;
   color: var(--muted);
 }
-.faceShortcut {
-  width: 100%;
-}
 .privacy {
   display: flex;
   align-items: center;

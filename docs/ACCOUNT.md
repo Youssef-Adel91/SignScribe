@@ -43,11 +43,29 @@ Every step is by hand; thumbs down goes back.
 
 While someone is logged in the camera keeps looking (the "Stop sharing" chip shows it, their name is next to it):
 
-- Another known face for 2.5 s: the account is saved and closed, Log in opens the account of the new person.
-- An unknown face for 6 s: the same, and Log in offers Sign up. Longer, because a hand before the face or a turned head
+- Another known face for about 3 s: the account is saved and closed, Log in opens the account of the new person.
+- An unknown face for about 6 s: the same, and Log in offers Sign up. Longer, because a hand before the face or a turned head
   can also look unknown.
+- The times add up: a reading that jumps between "known", "unknown" and "no face" does not start again. Only seeing the
+  owner again does. With two faces in view nothing happens, so the first person has to leave the picture.
+- When something is not running the chip says which: "start the face tool", "start the server", "face tool error".
+- The chip with the name says what the camera sees: "another person", "face not recognised", "more than one face".
+  If it shows only the name while someone else sits there, the face tool takes them for the owner: start it stricter,
+  `tools/face/service.py --threshold 0.30`, or calibrate it (docs/FACE.md).
 - **Never while a message is being written or shown**: the reader looks at the screen too. It happens after the message.
 - "Stop sharing" ends the watching until the next log in. No face in view changes nothing.
+
+## Expressions and calm mode work by themselves
+
+Nobody chooses "Face ID", "Expressions" or "Calm offers" any more; the card on the welcome screen is gone too. From the
+log in until the person leaves, the face tool also guesses the expression, on every screen. The chip with the name shows
+it ("camera guess: happy"), except on the review and share screens, which another person reads.
+
+The calm card appears by itself while spelling, by the rule in docs/FACE.md: about 6 s of sad, angry or fear guesses
+together with a rejected letter or a lost hand. It still **asks** ("Try it" / "Dismiss"): the guess can be wrong and the
+screen should not change under someone's hand. "Forget all faces" and "Stop sharing" are in the settings (14) under
+"Camera tools". Without an account no expression is read. Without the `VITE_SUPABASE_*` values the old switches stay on
+screen 14, as there is no log in to start them.
 
 A new account starts from the default settings. Settings changed in an account are not kept as the settings of this
 computer. The times are design choices, not measured.

@@ -64,14 +64,21 @@ async function service(route) {
 }
 
 /* the fake face worker: `faces.seen` is the ID it recognises (null = unknown) */
+const asked = { expressions: false, without: false };
 const faces = { seen: null, next: 'P-aaaaaa' };
 function worker(ws) {
   let shots = 0;
+  let count = 0;
   ws.onMessage((m) => {
     const f = JSON.parse(String(m));
     const push = (o) => ws.send(JSON.stringify(o));
     push({ type: 'frame', ok: true, id: f.id, subscribers: 1 });
     if (!f.face) return;
+    if (faces.several) return push({ type: 'faceStatus', status: 'multiple' });
+    if (faces.flicker) {
+      faces.seen = faces.flicker[count++ % faces.flicker.length];
+      if (faces.seen === 'none') return push({ type: 'faceStatus', status: 'noFace' });
+    }
     const presence = () => push({ type: 'presence', source: 'face', demo: false, userId: faces.seen });
     if (f.face.action === 'enroll') {
       shots++;
@@ -82,6 +89,10 @@ function worker(ws) {
       return push({ type: 'faceStatus', status: 'enrolled' });
     }
     presence();
+    if (f.face.expressions) asked.expressions = true;
+    else asked.without = true;
+    if (f.face.expressions && faces.mood && faces.seen)
+      return push({ type: 'emotion', label: faces.mood, confidence: 0.9, t: Date.now() });
     push({ type: 'faceStatus', status: 'ready' });
   });
 }
@@ -154,6 +165,7 @@ try {
   const sara = Object.keys(tables['/rest/v1/profiles'] ?? {})[0];
 
   // Sara changes her settings
+  check('expressions are not read before someone is logged in', asked.without);
   const size = () => page.evaluate(() => document.documentElement.dataset.textSize);
   const settings = (id) => tables['/rest/v1/user_settings']?.[id]?.settings;
   await choose('Continue');
@@ -165,6 +177,30 @@ try {
   };
   await sim('Wake (open hand 2 s)', 'Checks passed', 'Thumbs up', 'Text extra large');
   check('Sara picked extra large text', (await size()) === 'xlarge', await size());
+
+  await sim('Thumbs down', 'Thumbs down');
+  check('expressions work without being chosen', asked.expressions);
+  faces.mood = 'happy';
+  check('the chip shows the guess', await page.locator('header').getByText('camera guess: happy').waitFor({ timeout: 8000 }).then(() => true, () => false));
+  await sim('Checks passed', 'Thumbs up');
+  await choose('Camera tools');
+  check('settings: no switches for face, expressions or calm', await seen('Camera and saved faces') && (await page.locator('main [data-dwell]').allTextContents()).join('|') === 'Forget all faces|Stop sharing|Back to comfort');
+  await shot('8-settings');
+  await choose('Back to comfort');
+  await sim('Thumbs up', 'Thumbs up', 'Thumbs up');
+  faces.mood = 'sad';
+  await page.waitForTimeout(4000);
+  check('a sad guess alone offers nothing', !(await page.locator('main').getByText('Try it').isVisible()));
+  await sim('Hand lost', 'Hand back');
+  check('with a spelling problem the calm card appears by itself and asks', await seen('Try it'));
+  await shot('9-calm');
+  await choose('Try it');
+  check('and changes the screen only after "Try it"', await seen('Undo calm mode'));
+  faces.mood = null;
+  await sim('Thumbs down', 'Thumbs down', 'Thumbs down', 'Thumbs down', 'Thumbs down');
+  faces.several = true;
+  check('the chip says when there is more than one face', await page.locator('header').getByText('more than one face').waitFor({ timeout: 8000 }).then(() => true, () => false));
+  faces.several = false;
 
   // her friend, who has no account, sits down: no reload
   faces.seen = null;
@@ -185,9 +221,12 @@ try {
   await seen('Raise your open hand to start');
 
   // Sara comes back, still no reload
-  faces.seen = 'P-aaaaaa';
+  // the readings jump, as on a real camera: known, unknown, no face
+  faces.flicker = ['P-aaaaaa', null, 'none'];
   check('Sara is back: Welcome with her name', await seen('Welcome, Sara'));
   check('with her own settings', (await size()) === 'xlarge', await size());
+  faces.flicker = null;
+  faces.seen = 'P-aaaaaa';
   await shot('6-back');
   await choose('Continue');
   await seen('Raise your open hand to start');
@@ -197,6 +236,7 @@ try {
   faces.seen = 'P-bbbbbb';
   await page.waitForTimeout(5000);
   const at = () => page.getAttribute('[data-screen]', 'data-screen');
+  check('the chip says the change waits', await page.locator('header').getByText('Sara · another person, after this message').isVisible());
   check('nobody takes over during a message', (await size()) === 'xlarge' && (await at()) === '6', await at());
   await sim('Fist: Delete');
   check('after the message the other person gets in', await seen('Welcome, Omar'));
