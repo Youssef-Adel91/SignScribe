@@ -1,0 +1,31 @@
+import { useSyncExternalStore } from 'react';
+import { Chip } from '../ui/Chip';
+import { useCtx } from '../state/MachineProvider';
+import { accountStore } from './instance';
+import { seenNow, type Seen } from './watcher';
+
+const NOTE: Record<Seen, string> = {
+  me: '',
+  other: ' · another person',
+  unknown: ' · face not recognised',
+  nobody: ' · no face seen',
+  several: ' · more than one face',
+  offline: ' · face tool offline',
+};
+
+/** Whose account is open, and what the camera sees when that is not this person */
+export function AccountChip() {
+  const { account, face, sharing, word, words, sentence } = useCtx();
+  const store = accountStore();
+  const { userId } = useSyncExternalStore(store.subscribe, store.get);
+  const seen = seenNow(face, userId, (id) => store.accountOf(id));
+  const other = seen === 'other' || seen === 'unknown';
+  const writing = Boolean(word) || words.length > 0 || Boolean(sentence);
+  return (
+    <Chip kind={sharing && other ? 'amber' : 'green'}>
+      {account || 'My account'}
+      {sharing ? NOTE[seen] : ' · not watching'}
+      {sharing && other && writing ? ', after this message' : ''}
+    </Chip>
+  );
+}

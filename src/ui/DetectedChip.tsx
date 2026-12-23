@@ -1,3 +1,4 @@
+import { AccountChip } from '../account/AccountChip';
 import { useEffect } from 'react';
 import { useAnnounce } from '../output/announcer';
 import { shouldAnnounceDetected } from './detectedAnnounce';
@@ -118,7 +119,7 @@ function FaceChip() {
     visible && (candidate || confirmed) ? { type: 'FACE_REJECT' } : null,
   );
   const ignore = useDwellTarget(visible ? { type: 'FACE_IGNORE' } : null);
-  if (account !== null && !accountGate) return <Chip kind="green">{account || 'My account'}</Chip>;
+  if (account !== null && !accountGate) return <AccountChip />;
   if (!visible) return null;
   const current = candidate && confirmed === candidate;
   const label =
